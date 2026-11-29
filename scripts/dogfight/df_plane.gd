@@ -140,6 +140,7 @@ const BOSS_PX := BOSS_SPAN / 46.0   # m per art pixel
 ## frame at wave 8, the whole "16 ms fixed draw cost".)
 static var _spr_cache := {}     # art name -> DfSprites
 
+var far_t := 0.0               # s spent far from the player (DfGame respawns it near you)
 var skin := ""                 # another look for the same kind (slice 16w: "akami" = alien kamikaze)
 
 func sprites() -> DfSprites:

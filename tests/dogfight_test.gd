@@ -1058,7 +1058,12 @@ func _ready() -> void:
 	df.start(21)
 	df.set_process(false)
 	var w4: DfWorld = df.world
-	check(DfWorld.ARENA_MAX.x - DfWorld.ARENA_MIN.x == 4600.0 and DfWorld.zone_of(Vector3(0, 0, -150)) == 0, "the arena is 4600 m square; the old islands are zone 0")
+	check(DfWorld.ARENA_MAX.x - DfWorld.ARENA_MIN.x == 4600.0 and DfWorld.zone_of(Vector3(0, 0, -150)) == 0, "the arena is a 4600 m diamond; the old islands are zone 0")
+	var dm_ok := true
+	for di in w4.islands:
+		if DfWorld.zone_of(di.pos) == 0 and not DfWorld.inside(di.pos, 0.0):
+			dm_ok = false
+	check(dm_ok and DfWorld.zone_of(DfWorld.zone_center(1)) == 1 and DfWorld.zone_center(0).z < DfWorld.zone_center(3).z - 3000.0, "diamond: zone 0 on top, zone 3 at the bottom, the old islands still inside")
 	var w4_zones := {}
 	for isl in w4.islands:
 		w4_zones[DfWorld.zone_of(isl.pos)] = true
@@ -1084,24 +1089,26 @@ func _ready() -> void:
 	# glide wall: fly straight at the east wall for 4 s -> held inside, no damage, keeps speed, slides along
 	df.state = "wave"
 	df.enemies.clear()
-	df.player.position = Vector3(DfWorld.ARENA_MAX.x - 60.0, 150.0, 1500.0)
-	df.player.basis = Basis.looking_at(Vector3(1, 0, 0.25).normalized(), Vector3.UP)
+	df.player.position = DfWorld.to_world(Vector3(DfWorld.ARENA_MAX.x - 60.0, 150.0, 1500.0))   # near the diamond's +x (local) wall
+	df.player.basis = Basis.looking_at(DfWorld.dir_to_world(Vector3(1, 0, 0.25).normalized()), Vector3.UP)
 	df.player.vel = df.player.forward() * df.player.speed
 	var gw_hp: float = df.player.hp
-	var gw_z0: float = df.player.position.z
+	var gw_z0: float = DfWorld.to_local(df.player.position).z
 	var gw_max_x := -INF
 	for k in 120:
 		df.player.turn = 0.0
 		df.player.pitch_in = 0.0
 		df.player.step(1.0 / 30.0)
 		df._glide_wall(1.0 / 30.0)
-		gw_max_x = maxf(gw_max_x, df.player.position.x)
+		gw_max_x = maxf(gw_max_x, DfWorld.to_local(df.player.position).x)
 	check(gw_max_x <= DfWorld.ARENA_MAX.x - df.WALL_GAP + 0.01, "the wall holds the jet inside (max x %.1f of %.0f)" % [gw_max_x, DfWorld.ARENA_MAX.x])
 	check(df.player.hp == gw_hp and df.player.speed > DfPlane.KINDS.player.speed - 5.0, "the wall does no damage and keeps speed (%.0f m/s)" % df.player.speed)
-	check(df.player.position.z - gw_z0 > 250.0 and df.player.forward().x < 0.1, "the jet glides along the wall (%.0f m along, nose x %.2f)" % [df.player.position.z - gw_z0, df.player.forward().x])
+	var gw_l: Vector3 = DfWorld.to_local(df.player.position)
+	var gw_f: Vector3 = DfWorld.to_local(df.player.forward())
+	check(gw_l.z - gw_z0 > 250.0 and gw_f.x < 0.1, "the jet glides along the wall (%.0f m along, nose x %.2f)" % [gw_l.z - gw_z0, gw_f.x])
 	check(df.wall_near == 1.0, "the wall grid shows at full strength on contact")
 	# fights follow you: in the far SE quadrant, enemies spawn near you and inside the arena
-	df.player.position = Vector3(3000, 150, 3000)
+	df.player.position = DfWorld.zone_center(3) + Vector3(0, 150, 0)
 	for k in 6:
 		df._spawn_enemy("fighter")
 	var fy_ok := true
@@ -1438,6 +1445,49 @@ func _ready() -> void:
 	df.rail_s = df.rail_total() + 1.0
 	df._rail_tick(1.0 / 30.0)
 	check(not df.rail_on and Game.marrow >= rl_m0 + df.RAIL_MARROW, "the end of the segment pays Marrow (+%d)" % (Game.marrow - rl_m0))
+	df.stop()
+
+	# ---------------- minimap + far enemies respawn (T, 2026-11-29)
+	df.start(91)
+	df.set_process(false)
+	df.demo = ""
+	df.state = "wave"
+	check(df.minimap != null and df.minimap.is_inside_tree(), "the minimap is in the HUD")
+	var mm_pts: Array = []
+	for mm_c in [Vector2(DfWorld.ARENA_MIN.x, DfWorld.ARENA_MIN.y), Vector2(DfWorld.ARENA_MAX.x, DfWorld.ARENA_MIN.y), Vector2(DfWorld.ARENA_MAX.x, DfWorld.ARENA_MAX.y), Vector2(DfWorld.ARENA_MIN.x, DfWorld.ARENA_MAX.y)]:
+		mm_pts.append(df.minimap.to_map(DfWorld.to_world(Vector3(mm_c.x, 0, mm_c.y))))
+	var mm_s := DfMinimap.SIZE
+	var mm_ok := true
+	for mp in mm_pts:
+		if mp.x < -1.0 or mp.y < -1.0 or mp.x > mm_s + 1.0 or mp.y > mm_s + 1.0:
+			mm_ok = false
+	check(mm_ok and (mm_pts[0] as Vector2).distance_to(Vector2(mm_s * 0.5, 0)) < 2.0, "the minimap is a diamond: the 4 corners touch its edges, zone 0 at the top %s" % str(mm_pts))
+	df.enemies.clear()
+	df.player.position = Vector3(0, 150, 0)
+	var fr_e := DfPlane.new()
+	fr_e.setup("fighter", Vector3(2500, 150, 2500), 0.0)
+	df.enemies.append(fr_e)
+	for k in int(df.FAR_TIME * 30.0) - 10:
+		df._enemies_step(1.0 / 30.0)
+	check(fr_e.position.distance_to(df.player.position) > df.FAR_RANGE, "a far enemy waits FAR_TIME before it moves")
+	for k in 20:
+		df._enemies_step(1.0 / 30.0)
+	var fr_d: float = fr_e.position.distance_to(df.player.position)
+	check(fr_d > 500.0 and fr_d < 1000.0, "then it respawns near you, at a new spot (%.0f m)" % fr_d)
+	df.stop()
+
+	# bosses on the diamond's bases (T)
+	df.start(93)
+	df.set_process(false)
+	df._spawn_boss()
+	var bb0 := DfWorld.base_point(0)
+	check(DfWorld.zone_of(bb0) == 0 and df.boss_center.is_equal_approx(bb0) and absf(Vector2(df.boss.position.x - bb0.x, df.boss.position.z - bb0.z).length() - df.BOSS_ORBIT_R) < 1.0, "the gunship orbits zone 0's base (top tip)")
+	check(DfWorld.zone_of(df.world.mound.pos) == 1 and df.world.mound.pos.distance_to(DfWorld.base_point(1)) < 1.0, "the Queen's mound sits on zone 1's base")
+	var bb_ins := true
+	for bz in 4:
+		if not DfWorld.inside(DfWorld.base_point(bz), 600.0) or DfWorld.zone_of(DfWorld.base_point(bz)) != bz:
+			bb_ins = false
+	check(bb_ins, "4 bases, one per quadrant, well inside the walls")
 	df.stop()
 
 	print("DOGFIGHT TESTS: %d passed, %d failed" % [passes, fails])

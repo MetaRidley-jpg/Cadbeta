@@ -92,8 +92,7 @@ func spawn(pos: Vector3, fwd: Vector3, kind_override := "") -> void:
 		var here := DfWorld.zone_of(pos)
 		var others: Array = [0, 1, 2, 3].filter(func(z): return z != here)
 		target_zone = others[rng.randi_range(0, others.size() - 1)]
-		var zc := DfWorld.zone_origin(target_zone) + Vector2(DfWorld.QUAD, DfWorld.QUAD) * 0.5
-		target = Vector3(zc.x, 0.0, zc.y)
+		target = DfWorld.zone_center(target_zone)
 		fwd = target - Vector3(pos.x, 0.0, pos.z)     # the course points down the route
 	var base := Vector3(fwd.x, 0.0, fwd.z)
 	if base.length() < 0.1:
@@ -175,12 +174,13 @@ static func _inside(o: Vector3, ax: Vector3, k: String) -> Vector3:
 	var hi := Vector2(-INF, -INF)
 	for a in [bx[0], bx[1]]:
 		for b in [bx[2], bx[3]]:
-			var q: Vector3 = ax * float(a) + sd * float(b)
+			var q: Vector3 = DfWorld.to_local(ax * float(a) + sd * float(b))   # the diamond's own frame
 			lo = Vector2(minf(lo.x, q.x), minf(lo.y, q.z))
 			hi = Vector2(maxf(hi.x, q.x), maxf(hi.y, q.z))
 	var mn := DfWorld.ARENA_MIN + Vector2(EDGE_PAD, EDGE_PAD) - lo
 	var mx := DfWorld.ARENA_MAX - Vector2(EDGE_PAD, EDGE_PAD) - hi
-	return Vector3(clampf(o.x, mn.x, mx.x), o.y, clampf(o.z, mn.y, mx.y))
+	var ol := DfWorld.to_local(o)
+	return DfWorld.to_world(Vector3(clampf(ol.x, mn.x, mx.x), o.y, clampf(ol.z, mn.y, mx.y)))
 
 ## Ground + spire tops under a course line.
 func _clearance(o: Vector3, ax: Vector3, k := "") -> float:

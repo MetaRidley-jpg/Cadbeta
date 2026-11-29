@@ -451,3 +451,12 @@ T: "The portal takes us to our first linear segment" (Star Fox / Kid Icarus "lin
 - The end pays Marrow (`RAIL_MARROW` 20 + 2 per kill), "SEGMENT CLEAR!", radio; you fly free again. No KO replays, rings or wave clears during the rail.
 - Demo `--dfdemo=rail` (dive into the pool, then the segment). Tests: dogfight 330 (+8).
 
+## Slice 17a: diamond world, minimap, bases, far-enemy respawn (2026-11-29)
+T: "Minimap between buttons and top right on pc, make enemies respawn in a new position if out of range for a certain time" / "Also I think the map is a big square. Make it diamond shaped and in four quadrants" / "Map in bottom middle on mobile" / "Bosses should be placed where baseball bases would be on the diamond".
+- DIAMOND: the arena rules run in a local frame turned 45 deg (`DfWorld.to_local / to_world`, `zone_of`, `clamp_inside`, `inside`, `zone_center`); the walls, ring bounds, clouds, island and sky-isle placement follow it. Zone 0 (the old islands) = the top quadrant and keeps every island (a 2300 m diamond quadrant holds the old 1150 m circle). Map texture 1700 px (the diamond's bounding box).
+- MINIMAP (`DfMinimap`): the 4 diamond quadrants tinted by zone, you (arrow), enemies, bosses, the next ring, the portal, the mound. Phone: bottom middle; PC: top right.
+- BASES (`DfWorld.base_point`): each zone's boss at its outer tip, 700 m in. The gunship orbits zone 0's base (radio points you there); the Queen's mound is on zone 1's base. Zones 2 and 3 keep theirs for later bosses.
+- RESPAWN: an enemy more than `FAR_RANGE` (1.8 km) from you for `FAR_TIME` (8 s) respawns 650-950 m from you.
+- The test pilot (autopilot) now ignores the zones' fixed turrets (it flew into the sky isles).
+- Tests: dogfight 339.
+

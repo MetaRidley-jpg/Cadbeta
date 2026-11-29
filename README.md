@@ -386,3 +386,6 @@ T: "Ask me questions to 4x the map and make this just one quadrant".
 
 ## Slice 16za: first linear segment (2026-11-29)
 - Fly into the purple pool: a Star Fox-style rail under and over the sky isles, enemies ahead, Marrow at the end.
+
+## Slice 17a: diamond world + minimap (2026-11-29)
+- The map is a diamond of 4 quadrants with a minimap (bottom middle on phone, top right on PC). Bosses sit on the diamond's "bases". Enemies left far behind come back near you.

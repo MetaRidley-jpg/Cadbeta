@@ -27,14 +27,19 @@ var sky_islands: Array = []            # {pos (centre of the TOP surface), r, de
 var bridges: Array = []                # [a, b] top points (planks sag between them)
 var lanterns: Array = []               # Vector3
 var portal_isle := {}                  # the island with the purple pool (the portal)
+## T (2026-11-29): "the map is a big square. Make it diamond shaped and in four quadrants". The
+## arena rules work in a LOCAL frame (the old square, ARENA_MIN..MAX) turned 45 deg about the
+## origin: to_local / to_world. A diamond quadrant 2300 m on a side holds a 1150 m circle,
+## so zone 0 keeps every old island. In the world: zone 0 = N (top), 1 = E, 2 = W, 3 = S.
+const ROT := PI * 0.25
 const MAP_M := 4.0
-const MAP_PX := 1280                   # 5120 m square (arena 4600 m + 260 m sea round it)
+const MAP_PX := 1700                   # 6800 m square: the diamond's bounding box (6505 m) + sea
 const CELL := 500.0                    # scenery grid (culling + fast ground_y)
 const HOOP_RADIUS := 16.0
 
 var map_img: Image
 var map_tex: ImageTexture
-var map_origin := (ARENA_MIN + ARENA_MAX) * 0.5 - Vector2(MAP_PX * MAP_M * 0.5, MAP_PX * MAP_M * 0.5)
+var map_origin := Vector2(center().x, center().z) - Vector2(MAP_PX * MAP_M * 0.5, MAP_PX * MAP_M * 0.5)
 var cells := {}                        # Vector2i -> {"palms": [i], "spires": [i]}
 ## Slice 16v, zone 1 = ALIEN HIVE (T: "StarCraft style aliens with Gatling guns in cliffs, and
 ## cannons in valleys ... 3 headed hydra plant aliens"). Map: alien land has B = 255 (B is
@@ -43,7 +48,19 @@ var cells := {}                        # Vector2i -> {"palms": [i], "spires": [i
 const ALIEN_ZONE := 1
 var ground_units: Array = []
 ## Slice 16w: the HATCH MOUND (the hive's volcano). The Queen hatches out of it.
-var mound := {"pos": Vector3(1150.0 + 2300.0 * 0.6, 0.0, -1150.0 + 2300.0 * 0.42), "radius": 130.0, "height": 70.0}
+## T: "Bosses should be placed where baseball bases would be on the diamond": each zone's boss
+## sits at its quadrant's OUTER corner (a tip of the diamond), BASE_INSET m in from the tip.
+## Zone 0 (top tip) = the gunship; zone 1 (right) = the Queen's mound; 2 (left), 3 (home plate) later.
+const BASE_INSET := 700.0
+static func base_point(z: int) -> Vector3:
+	var corners := [ARENA_MIN, Vector2(ARENA_MAX.x, ARENA_MIN.y), Vector2(ARENA_MIN.x, ARENA_MAX.y), ARENA_MAX]
+	var c: Vector2 = corners[z]
+	var mid := (ARENA_MIN + ARENA_MAX) * 0.5
+	var l := c + (mid - c).sign() * BASE_INSET
+	return to_world(Vector3(l.x, 0.0, l.y))
+
+const MOUND_LOCAL := Vector3(3450.0 - 700.0, 0.0, -1150.0 + 700.0)   # zone 1's base
+var mound := {"pos": to_world(MOUND_LOCAL), "radius": 130.0, "height": 70.0}
 var islands: Array = []                # {pos: Vector3, radius}
 var spires: Array = []                 # {pos: Vector3, radius, height, alive}
 var palms: Array = []                  # {pos: Vector3, alive, yaw (leans out to sea)}
@@ -71,7 +88,7 @@ func build(seed_value := 7) -> void:
 			if placed.size() >= 5:
 				break
 			var r := rng.randf_range(130.0, 330.0)
-			var p := Vector3(q0.x + rng.randf_range(r + 120.0, QUAD - r - 120.0), 0.0, q0.y + rng.randf_range(r + 120.0, QUAD - r - 120.0))
+			var p := to_world(Vector3(q0.x + rng.randf_range(r + 120.0, QUAD - r - 120.0), 0.0, q0.y + rng.randf_range(r + 120.0, QUAD - r - 120.0)))
 			var ok := true
 			for o in placed:
 				if Vector2(p.x - o.pos.x, p.z - o.pos.z).length() < r + float(o.radius) + 160.0:
@@ -175,7 +192,7 @@ func _build_sky_isles() -> void:
 	for k in kinds.size():
 		for tries in 60:
 			var r := rng.randf_range(70.0, 100.0)
-			var p := Vector3(q0.x + rng.randf_range(260.0, QUAD - 260.0), rng.randf_range(120.0, 190.0), q0.y + rng.randf_range(260.0, QUAD - 260.0))
+			var p := to_world(Vector3(q0.x + rng.randf_range(260.0, QUAD - 260.0), rng.randf_range(120.0, 190.0), q0.y + rng.randf_range(260.0, QUAD - 260.0)))
 			var ok := true
 			for o in sky_islands:
 				if Vector2(p.x - o.pos.x, p.z - o.pos.z).length() < r + float(o.r) + 150.0:
@@ -237,24 +254,44 @@ func _place_ground_units() -> void:
 					break
 
 # ------------------------------------------------------------------ arena + zones
+static func to_local(p: Vector3) -> Vector3:
+	var v := Vector2(p.x, p.z).rotated(-ROT)
+	return Vector3(v.x, p.y, v.y)
+
+static func to_world(p: Vector3) -> Vector3:
+	var v := Vector2(p.x, p.z).rotated(ROT)
+	return Vector3(v.x, p.y, v.y)
+
+## A direction (no translation) from the local frame to the world.
+static func dir_to_world(d: Vector3) -> Vector3:
+	return to_world(d)
+
+## Zone z's corner in the LOCAL frame (place things with to_world(Vector3(corner + offset))).
 static func zone_origin(z: int) -> Vector2:
 	return ARENA_MIN + Vector2(QUAD * (z % 2), QUAD * (z / 2))
 
+static func zone_center(z: int) -> Vector3:
+	var c := zone_origin(z) + Vector2(QUAD, QUAD) * 0.5
+	return to_world(Vector3(c.x, 0.0, c.y))
+
 static func zone_of(p: Vector3) -> int:
-	var zx := 1 if p.x >= ARENA_MIN.x + QUAD else 0
-	var zz := 1 if p.z >= ARENA_MIN.y + QUAD else 0
+	var l := to_local(p)
+	var zx := 1 if l.x >= ARENA_MIN.x + QUAD else 0
+	var zz := 1 if l.z >= ARENA_MIN.y + QUAD else 0
 	return zx + zz * 2
 
 static func center() -> Vector3:
 	var c := (ARENA_MIN + ARENA_MAX) * 0.5
-	return Vector3(c.x, 0.0, c.y)
+	return to_world(Vector3(c.x, 0.0, c.y))
 
-## p moved (flat) to lie at least `margin` m inside the arena walls.
+## p moved (flat) to lie at least `margin` m inside the diamond's walls.
 static func clamp_inside(p: Vector3, margin := 0.0) -> Vector3:
-	return Vector3(clampf(p.x, ARENA_MIN.x + margin, ARENA_MAX.x - margin), p.y, clampf(p.z, ARENA_MIN.y + margin, ARENA_MAX.y - margin))
+	var l := to_local(p)
+	return to_world(Vector3(clampf(l.x, ARENA_MIN.x + margin, ARENA_MAX.x - margin), p.y, clampf(l.z, ARENA_MIN.y + margin, ARENA_MAX.y - margin)))
 
 static func inside(p: Vector3, margin := 0.0) -> bool:
-	return p.x >= ARENA_MIN.x + margin and p.x <= ARENA_MAX.x - margin and p.z >= ARENA_MIN.y + margin and p.z <= ARENA_MAX.y - margin
+	var l := to_local(p)
+	return l.x >= ARENA_MIN.x + margin - 0.001 and l.x <= ARENA_MAX.x - margin + 0.001 and l.z >= ARENA_MIN.y + margin - 0.001 and l.z <= ARENA_MAX.y - margin + 0.001
 
 static func cell_of(p: Vector3) -> Vector2i:
 	return Vector2i(floori(p.x / CELL), floori(p.z / CELL))

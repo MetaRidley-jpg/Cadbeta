@@ -146,7 +146,7 @@ func setup(g: Node) -> void:
 	rng.seed = 17
 	for k in 46 * 4:                  # slice 16t: the same density over the 4x map
 		var cxz := DfWorld.ARENA_MIN - Vector2(300, 300) + Vector2(rng.randf(), rng.randf()) * (DfWorld.ARENA_MAX - DfWorld.ARENA_MIN + Vector2(600, 600))
-		clouds.append({"pos": Vector3(cxz.x, rng.randf_range(150.0, 330.0), cxz.y), "img": k % 3, "size": rng.randf_range(2.6, 4.2)})
+		clouds.append({"pos": DfWorld.to_world(Vector3(cxz.x, rng.randf_range(150.0, 330.0), cxz.y)), "img": k % 3, "size": rng.randf_range(2.6, 4.2)})
 
 func clear() -> void:
 	game = null

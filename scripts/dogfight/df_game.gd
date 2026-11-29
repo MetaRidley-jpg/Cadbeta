@@ -131,6 +131,7 @@ const BOOST_FOV := [70.0, 82.0, 90.0, 104.0]
 @onready var hp_bar: ProgressBar = %HpBar
 @onready var boost_bar: ProgressBar = %BoostBar
 var sheath_meter: DfSheathMeter    # T's katana laser meter (under the bars)
+var minimap: DfMinimap
 var status_bars: DfStatusBars      # T's 3-row HUD (shield / hull / boost); the old bars are hidden
 var _hull_ghost := 100.0
 var _ghost_hold := 0.0
@@ -195,6 +196,7 @@ var _after_replay_msg: Array = []   # [text, time, sub]: shown when the replay e
 var _lb := 0.0                      # letterbox bars 0..1
 var debug_crash_at := -1.0          # --dfcrashat=S: wreck the jet at S s of match time (replay tests)
 var boss: DfPlane = null            # the QUAD GUNSHIP while it lives
+var boss_center := Vector3.ZERO    # its orbit centre: zone 0's base (DfWorld.base_point)
 var boss_st: Dictionary = {}        # {charge, phase: charge|lock|fire|cool, aim, t, orbit, hit, beam_end, rotors, phase2, min_d, near}
 var _ko_by := ""
 var _lb_strip := 0.0                # 0..1: how far the bars have closed to the movie strip                    # what killed you ("beam" = the boss cannon), for the KO replay
@@ -243,6 +245,9 @@ func _ready() -> void:
 	bars_box.add_child(status_bars)
 	sheath_meter = DfSheathMeter.new()               # T's katana = the laser meter
 	bars_box.add_sibling(sheath_meter)
+	minimap = DfMinimap.new()                        # T: "between buttons and top right on pc"
+	minimap.game = self
+	hud.add_child(minimap)
 	quit_button.pressed.connect(_on_quit)
 	# cinematic letterbox bars (KO + replay), on top of everything
 	_lb_top = ColorRect.new()
@@ -1385,7 +1390,7 @@ func _start_demo_fog() -> void:
 	player.speed_cap = 60.0 * K
 	player.vel = player.forward() * 60.0
 	boss.position = player.position + Vector3(120, 40, -1400)
-	boss_st.orbit = atan2(boss.position.z, boss.position.x)
+	boss_st.orbit = atan2(boss.position.z - boss_center.z, boss.position.x - boss_center.x)
 	boss_st.charge = 0.6
 	_cam_up = Vector3.UP
 	_update_camera(0.0)
@@ -1729,7 +1734,7 @@ func _autopilot() -> void:
 			target = e.position + e.vel * 0.4
 			is_ship = false
 	for s in ships:
-		if s.alive:
+		if s.alive and not s.get("fixed", false):        # the test pilot fights the wave, not the zones' turrets
 			var d: float = s.pos.distance_to(player.position) * 1.3
 			if d < best:
 				best = d
@@ -2010,8 +2015,9 @@ var wall_n := Vector3.ZERO         # that wall's outward normal
 
 func _glide_wall(dt: float) -> void:
 	var p := player.position
-	var dists := [p.x - DfWorld.ARENA_MIN.x - WALL_GAP, DfWorld.ARENA_MAX.x - WALL_GAP - p.x, p.z - DfWorld.ARENA_MIN.y - WALL_GAP, DfWorld.ARENA_MAX.y - WALL_GAP - p.z]
-	var ns := [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]
+	var l := DfWorld.to_local(p)                      # the diamond's walls, in its own frame
+	var dists := [l.x - DfWorld.ARENA_MIN.x - WALL_GAP, DfWorld.ARENA_MAX.x - WALL_GAP - l.x, l.z - DfWorld.ARENA_MIN.y - WALL_GAP, DfWorld.ARENA_MAX.y - WALL_GAP - l.z]
+	var ns := [DfWorld.dir_to_world(Vector3.LEFT), DfWorld.dir_to_world(Vector3.RIGHT), DfWorld.dir_to_world(Vector3.FORWARD), DfWorld.dir_to_world(Vector3.BACK)]
 	var best := 0
 	for i in 4:
 		if dists[i] < dists[best]:
@@ -2178,6 +2184,13 @@ func _enemies_step(dt: float) -> void:
 		if e.kind == "queen":
 			_queen_step(e, dt)
 			continue
+		# T: "make enemies respawn in a new position if out of range for a certain time"
+		if demo == "" and not rail_on and e.position.distance_to(player.position) > FAR_RANGE:
+			e.far_t += dt
+			if e.far_t >= FAR_TIME:
+				_respawn_near(e)
+		else:
+			e.far_t = 0.0
 		if state != "crash":
 			e.ai_think(player, world.ground_y, dt)
 		e.step(dt)
@@ -2256,6 +2269,19 @@ func _takedown(text: String, bonus: float) -> void:
 		_slowmo_until = Time.get_ticks_msec() + 380
 	if rng.randf() < 0.45:
 		Game.say.emit("df_takedown", 1)
+
+const FAR_RANGE := 1800.0          # an enemy this far from you ...
+const FAR_TIME := 8.0              # ... for this long respawns near you, at a new spot
+
+func _respawn_near(e: DfPlane) -> void:
+	var ang := rng.randf() * TAU
+	var p := DfWorld.clamp_inside(player.position + Vector3(cos(ang), 0.0, sin(ang)) * rng.randf_range(650.0, 950.0), 150.0)
+	p.y = maxf(world.ground_y(p) + 50.0, rng.randf_range(70.0, 180.0))
+	var to := player.position - p
+	e.position = p
+	e.yaw = atan2(-to.x, -to.z)
+	e.vel = e.forward() * e.speed
+	e.far_t = 0.0
 
 ## A swarm: SWARM_SIZE drones from one point, close together, all diving at you.
 func _spawn_swarm() -> void:
@@ -2752,8 +2778,10 @@ func _debris_step(dt: float) -> void:
 # =====================================================================
 func _spawn_boss() -> void:
 	var e := DfPlane.new()
-	var a := atan2(player.position.z, player.position.x) + PI      # across the map from you
-	e.setup("boss", Vector3(cos(a) * BOSS_ORBIT_R, BOSS_ALT, sin(a) * BOSS_ORBIT_R), 0.0)
+	boss_center = DfWorld.base_point(0)                            # T: bosses sit on the diamond's bases
+	var a := atan2(player.position.z - boss_center.z, player.position.x - boss_center.x) + PI      # across its orbit from you
+	e.setup("boss", boss_center + Vector3(cos(a) * BOSS_ORBIT_R, BOSS_ALT, sin(a) * BOSS_ORBIT_R), 0.0)
+	Game.radio_say("A gunship on the top base. Follow the minimap.")
 	e.vel = Vector3.ZERO
 	enemies.append(e)
 	boss = e
@@ -2849,7 +2877,7 @@ func _boss_step(e: DfPlane, dt: float) -> void:
 	# tilted by its motion and by lost rotors (it sags toward the dead corners)
 	bs.orbit = float(bs.orbit) + dt * (0.09 if p2 else 0.05)
 	var r := BOSS_ORBIT_R2 if p2 else BOSS_ORBIT_R
-	var want := Vector3(cos(bs.orbit) * r, BOSS_ALT + sin(sim_time * 0.6) * 8.0, sin(bs.orbit) * r)
+	var want := boss_center + Vector3(cos(bs.orbit) * r, BOSS_ALT + sin(sim_time * 0.6) * 8.0, sin(bs.orbit) * r)
 	e.vel = e.vel.lerp((want - e.position).limit_length(48.0 if p2 else 32.0), clampf(dt * 0.8, 0.0, 1.0))
 	e.position += e.vel * dt
 	var to := player.position - e.position
@@ -3317,6 +3345,12 @@ func _update_hud(delta: float) -> void:
 	_ghost_hp_seen = player.hp
 	if sheath_meter != null:
 		sheath_meter.set_values(laser_charge, laser_ready(), cyan_laser)
+	if minimap != null:                              # phone: above the buttons; PC: top right
+		var mz := DfMinimap.SIZE
+		if Game.is_phone():                          # T: "Map in bottom middle on mobile"
+			minimap.position = Vector2(roundf((hud.size.x - mz) * 0.5), hud.size.y - mz - 18.0)
+		else:                                        # T: top right on PC (under ENEMIES LEFT)
+			minimap.position = Vector2(hud.size.x - mz - 14.0, 235.0)
 	if status_bars != null:
 		status_bars.set_values(player.shield / DfPlane.SHIELD_MAX, player.hp / player.max_hp, _hull_ghost / player.max_hp, player.boost / 100.0)
 	_msg_t -= real

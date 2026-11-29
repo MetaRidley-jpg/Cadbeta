@@ -35,3 +35,6 @@ Risks: wave titles still name the islands' weather ("THE VOLCANO WAKES") in the 
 
 ## Slice 16w (built)
 Knobs: `DfGame.QUEEN_*` (trigger kills / distance, rise, altitude, bob, spin, mouth offset, charge / fire / rest times, beam length / width / damage / tick, score). Risks: she never moves off the mound (a hover turret); the beam plane is easy to read from above but hard to judge from the same height; one Queen per match, no reward beyond score yet (Marrow comes with 16x).
+
+## Slice 17a: the diamond (built)
+T: "Make it diamond shaped and in four quadrants" / "Bosses should be placed where baseball bases would be on the diamond". Zone 0 top (2nd base: the gunship), zone 1 right (1st base: the Queen), zone 2 left (3rd base: next boss), zone 3 bottom (home plate). `DfWorld.to_local/to_world` is the one place the 45 deg lives.
