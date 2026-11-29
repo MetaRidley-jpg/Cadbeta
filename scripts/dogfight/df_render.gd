@@ -799,6 +799,12 @@ func _draw_queen_beam(ci: CanvasItem, pa: Vector3, pb: Vector3, charging: bool) 
 		c.a *= lf
 		ci.draw_primitive(PackedVector2Array([a + n * wa * k, b + n * wb * k, b - n * wb * k, a - n * wa * k]), PackedColorArray([c, c, c, c]), PackedVector2Array())
 
+## The Millstone's sails turning before it wakes (the same geometry as DfGame.mill_hub).
+func _mill_idle_hub(k: int, c: Vector3, n: Vector3) -> Vector3:
+	var r := n.cross(Vector3.UP).normalized()
+	var a := _t * 0.6 + PI * 0.5 * k
+	return c + (r * cos(a) + Vector3.UP * sin(a)) * 70.0
+
 ## The purple swirling pool on the portal island: 3 spiral arms in 3 hard purple bands,
 ## turning; a bright core. Flat on the island's top (projected).
 func _draw_pool(ci: CanvasItem, isl: Dictionary) -> void:
@@ -1065,6 +1071,8 @@ func _draw_units() -> void:
 		_queue_sprite(list, spr.egg, md.pos + Vector3.UP * float(md.height), 0.0, 1.0, 0.0, Color(eg, 1.0, eg) * amb)
 	for isl in world.sky_islands:                                     # slice 16z sky isles
 		var ik: String = "isle_" + (String(isl.kind) if isl.kind != "plain" else "plain")
+		if isl.kind == "fortress":
+			ik = "isle_windmill"                                       # THE MILLSTONE's island (its sails: below)
 		var sc: float = float(isl.r) / 83.0                             # model radius 26 px x 3.2 m
 		var tip: Vector3 = isl.pos - Vector3.UP * float(isl.depth)      # stack origin = the bottom slice
 		_queue_sprite(list, spr[ik], tip, float(isl.yaw), sc * 1.0, 0.0, amb)
@@ -1075,6 +1083,37 @@ func _draw_units() -> void:
 			var pp := project(isl.pos + Vector3.UP * 1.5)
 			if pp.z > 1.0 and pp.z < light_end:
 				list.append([pp.z - 2.0, "pool", isl, pp])
+	if not world.fortress.is_empty() and not game.mill_done:          # THE MILLSTONE: sails + core
+		var sc2: Vector3 = game.mill_sail_center()
+		var nrm: Vector3 = game.mill_normal()
+		var have: bool = game.mill != null
+		for k in 4:
+			if have and float(game.mill_st.sails[k]) <= 0.0:
+				continue
+			var hub: Vector3 = game.mill_hub(k) if have else _mill_idle_hub(k, sc2, nrm)
+			var arm: Vector3 = hub - sc2
+			var side: Vector3 = arm.cross(nrm).normalized() * 16.0
+			var q := [sc2 + arm * 0.22, hub, hub + side, sc2 + arm * 0.22 + side]
+			var pq: Array = []
+			var ok := true
+			for v in q:
+				var pv := project(v)
+				if pv.z <= 2.0:
+					ok = false
+				pq.append(pv)
+			if ok and pq[0].z < fog_end:
+				list.append([(pq[0].z + pq[1].z) * 0.5, "sail", pq, project(hub)])
+		var cpp := project(game.mill_core() if have else world.fortress.pos - Vector3.UP * world.fortress.depth * 0.55)
+		if cpp.z > 1.0 and cpp.z < light_end:
+			list.append([cpp.z, "core", cpp, have and game.mill_sails_up() == 0])
+		if have and float(game.mill_st.gusting) > 0.0:               # GUST: wind streaks off the sails
+			for k in 14:
+				var u := fmod(_t * 0.8 + k * 0.071, 1.0)
+				var off := Vector3(sin(k * 7.3), sin(k * 3.1) * 0.6, cos(k * 5.7)) * 60.0
+				var g0 := project(sc2 + off + nrm * (60.0 + u * 500.0))
+				var g1 := project(sc2 + off + nrm * (100.0 + u * 500.0))
+				if g0.z > 1.0 and g1.z > 1.0:
+					list.append([g0.z, "gust", g0, g1])
 	for br in world.bridges:
 		for k in 8:
 			var u0 := k / 8.0
@@ -1310,6 +1349,27 @@ func _draw_units() -> void:
 				_draw_queen_beam(ci, it[2], it[3], it[4])
 			"pool":
 				_draw_pool(ci, it[2])
+			"sail":                                                  # cloth panel on a timber arm + a dark hub
+				var pq2: Array = it[2]
+				var fa2 := _fade(pq2[0].z)
+				var poly := PackedVector2Array([Vector2(pq2[0].x, pq2[0].y), Vector2(pq2[1].x, pq2[1].y), Vector2(pq2[2].x, pq2[2].y), Vector2(pq2[3].x, pq2[3].y)])
+				ci.draw_colored_polygon(poly, Color(0.94, 0.9, 0.82, fa2))
+				ci.draw_line(Vector2(pq2[0].x, pq2[0].y), Vector2(pq2[1].x, pq2[1].y), Color(0.45, 0.28, 0.15, fa2), maxf(1.0, focal / pq2[0].z * 3.0))
+				var hb: Vector3 = it[3]
+				var hs := clampf(focal / hb.z * 9.0, 2.0, 30.0)
+				ci.draw_rect(Rect2(Vector2(hb.x, hb.y).round() - Vector2(hs, hs) * 0.5, Vector2(hs, hs)), Color(0.18, 0.12, 0.1, fa2))
+			"core":                                                  # the mine core: 3 hard purple bands, pulsing
+				var cc2: Vector3 = it[2]
+				var open: bool = it[3]
+				var cr := clampf(focal / cc2.z * 22.0, 2.0, 120.0) * (1.0 + (0.12 * sin(_t * 6.0) if open else 0.0))
+				var ca := 1.0 if open else 0.45
+				ci.draw_circle(Vector2(cc2.x, cc2.y), cr, Color(0.42, 0.13, 0.7, 0.5 * ca))
+				ci.draw_circle(Vector2(cc2.x, cc2.y), cr * 0.66, Color(0.69, 0.42, 1.0, 0.8 * ca))
+				ci.draw_circle(Vector2(cc2.x, cc2.y), cr * 0.33, Color(0.95, 0.85, 1.0, ca))
+			"gust":
+				var g0b: Vector3 = it[2]
+				var g1b: Vector3 = it[3]
+				ci.draw_line(Vector2(g0b.x, g0b.y), Vector2(g1b.x, g1b.y), Color(1, 1, 1, 0.6), 1.0)
 			"bridge":
 				var ba: Vector3 = it[2]
 				var bb: Vector3 = it[3]

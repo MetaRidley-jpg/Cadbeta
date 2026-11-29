@@ -1654,5 +1654,58 @@ func _ready() -> void:
 	check(df.bases_down.is_empty() and df.portals_done.is_empty(), "progress does not carry into the next run")
 	df.stop()
 
+	# ---------------- 1.0 item 2: THE MILLSTONE (Sky Isles boss)
+	df.start(120)
+	df.set_process(false)
+	df.demo = ""
+	df.state = "wave"
+	df.enemies.clear()
+	var ms_f: Dictionary = df.world.fortress
+	check(not ms_f.is_empty() and DfWorld.zone_of(ms_f.pos) == DfWorld.SKY_ZONE and Vector2(ms_f.pos.x, ms_f.pos.z).distance_to(Vector2(DfWorld.base_point(2).x, DfWorld.base_point(2).z)) < 1.0, "the Millstone's fortress sits on the Sky Isles base")
+	check(df.world.sky_hit(ms_f.pos - Vector3.UP * 10.0), "its rock is solid")
+	df.player.position = ms_f.pos + Vector3(0, 60, 1900)
+	df.sim_step(1.0 / 30.0)
+	check(df.mill == null, "it sleeps while you are far")
+	df.player.position = ms_f.pos + Vector3(0, 60, 1100)
+	if DfWorld.zone_of(df.player.position) != DfWorld.SKY_ZONE:
+		df.player.position = ms_f.pos + DfWorld.dir_to_world(Vector3(0, 0, 1)) * -1100.0 + Vector3.UP * 60.0
+	df.sim_step(1.0 / 30.0)
+	check(df.mill != null and df.enemies.has(df.mill), "it wakes when you come within 1.5 km")
+	var ms_hp: float = df.mill.hp
+	df.projectiles = [{"p": df.mill.position + Vector3(0, 0, 30), "v": Vector3(0, 0, -900), "life": 1.0, "kind": "bullet", "dmg": 50.0}]
+	df._projectiles_step(1.0 / 30.0)
+	check(df.mill.hp == ms_hp, "the core is shielded while the sails stand")
+	df.projectiles = [{"p": df.mill_hub(0) + Vector3(0, 0, 30), "v": Vector3(0, 0, -900), "life": 1.0, "kind": "bullet", "dmg": 50.0}]
+	df.mill_st.spin = 0.0
+	df.projectiles[0].p = df.mill_hub(0) + df.mill_normal() * 30.0
+	df.projectiles[0].v = -df.mill_normal() * 900.0
+	df._projectiles_step(1.0 / 30.0)
+	check(float(df.mill_st.sails[0]) < df.MILL_SAIL_HP, "a round on a sail hub damages that sail")
+	# the gust shoves you
+	df.state = "wave"
+	df.mill_st.gusting = 1.0
+	df.player.position = df.mill_sail_center() + df.mill_normal() * 300.0
+	var ms_p0: Vector3 = df.player.position
+	df._mill_step(df.mill, 0.5)
+	check(df.player.position.distance_to(ms_p0) > 10.0, "a gust shoves you away from the sails")
+	df.mill_st.gusting = 0.0
+	df.projectiles.clear()
+	df.mill_st.cart_t = 0.0
+	df._mill_step(df.mill, 1.0 / 30.0)
+	check(df.projectiles.size() == 2, "mine carts drop from underneath")
+	for k in 4:
+		df._mill_hit_sail(k, 9999.0)
+	check(df.mill_sails_up() == 0, "all 4 sails down")
+	df.mill.damage(99999.0)
+	df._kill_enemy(df.mill, "player")
+	check(df.mill_done and df.mill == null and df.bases_down.has(DfWorld.SKY_ZONE), "the core down takes the Sky Isles base")
+	df.build_rail()
+	var ms_rail_ok := true
+	for rq in df.rail_pts:
+		if Vector2(rq.x - ms_f.pos.x, rq.z - ms_f.pos.z).length() < 60.0:
+			ms_rail_ok = false
+	check(ms_rail_ok, "the portal rail does not route through the Millstone")
+	df.stop()
+
 	print("DOGFIGHT TESTS: %d passed, %d failed" % [passes, fails])
 	get_tree().quit(1 if fails > 0 else 0)

@@ -17,6 +17,8 @@ const KINDS := {
 	# slice 16v swarm drone (alien hive): small, fast, weak, rams like a kamikaze, comes in packs
 	# slice 16w: the hive QUEEN (hovers; moved by DfGame._queen_step, like the gunship)
 	"queen":    {"speed": 0.0, "boost_speed": 0.0, "turn": 0.0, "hp": 900.0, "radius": 36.0},
+	# 1.0 item 2: THE MILLSTONE's core (hovers; DfGame._mill_step). Its 4 sails shield it.
+	"millstone": {"speed": 0.0, "boost_speed": 0.0, "turn": 0.0, "hp": 700.0, "radius": 24.0},
 	"drone":    {"speed": 165.0 * SPEED_K, "boost_speed": 165.0 * SPEED_K, "turn": 1.25 * SPEED_K, "hp": 6.0, "radius": 4.5},
 	# QUAD GUNSHIP boss: hovers; moved by DfGame._boss_step, not by step()/ai_think()
 	"boss":     {"speed": 0.0, "boost_speed": 0.0, "turn": 0.6, "hp": 1400.0, "radius": 40.0},   # covers the rotor hubs

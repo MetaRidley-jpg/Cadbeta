@@ -401,3 +401,6 @@ T: "Ask me questions to 4x the map and make this just one quadrant".
 
 ## Dogfight 1.0 item 1: run progress (2026-11-29)
 - A run is now about taking all 4 bases (bosses) and all 4 portals; the HUD and the minimap track it.
+
+## Dogfight 1.0 item 2: THE MILLSTONE (2026-11-29)
+- The Sky Isles boss: a fortress island with a giant windmill. Shoot down its 4 sails, then its purple core. Watch for wind gusts and mine carts.

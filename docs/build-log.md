@@ -493,3 +493,10 @@ T: "No sorry I want a full run to be all bosses all portals" / "Yes my art being
 - New 1.0 item 1b: portals + linear segments for the islands, the hive and zone 4.
 - Tests: dogfight 359 (+7).
 
+## 1.0 item 2: THE MILLSTONE, the Sky Isles boss (2026-11-29)
+T: "do your thing" (after "Do you have an idea for it, or should I propose one?").
+- A fortress island (`DfWorld.fortress`, 2x a normal isle, on zone 2's base) with a giant windmill. 4 SAILS (cloth panels on timber arms, drawn live) shield the purple mine CORE under the island: shoot the sail hubs (guns, laser, cyan chain all hit the nearest live sail), then the core (700 hull).
+- Attacks: GUST every 7 s (the sails spin x3 and shove you away if you are in front of them, white streaks), MINE CARTS every 3.5 s (2 slow shells), 2 rim snipers. Sleeps until you are in the Sky Isles within 1.5 km.
+- Down: +2500, "MILLSTONE DOWN!", base 2 taken (BASES 1/4 ...). The portal rail skips the fortress.
+- Knobs: `DfGame.MILL_*`. Demo `--dfdemo=mill`. Hold'em test seeded (it was flaky). Tests: dogfight 370.
+

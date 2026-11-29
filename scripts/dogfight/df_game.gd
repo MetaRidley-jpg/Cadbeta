@@ -342,6 +342,9 @@ func start(seed_value := -1) -> void:
 	_add_ground_units()
 	queen = null
 	queen_done = false
+	mill = null
+	mill_done = false
+	mill_st = {}
 	hive_kills = 0
 	_aces_out.clear()
 	bases_down.clear()
@@ -422,6 +425,119 @@ func _process(delta: float) -> void:
 		_slowmo_until = 0
 
 var _radio_zone := -1
+# ---------------------------------------------------------------- 1.0 item 2: THE MILLSTONE
+## The Sky Isles boss: a fortress island with a giant windmill on zone 2's base. Its 4 SAILS
+## shield the purple mine CORE under the island: shoot the sails down (hubs), then the core.
+## Attacks: GUST (the mill spins up and shoves you away when you are in front of the sails),
+## MINE CARTS (slow shells from the mine tracks underneath), 2 rim snipers. Wakes at MILL_SPOT.
+const MILL_SPOT := 1500.0
+const MILL_SAIL_HP := 140.0
+const MILL_SAIL_R := 70.0          # m from the sail centre to a hub
+const MILL_HUB_R := 16.0           # hit sphere of a sail hub
+const MILL_SPIN := 0.6             # rad/s; x3 in a gust
+const MILL_GUST_EVERY := 7.0
+const MILL_GUST_T := 2.5
+const MILL_GUST_PUSH := 55.0       # m/s shove
+const MILL_GUST_RANGE := 1000.0
+const MILL_CART_EVERY := 3.5
+const MILL_CART_DMG := 14.0
+const MILL_SCORE := 2500.0
+var mill: DfPlane = null
+var mill_done := false
+var mill_st := {}                  # sails [hp x4], spin, t, gust_t, cart_t, gusting
+
+func mill_center() -> Vector3:     # the fortress top centre
+	return world.fortress.pos
+func mill_normal() -> Vector3:     # the way the sails face (turns slowly)
+	var y: float = float(mill_st.get("t", 0.0)) * 0.12
+	return Vector3(sin(y), 0.0, cos(y))
+func mill_sail_center() -> Vector3:
+	return mill_center() + Vector3.UP * 92.0 + mill_normal() * 14.0
+func mill_hub(k: int) -> Vector3:
+	var n := mill_normal()
+	var r := n.cross(Vector3.UP).normalized()
+	var a: float = float(mill_st.get("spin", 0.0)) + PI * 0.5 * k
+	return mill_sail_center() + (r * cos(a) + Vector3.UP * sin(a)) * MILL_SAIL_R
+func mill_core() -> Vector3:
+	return mill_center() - Vector3.UP * world.fortress.depth * 0.55
+func mill_sails_up() -> int:
+	var n := 0
+	for h in mill_st.get("sails", []):
+		if float(h) > 0.0:
+			n += 1
+	return n
+
+func _mill_spawn() -> void:
+	mill = DfPlane.new()
+	mill.setup("millstone", mill_core(), 0.0)
+	enemies.append(mill)
+	mill_st = {"sails": [MILL_SAIL_HP, MILL_SAIL_HP, MILL_SAIL_HP, MILL_SAIL_HP], "spin": 0.0, "t": 0.0, "gust_t": MILL_GUST_EVERY, "cart_t": 2.0, "gusting": 0.0}
+	_show_msg("THE MILLSTONE", 2.5, "Shoot the sails, then the core")
+	Game.radio_say("THE MILLSTONE wakes. Its sails shield the core: cut them down. Stay out of the wind.")
+	Sfx.play("warning", -4.0, 0.0)
+
+func _mill_step(e: DfPlane, dt: float) -> void:
+	var st := mill_st
+	st.t = float(st.t) + dt
+	e.position = mill_core()
+	var gusting: float = maxf(0.0, float(st.gusting) - dt)
+	st.gusting = gusting
+	if mill_sails_up() > 0:
+		st.spin = float(st.spin) + MILL_SPIN * (3.0 if gusting > 0.0 else 1.0) * dt
+		st.gust_t = float(st.gust_t) - dt
+		if float(st.gust_t) <= 0.0:
+			st.gust_t = MILL_GUST_EVERY
+			st.gusting = MILL_GUST_T
+			Sfx.play("boost_loop", -8.0, 0.0)
+		if gusting > 0.0 and state == "wave":   # GUST: shove the jet away from the sails
+			var c := mill_sail_center()
+			var to := player.position - c
+			if to.length() < MILL_GUST_RANGE and to.dot(mill_normal()) > 0.0:
+				player.position += Vector3(to.x, 0.0, to.z).normalized() * MILL_GUST_PUSH * dt
+	st.cart_t = float(st.cart_t) - dt
+	if float(st.cart_t) <= 0.0 and state == "wave" and player.position.distance_to(mill_core()) < MILL_SPOT:
+		st.cart_t = MILL_CART_EVERY
+		for k in 2:                                 # MINE CARTS from the tracks underneath
+			var from := mill_core() + Vector3(rng.randf_range(-40, 40), -10.0, rng.randf_range(-40, 40))
+			var spd := FLAK_SPEED * 0.7
+			var t := from.distance_to(player.position) / spd
+			var aim: Vector3 = player.position + player.vel * t * 0.8
+			projectiles.append({"p": from, "v": (aim - from).normalized() * spd, "life": t, "kind": "flak", "dmg": MILL_CART_DMG})
+
+func _mill_hit_sail(k: int, dmg: float) -> void:
+	var sails: Array = mill_st.sails
+	if float(sails[k]) <= 0.0:
+		return
+	sails[k] = float(sails[k]) - dmg
+	if float(sails[k]) <= 0.0:
+		fx.explosion(mill_hub(k), 1.8)
+		_shake = maxf(_shake, 0.5)
+		var up := mill_sails_up()
+		_show_msg("SAIL DOWN!", 1.2, "%d left" % up if up > 0 else "THE CORE IS EXPOSED")
+		if up == 0:
+			Game.radio_say("The sails are down. The core under the island is open: hit it!")
+
+## The nearest live sail to p (or -1).
+func _mill_nearest_sail(p: Vector3) -> int:
+	var ri := -1
+	var rd := INF
+	for k in 4:
+		if float(mill_st.sails[k]) > 0.0 and mill_hub(k).distance_to(p) < rd:
+			rd = mill_hub(k).distance_to(p)
+			ri = k
+	return ri
+
+func _mill_down(e: DfPlane) -> void:
+	mill_done = true
+	_take_base(DfWorld.SKY_ZONE)
+	score += MILL_SCORE
+	kills += 1
+	for k in 5:
+		fx.explosion(e.position + Vector3(rng.randf_range(-40, 40), rng.randf_range(-20, 30), rng.randf_range(-40, 40)), 2.4)
+	_shake = maxf(_shake, 1.2)
+	Sfx.play("explosion_big", -3.0, 0.0)
+	_takedown("MILLSTONE DOWN!", 600.0)
+	mill = null
 # ---------------------------------------------------------------- DOGFIGHT 1.0: RUN PROGRESS
 ## T: "a full run to be all bosses all portals". Per RUN (not saved): the 4 bases (boss down)
 ## and the 4 portals (linear segment cleared). All 8 -> the rainbow gate (1.0 item 4).
@@ -429,7 +545,7 @@ var _radio_zone := -1
 const ZONES := 4
 var bases_down: Array = []         # zone ints, this run
 var portals_done: Array = []       # zone ints, this run
-const BOSS_BUILT := [true, true, false, false]
+const BOSS_BUILT := [true, true, true, false]
 const PORTAL_BUILT := [false, false, true, false]
 
 func _take_base(z: int) -> void:
@@ -657,7 +773,7 @@ var rail_result := ""
 ## The rail: from the pool down under the portal island, then the nearest islands in turn,
 ## under / over alternately, then out. Catmull-Rom smoothed, 8 m steps.
 func build_rail() -> void:
-	var isles: Array = world.sky_islands.duplicate()
+	var isles: Array = world.sky_islands.filter(func(i): return i.kind != "fortress")   # the rail skips the Millstone
 	var cur: Dictionary = world.portal_isle
 	isles.erase(cur)
 	var ctrl: Array = [cur.pos + Vector3.UP * 4.0]
@@ -983,6 +1099,10 @@ func sim_step(dt: float) -> void:
 			_enter_rail()
 	if rail_on:
 		_rail_tick(dt)
+	if (demo == "" or demo == "mill") and state in ["wave", "break"] and mill == null and not mill_done and not world.fortress.is_empty():
+		var mb: Vector3 = world.fortress.pos
+		if DfWorld.zone_of(player.position) == DfWorld.SKY_ZONE and Vector2(player.position.x - mb.x, player.position.z - mb.z).length() < MILL_SPOT:
+			_mill_spawn()
 	if (demo == "" or demo == "queen") and state in ["wave", "break"] and queen == null and not queen_done:
 		if hive_kills >= QUEEN_TRIGGER_KILLS or Vector2(player.position.x - world.mound.pos.x, player.position.z - world.mound.pos.z).length() < QUEEN_TRIGGER_DIST:
 			_queen_hatch()
@@ -1030,7 +1150,7 @@ func sim_step(dt: float) -> void:
 	ast_glance_t = maxf(0.0, ast_glance_t - dt)
 	_shock_step(dt)
 	_debris_step(dt)
-	if state == "wave" and not rail_on and demo != "beach" and demo != "queen" and demo != "queen_attack" and demo != "pilot" and demo != "sky" and demo != "rail" and demo != "ace" and demo != "allies" and not (demo == "rings" and _demo_phase != "chain_done") and enemies.is_empty() and _ships_alive() == 0 and not weather.asteroid_active:
+	if state == "wave" and not rail_on and demo != "beach" and demo != "queen" and demo != "queen_attack" and demo != "pilot" and demo != "sky" and demo != "rail" and demo != "ace" and demo != "allies" and demo != "mill" and not (demo == "rings" and _demo_phase != "chain_done") and enemies.is_empty() and _ships_alive() == 0 and not weather.asteroid_active:
 		_on_wave_clear()
 	_hit_say_cd = maxf(0.0, _hit_say_cd - dt)
 	_low_say_cd = maxf(0.0, _low_say_cd - dt)
@@ -1163,6 +1283,18 @@ func start_demo(name: String) -> void:
 		state = "wave"
 		weather.set_preset("morning", true)
 		player.position = Vector3(-200, 160, 600)
+		player.yaw = 0.0
+		player.vel = player.forward() * player.speed
+		_update_camera(0.0)
+		return
+	if name == "mill":                   # 1.0 item 2: THE MILLSTONE wakes; its sails break; the core goes
+		demo = "mill"
+		_demo_t = 0.0
+		enemies.clear()
+		state = "wave"
+		weather.set_preset("morning", true)
+		var fp: Vector3 = world.fortress.pos
+		player.position = fp + Vector3(0, 40, 1300)
 		player.yaw = 0.0
 		player.vel = player.forward() * player.speed
 		_update_camera(0.0)
@@ -1844,6 +1976,28 @@ func _demo_inputs(dt: float) -> void:
 				"hurt2": player.hp = 45.0
 				"hurt3": player.hp = 20.0
 		return
+	if demo == "mill":
+		_demo_t += dt
+		player.boost_in = false
+		player.speed_cap = 75.0 * K
+		var fpp: Vector3 = world.fortress.pos
+		var aimm := fpp + Vector3.UP * 140.0
+		if Vector2(player.position.x - fpp.x, player.position.z - fpp.z).length() < 420.0:
+			aimm = player.position + player.forward() * 400.0 + Vector3.UP * 30.0    # fly past, then come round
+		var stm := player.steer_to(aimm, 1.8)
+		player.turn = stm.x
+		player.pitch_in = stm.y
+		if mill != null and mill.alive:
+			if _demo_t > 3.0 and int(_demo_t * 10.0) % 4 == 0:
+				var sk := _mill_nearest_sail(player.position)
+				if sk >= 0:
+					_mill_hit_sail(sk, 9.0)
+				elif _demo_t > 12.0:
+					mill.damage(99999.0)
+					_kill_enemy(mill, "player")
+			if _demo_t > 2.0 and _demo_t < 2.1:
+				mill_st.gust_t = 0.0
+		return
 	if demo == "allies":
 		_demo_t += dt
 		player.boost_in = false
@@ -2071,6 +2225,19 @@ func _gun_target() -> Variant:
 		var d: float = e.position.distance_to(player.position)
 		if d > GUN_RANGE:
 			continue
+		if e.kind == "millstone":     # aim at a live sail hub, or the core once they are down
+			var mpts: Array = []
+			for k in 4:
+				if float(mill_st.sails[k]) > 0.0:
+					mpts.append(mill_hub(k))
+			if mpts.is_empty():
+				mpts.append(e.position)
+			for mp in mpts:
+				var ma := player.angle_to_point(mp)
+				if ma < best_a:
+					best_a = ma
+					best = {"pos": mp, "vel": Vector3.ZERO}
+			continue
 		if e.kind == "boss":          # aim at the point nearest your nose: a live rotor or the hull
 			var pts: Array = [e.hit_center()]
 			for k in 4:
@@ -2193,6 +2360,11 @@ func _laser_step(dt: float) -> void:
 								_rotor_down(e, ri)
 					if boss == null and e.kind == "boss":
 						pass                          # the rotor blast finished it
+					elif e.kind == "millstone":
+						if mill_sails_up() > 0:
+							_mill_hit_sail(_mill_nearest_sail(player.position), LASER_BOSS_DMG * 0.6)
+						elif e.damage(LASER_BOSS_DMG):
+							_kill_enemy(e, "player")
 					elif e.damage(LASER_BOSS_DMG if (e.kind == "boss" or e.kind == "queen") else 9999.0):
 						_kill_enemy(e, "player")
 					elif e.kind == "boss":
@@ -2429,6 +2601,11 @@ func _cyan_hit(t: Variant) -> void:
 					_kill_enemy(e, "player")
 				else:
 					_check_phase2()
+		elif e.kind == "millstone":
+			if mill_sails_up() > 0:
+				_mill_hit_sail(_mill_nearest_sail(player.position), CYAN_BOSS_DMG * 0.6)
+			elif e.damage(CYAN_BOSS_DMG):
+				_kill_enemy(e, "player")
 		elif e.damage(CYAN_BOSS_DMG if e.kind == "queen" else 9999.0):
 			_kill_enemy(e, "player")
 	else:
@@ -2475,6 +2652,9 @@ func _enemies_step(dt: float) -> void:
 			continue
 		if e.kind == "queen":
 			_queen_step(e, dt)
+			continue
+		if e.kind == "millstone":
+			_mill_step(e, dt)
 			continue
 		if not e.ace.is_empty() and e.position.distance_to(player.position) < 700.0:
 			e.duel_t += dt                         # a close duel: counts toward "tenuous combat"
@@ -2535,6 +2715,9 @@ func _kill_enemy(e: DfPlane, how: String) -> void:
 		_boss_down(e)
 	if e.kind == "queen":
 		_queen_down(e)
+		return
+	if e.kind == "millstone":
+		_mill_down(e)
 		return
 	fx.explosion(e.position, 1.0)
 	if e.position.y < 3.0:
@@ -2737,8 +2920,21 @@ func _projectiles_step(dt: float) -> void:
 		var gone := false
 		match pr.kind:
 			"bullet":
+				if mill != null and mill.alive:
+					for k in 4:
+						if float(mill_st.sails[k]) > 0.0 and _seg_hit(a, b, mill_hub(k), MILL_HUB_R):
+							_mill_hit_sail(k, pr.dmg)
+							fx.puff(b, Color("ffd23f"), 1.0, 2.5, 0.12)
+							gone = true
+							break
 				for e in enemies:
+					if gone:
+						break
 					if e.alive and _seg_hit(a, b, e.hit_center(), e.radius + 1.0):
+						if e.kind == "millstone" and mill_sails_up() > 0:
+							fx.puff(b, Color("b06cff"), 1.0, 2.5, 0.12)     # shielded: the sails still stand
+							gone = true
+							break
 						if int(e.ace.get("rank", 0)) >= 2 and rng.randf() < 0.25:
 							continue                       # evasive ace: the round slips past
 						e.last_hit_by_player = 0.0

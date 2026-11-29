@@ -27,6 +27,10 @@ var sky_islands: Array = []            # {pos (centre of the TOP surface), r, de
 var bridges: Array = []                # [a, b] top points (planks sag between them)
 var lanterns: Array = []               # Vector3
 var portal_isle := {}                  # the island with the purple pool (the portal)
+## 1.0 item 2: THE MILLSTONE's fortress island (the Sky Isles boss) on zone 2's base.
+const FORTRESS_R := 170.0
+const FORTRESS_TOP := 160.0
+var fortress := {}
 ## T (2026-11-29): "the map is a big square. Make it diamond shaped and in four quadrants". The
 ## arena rules work in a LOCAL frame (the old square, ARENA_MIN..MAX) turned 45 deg about the
 ## origin: to_local / to_world. A diamond quadrant 2300 m on a side holds a 1150 m circle,
@@ -188,6 +192,9 @@ func build(seed_value := 7) -> void:
 func _build_sky_isles() -> void:
 	sky_islands.clear(); bridges.clear(); lanterns.clear()
 	var q0 := zone_origin(SKY_ZONE)
+	var fb := base_point(SKY_ZONE)
+	fortress = {"pos": Vector3(fb.x, FORTRESS_TOP, fb.z), "r": FORTRESS_R, "depth": FORTRESS_R * 1.1, "kind": "fortress", "yaw": 0.0}
+	sky_islands.append(fortress)                       # first, so the other islands keep clear of it
 	var kinds := ["portal", "windmill", "windmill", "sniper", "sniper", "plain", "plain", "plain"]
 	for k in kinds.size():
 		for tries in 60:
@@ -230,6 +237,10 @@ func sky_hit(p: Vector3, margin := 0.0) -> bool:
 ## Gatlings on cliff tops, cannons on low ground (valleys), hydras between.
 func _place_ground_units() -> void:
 	ground_units.clear()
+	if not fortress.is_empty():                        # 2 snipers on the Millstone's rim
+		for k in 2:
+			var a := PI * k + 0.8
+			ground_units.append({"kind": "sniper", "pos": fortress.pos + Vector3(cos(a), 0.0, sin(a)) * FORTRESS_R * 0.75})
 	for isl in sky_islands:                            # sniper towers on the sky isles
 		if isl.kind == "sniper":
 			ground_units.append({"kind": "sniper", "pos": isl.pos + Vector3(isl.r * 0.3, 0.0, 0.0)})

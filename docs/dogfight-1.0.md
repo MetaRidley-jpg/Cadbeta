@@ -8,7 +8,7 @@ A stranger opens the link, learns the controls, plays a run with a beginning, mi
 
 ## The run (target)
 1. Free flight in the diamond. Waves follow you; aces and allies.
-2. T: "a full run to be all bosses all portals" (per run, nothing carries over). Beat the boss on each base: gunship (top) ✅, Queen (right) ✅, Sky Isles boss (left) ❌, zone 4 boss (bottom) ❌. AND clear each zone's portal (linear segment): Sky Isles ✅, islands ❌, hive ❌, zone 4 ❌.
+2. T: "a full run to be all bosses all portals" (per run, nothing carries over). Beat the boss on each base: gunship (top) ✅, Queen (right) ✅, Sky Isles boss (left) ✅ THE MILLSTONE, zone 4 boss (bottom) ❌. AND clear each zone's portal (linear segment): Sky Isles ✅, islands ❌, hive ❌, zone 4 ❌.
 3. All 4 bases + all 4 portals -> the RAINBOW GATE opens (in the middle of the diamond).
 4. Through the gate: a SCRIPTED HARD linear section (fixed layout, hand-placed enemies, built on the rail system).
 5. FINAL BOSS -> victory, credits, a medal on your record.
@@ -18,7 +18,7 @@ A stranger opens the link, learns the controls, plays a run with a beginning, mi
 |---|---|---|
 | 1 | Run progress: bases + portals per run, HUD "BASES n/4 · PORTALS n/4", minimap base marks | ✅ |
 | 1b | A portal + linear segment in the islands, the hive and zone 4 (only the Sky Isles has one) | ❌ |
-| 2 | Sky Isles boss (left base) | ❌ |
+| 2 | Sky Isles boss (left base): THE MILLSTONE | ✅ |
 | 3 | Zone 4: terrain + its boss (bottom base / home plate) | ❌ |
 | 4 | Rainbow gate (opens at 4/4) | ❌ |
 | 5 | Scripted hard linear section | ❌ (rail system exists) |
