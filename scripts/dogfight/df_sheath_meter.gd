@@ -1,7 +1,7 @@
 class_name DfSheathMeter
 extends Control
 ## T's laser meter: his katana (art/blade/blade.png, from tools/blade/make_blade.py) on the same
-## dark plate as his HUD bars. T picked option B (2026-11-28, "I feel like the sword meter looks
+## sky under his HUD bars (no plate: T, "the block is weird"). T picked option B (2026-11-28, "I feel like the sword meter looks
 ## weird" -> mockups -> "B"): the whole blade always shows; the uncharged part is dark, the
 ## charged part lit (hilt -> tip). Ready: a light band runs hilt -> tip (2 hard steps). Cyan
 ## (supercharged by a ring course): the blade is tinted cyan. (The first version, a red sheath
@@ -42,8 +42,6 @@ func _draw() -> void:
 	sc = maxf(sc, 1.0)
 	var o := Vector2(0, roundf((size.y - th * sc) * 0.5))
 	var blade_w := tw - HILT_W
-	# T's bar plate (DfStatusBars.PLATE) behind the whole sword
-	draw_rect(Rect2(o - Vector2(4, 3), Vector2(tw * sc + 8, th * sc + 6)), DfStatusBars.PLATE)
 	# the whole blade, dark (uncharged)
 	draw_texture_rect_region(_tex, Rect2(o + Vector2(HILT_W * sc, 0), Vector2(blade_w, th) * sc), Rect2(HILT_W, 0, blade_w, th), Color(0.25, 0.25, 0.3))
 	# hilt (always)
@@ -55,7 +53,7 @@ func _draw() -> void:
 		draw_texture_rect_region(_tex, Rect2(o + Vector2(HILT_W * sc, 0), Vector2(out_w, th) * sc), Rect2(HILT_W, 0, out_w, th), tint)
 		if lit:                                                # shimmer: a light band hilt -> tip
 			var head := fmod(_t * 0.9, 1.3) * blade_w - 10.0
-			for band in [[3.0, 1.3], [7.0, 1.12]]:
+			for band in [[1.0, 1.4]]:                       # a thin 2 px glint (T: the wide box "is weird")
 				var x0 := clampf(head - band[0], 0.0, blade_w)
 				var x1 := clampf(head + band[0], 0.0, blade_w)
 				if x1 > x0:

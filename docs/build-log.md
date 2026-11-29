@@ -432,4 +432,5 @@ T: "Pilot doom like reactions and he puts his glove on his ear when radio is com
 - Tests: dogfight 319 (+14).
 - Demos (T: "Demos" / "And queen attacks"): `--dfdemo=pilot` (every pilot reaction + the katana drawing and shimmering), `--dfdemo=queen_attack` (slow head-on approach just above her beams: reverse-spin pellets, then the 3 sweeping slabs).
 - Katana meter v2 (T: "I feel like the sword meter looks weird idk"): 3 mockups (now / A draw-out / B on the plate), T picked B. The whole blade always shows on T's bar plate; uncharged = dark, charged = lit; the sheath is gone (it read as "a sword on a shelf"). Shimmer toned down one step.
+- Katana meter v3 (T: "The block is weird" -> both): no plate (the sword sits on the sky under the bars); the ready shimmer is a thin 2 px glint that follows the blade's pixels (the wide box read as a white block).
 

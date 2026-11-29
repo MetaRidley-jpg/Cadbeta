@@ -22,7 +22,7 @@ Read this first. Then `docs/build-log.md` (what was built, slice by slice) and `
 - Details: `docs/minigames.md`, `docs/managers-and-loyalty.md`, `docs/challenges.md`, `docs/holdem.md`, `docs/card-room.md`.
 
 ## Current mode (T, 2026-11-28)
-- **Cadavire is disconnected** (`Game.cadavire_on = false`) and the app **boots into the dogfight** (`Game.dogfight_focus`). The text box is RADIO (`Game.radio_say`). The portrait slot shows T's mute pilot (`DfPilotPortrait`, art slots in `art/pilot/`); the laser meter is T's katana on his bar plate (`DfSheathMeter`, option B: dark blade lights up as it charges). Do not delete her code. `--tycoon` opens the old screens.
+- **Cadavire is disconnected** (`Game.cadavire_on = false`) and the app **boots into the dogfight** (`Game.dogfight_focus`). The text box is RADIO (`Game.radio_say`). The portrait slot shows T's mute pilot (`DfPilotPortrait`, art slots in `art/pilot/`); the laser meter is T's katana under the bars (`DfSheathMeter`: no plate, dark blade lights up as it charges, thin glint when ready). Do not delete her code. `--tycoon` opens the old screens.
 
 ## Code map
 - `scripts/game.gd` — autoload `Game`: save, economy, `is_phone()`, wagers, settings.
