@@ -18,6 +18,7 @@ func cat(cards: Array) -> int:
 	return int(Holdem.rank_hand(cards)[0])
 
 func _ready() -> void:
+	seed(20261129)          # the AI uses the global randf(): seed it so every run plays the same hands (it was flaky)
 	Game.autosave_enabled = false
 	Challenges.enabled = false
 
@@ -90,6 +91,7 @@ func _ready() -> void:
 		Game.loyalty[i] = 0
 	Game.loyalty[0] = 3     # broth: soft on you, peek
 	Game.loyalty[1] = 2     # xylo: loose
+	seed(20261129)          # again: main's startup draws random numbers first
 	check(main.start_holdem(7), "Hold'em opens")
 	var hp = main.holdem_page
 	hp._set_buyin(99)
