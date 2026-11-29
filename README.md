@@ -395,3 +395,6 @@ T: "Ask me questions to 4x the map and make this just one quadrant".
 
 ## Slice 17c: allies (2026-11-29)
 - Aces only grow from hard fights. Beaten aces become allies: one joins after each cleared linear segment (up to 3), with small hull and shield bars.
+
+## Slice 17d: landscape (2026-11-29)
+- Turn the phone sideways: the pilot and radio move to a left column and the game fills the right.

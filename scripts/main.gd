@@ -82,8 +82,12 @@ func _ready() -> void:
 		Game.say.emit("welcome_back", 3)
 	else:
 		Game.say.emit("hello", 3)
+	if OS.get_cmdline_user_args().has("--landscape"):   # test a horizontal screen on PC
+		DisplayServer.window_set_size(Vector2i(1280, 720))
 	get_viewport().size_changed.connect(_apply_safe_area)
+	get_viewport().size_changed.connect(_apply_orientation)
 	_apply_safe_area()
+	_apply_orientation()
 	%Portrait.visible = Game.cadavire_on           # disconnected, not deleted (T)
 	if not Game.cadavire_on:                        # T's mute pilot takes the slot
 		pilot_portrait = DfPilotPortrait.new()
@@ -963,6 +967,30 @@ func _show_offline(amount: float, seconds: float) -> void:
 ## T (iPhone web build): "The 8 ball charge meter is in the app swipe away spot so it
 ## doesn't work". The web build got no safe area at all, so the pool power strip (a
 ## sideways drag) sat on the iOS app-switch swipe. Web phones now keep WEB_HOME_BAR free.
+## T (2026-11-29): "Landscape test". Wider than tall: the root box turns horizontal; the pilot +
+## RADIO stack in a left column (LANDSCAPE_COL wide) and the game fills the rest. The dogfight
+## HUD and the touch buttons place themselves from the game area's size, so they follow.
+const LANDSCAPE_COL := 520.0
+var landscape := false
+func _apply_orientation(force := 0) -> void:      # force: 1 landscape, -1 portrait (tests)
+	var sz := get_viewport_rect().size
+	var land := sz.x > sz.y * 1.05 if force == 0 else force > 0
+	landscape = land
+	var root: BoxContainer = %Root
+	root.vertical = not land
+	var stage := get_node_or_null("Root/Stage") as Control
+	var stage_box := get_node_or_null("Root/Stage/HBox") as BoxContainer
+	if stage:
+		stage.custom_minimum_size.x = LANDSCAPE_COL if land else 0.0
+		stage.size_flags_horizontal = Control.SIZE_FILL if land else Control.SIZE_EXPAND_FILL
+		stage.size_flags_vertical = Control.SIZE_EXPAND_FILL if land else Control.SIZE_FILL
+	if stage_box:
+		stage_box.vertical = land
+	var pages := get_node_or_null("Root/Pages") as Control
+	if pages:
+		pages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pages.size_flags_vertical = Control.SIZE_EXPAND_FILL
+
 func _apply_safe_area() -> void:
 	if not Game.is_phone():
 		return

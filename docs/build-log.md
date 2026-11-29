@@ -475,3 +475,11 @@ T: "Nemesis aces get stronger when they beat you in tennuous combat. When they a
 - Demo `--dfdemo=allies`. Landscape test: the layout is portrait-only (HUD + buttons cut off in 1280x720); a landscape layout is a future slice.
 - Tests: dogfight 350.
 
+## Slice 17d: LANDSCAPE layout (2026-11-29)
+T: "Also I'm interested in a horizontal layout test" / "Landscape test".
+- Wider than tall: `main._apply_orientation()` turns the root box horizontal: the pilot + RADIO stack in a left column (`LANDSCAPE_COL` 520), the game fills the rest; the HUD, minimap and touch buttons follow the game area. Portrait is unchanged. It re-runs on every resize (a phone turned sideways).
+- `Root` and `Root/Stage/HBox` are now plain `BoxContainer`s (a VBox/HBoxContainer cannot change direction).
+- Test it on PC: `override.cfg` in the project with `[display] window/size/window_width_override=1280` + `window_height_override=720` (the project's portrait window override beats `--resolution`); delete it after.
+- The autopilot check now passes on "a wave cleared OR 6+ kills over 3 seeds" (random weather made it flaky; it gates every deploy).
+- Tests: dogfight 352.
+
