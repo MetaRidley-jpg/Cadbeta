@@ -398,3 +398,6 @@ T: "Ask me questions to 4x the map and make this just one quadrant".
 
 ## Slice 17d: landscape (2026-11-29)
 - Turn the phone sideways: the pilot and radio move to a left column and the game fills the right.
+
+## Dogfight 1.0 item 1: run progress (2026-11-29)
+- A run is now about taking all 4 bases (bosses) and all 4 portals; the HUD and the minimap track it.

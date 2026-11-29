@@ -8,15 +8,16 @@ A stranger opens the link, learns the controls, plays a run with a beginning, mi
 
 ## The run (target)
 1. Free flight in the diamond. Waves follow you; aces and allies.
-2. Beat the boss on each base: gunship (top) ✅, Queen (right) ✅, Sky Isles boss (left) ❌, zone 4 boss (bottom) ❌.
-3. All 4 down -> the RAINBOW GATE opens (in the middle of the diamond).
+2. T: "a full run to be all bosses all portals" (per run, nothing carries over). Beat the boss on each base: gunship (top) ✅, Queen (right) ✅, Sky Isles boss (left) ❌, zone 4 boss (bottom) ❌. AND clear each zone's portal (linear segment): Sky Isles ✅, islands ❌, hive ❌, zone 4 ❌.
+3. All 4 bases + all 4 portals -> the RAINBOW GATE opens (in the middle of the diamond).
 4. Through the gate: a SCRIPTED HARD linear section (fixed layout, hand-placed enemies, built on the rail system).
 5. FINAL BOSS -> victory, credits, a medal on your record.
 
 ## 1.0 list (build order)
 | # | Item | State |
 |---|---|---|
-| 1 | Boss progress tracking (which bases are down this run) + minimap marks | ❌ |
+| 1 | Run progress: bases + portals per run, HUD "BASES n/4 · PORTALS n/4", minimap base marks | ✅ |
+| 1b | A portal + linear segment in the islands, the hive and zone 4 (only the Sky Isles has one) | ❌ |
 | 2 | Sky Isles boss (left base) | ❌ |
 | 3 | Zone 4: terrain + its boss (bottom base / home plate) | ❌ |
 | 4 | Rainbow gate (opens at 4/4) | ❌ |
@@ -38,5 +39,5 @@ Water hands (zone 3), the landing saucer with the flat stairway, seeds + portals
 
 ## Risks (hostile audit)
 - This ending is the biggest option: 3 new bosses + a new zone + a scripted section. Each boss so far took 1-2 slices. Expect 8-12 slices before the ending exists, then tuning.
-- A run that must clear 4 bases + a gauntlet is LONG for a phone (mobile sessions median 5-6 min). Players need to save progress mid-run, or a run must be short. Decide before item 4.
+- A run that must clear 4 bases + 4 portals + a gauntlet in ONE run (T's choice) is LONG for a phone (mobile sessions median 5-6 min): a real risk to finishing runs. Options later: a mid-run save when the app closes, or shorter zones.
 - "Soft freeze" leaks: small ideas add up. The parking lot only works if it is used.

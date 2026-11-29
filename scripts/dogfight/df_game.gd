@@ -132,6 +132,7 @@ const BOOST_FOV := [70.0, 82.0, 90.0, 104.0]
 @onready var boost_bar: ProgressBar = %BoostBar
 var sheath_meter: DfSheathMeter    # T's katana laser meter (under the bars)
 var minimap: DfMinimap
+var progress_label: Label         # "BASES n/4 · PORTALS n/4" (1.0 run progress)
 var status_bars: DfStatusBars      # T's 3-row HUD (shield / hull / boost); the old bars are hidden
 var _hull_ghost := 100.0
 var _ghost_hold := 0.0
@@ -245,6 +246,14 @@ func _ready() -> void:
 	bars_box.add_child(status_bars)
 	sheath_meter = DfSheathMeter.new()               # T's katana = the laser meter
 	bars_box.add_sibling(sheath_meter)
+	progress_label = Label.new()                     # 1.0: run progress under the katana
+	progress_label.add_theme_font_size_override("font_size", 14)
+	progress_label.add_theme_color_override("font_color", Color("e8dcc0"))
+	progress_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	progress_label.add_theme_constant_override("outline_size", 4)
+	progress_label.size_flags_horizontal = Control.SIZE_SHRINK_END
+	progress_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sheath_meter.add_sibling(progress_label)
 	minimap = DfMinimap.new()                        # T: "between buttons and top right on pc"
 	minimap.game = self
 	hud.add_child(minimap)
@@ -335,6 +344,8 @@ func start(seed_value := -1) -> void:
 	queen_done = false
 	hive_kills = 0
 	_aces_out.clear()
+	bases_down.clear()
+	portals_done.clear()
 	killed_by_ace = {}
 	allies.clear()
 	_allies_joined.clear()
@@ -411,6 +422,35 @@ func _process(delta: float) -> void:
 		_slowmo_until = 0
 
 var _radio_zone := -1
+# ---------------------------------------------------------------- DOGFIGHT 1.0: RUN PROGRESS
+## T: "a full run to be all bosses all portals". Per RUN (not saved): the 4 bases (boss down)
+## and the 4 portals (linear segment cleared). All 8 -> the rainbow gate (1.0 item 4).
+## Zone bosses: 0 gunship, 1 Queen, 2 + 3 not built yet. Portals: 2 (Sky Isles) built.
+const ZONES := 4
+var bases_down: Array = []         # zone ints, this run
+var portals_done: Array = []       # zone ints, this run
+const BOSS_BUILT := [true, true, false, false]
+const PORTAL_BUILT := [false, false, true, false]
+
+func _take_base(z: int) -> void:
+	if bases_down.has(z):
+		return
+	bases_down.append(z)
+	Game.radio_say("BASE TAKEN: %s. Bases %d/%d, portals %d/%d." % [DfWorld.ZONE_NAMES[z], bases_down.size(), ZONES, portals_done.size(), ZONES])
+	_check_gate()
+
+func _clear_portal(z: int) -> void:
+	if portals_done.has(z):
+		return
+	portals_done.append(z)
+	_check_gate()
+
+func run_complete() -> bool:
+	return bases_down.size() >= ZONES and portals_done.size() >= ZONES
+
+func _check_gate() -> void:
+	if run_complete():
+		Game.radio_say("All bases, all portals. The RAINBOW GATE is open.")   # 1.0 item 4 builds the gate
 # ---------------------------------------------------------------- NEMESIS ACES (DfAces)
 const ACE_CHANCE := 0.45          # per wave from wave 2 (the first wave 2 of a match: always, if you have one)
 var _last_src: Variant = null     # who hit you last (a DfPlane), for the ace promotion
@@ -748,6 +788,7 @@ func _exit_rail() -> void:
 	_show_msg("SEGMENT CLEAR!", 2.5, rail_result)
 	Game.radio_say("Segment clear. %s. Back to open sky." % rail_result)
 	_maybe_join_ally()                     # T: a beaten ace joins after a cleared segment
+	_clear_portal(DfWorld.zone_of(world.portal_isle.pos) if not world.portal_isle.is_empty() else DfWorld.SKY_ZONE)
 	Sfx.play("win", -4.0, 0.0)
 # ---------------------------------------------------------------- T's mute pilot (portrait)
 var _pilot_hit_t := 0.0
@@ -922,6 +963,7 @@ func _queen_beam_hits(p: Vector3, r: float) -> bool:
 
 func _queen_down(e: DfPlane) -> void:
 	queen_done = true
+	_take_base(1)
 	score += QUEEN_SCORE
 	kills += 1
 	fx.explosion(e.position, 3.2)
@@ -3331,6 +3373,7 @@ func _beam_hit(v: float) -> void:
 		_crash()
 
 func _boss_down(e: DfPlane) -> void:
+	_take_base(0)
 	fx.laser_explosion(e.position)
 	for k in 6:
 		var j := Vector3(randf_range(-25, 25), randf_range(-10, 15), randf_range(-25, 25))
@@ -3593,6 +3636,8 @@ func _update_enemies_left(real: float) -> void:
 	_left_last = n
 	_left_pop = maxf(0.0, _left_pop - real)
 	enemies_label.text = "ENEMIES LEFT %d" % n
+	if progress_label != null:
+		progress_label.text = "BASES %d/%d · PORTALS %d/%d" % [bases_down.size(), ZONES, portals_done.size(), ZONES]
 	var k := _left_pop / 0.35
 	enemies_label.add_theme_color_override("font_color", MSG_YELLOW.lerp(Color.WHITE, k))
 	enemies_label.pivot_offset = enemies_label.size * Vector2(1.0, 0.5)

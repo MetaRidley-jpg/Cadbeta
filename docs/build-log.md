@@ -486,3 +486,10 @@ T: "Also I'm interested in a horizontal layout test" / "Landscape test".
 ## Focus: Dogfight 1.0 (2026-11-29)
 T: "We're focusing on dogfight primarily ... I want to finish a project even if it's vibecoded". Ending: all zone bosses -> a rainbow gate -> a scripted hard section -> a final boss. Soft freeze. Plan: `docs/dogfight-1.0.md`.
 
+## 1.0 item 1: run progress (2026-11-29)
+T: "No sorry I want a full run to be all bosses all portals" / "Yes my art being last is what I want, we can also rescript if I design something".
+- Per RUN (not saved): `DfGame.bases_down` (gunship -> 0, Queen -> 1) and `portals_done` (Sky Isles segment -> 2). `run_complete()` = 4 bases + 4 portals -> the rainbow gate (item 4). Radio on each base taken.
+- HUD: "BASES n/4 · PORTALS n/4" under the katana. Minimap: base marks at the 4 tips (red = boss alive, green = taken, grey = not built).
+- New 1.0 item 1b: portals + linear segments for the islands, the hive and zone 4.
+- Tests: dogfight 359 (+7).
+

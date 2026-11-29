@@ -56,6 +56,11 @@ func _draw() -> void:
 	if game.rings.active() and game.rings.next < game.rings.rings.size():
 		var rc := to_map(game.rings.rings[game.rings.next].pos)
 		draw_rect(Rect2(rc - Vector2(2, 2), Vector2(4, 4)), Color("ffd23f"))
+	for z in 4:                                             # the 4 bases: red = boss alive, green = taken, grey = not built
+		var bp := to_map(DfWorld.base_point(z))
+		var bc := Color("5bba90") if game.bases_down.has(z) else (Color("e03c3c") if game.BOSS_BUILT[z] else Color("92919b"))
+		draw_rect(Rect2(bp - Vector2(3, 3), Vector2(6, 6)), DfMinimap.EDGE)
+		draw_rect(Rect2(bp - Vector2(2, 2), Vector2(4, 4)), bc)
 	for e in game.enemies:
 		if not e.alive:
 			continue

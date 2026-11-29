@@ -1626,5 +1626,33 @@ func _ready() -> void:
 	main._apply_orientation(-1)
 	check(not main.landscape and main.get_node("%Root").vertical and not main.get_node("Root/Stage/HBox").vertical, "portrait: back to the stacked layout")
 
+	# 1.0 item 1: run progress (all bases + all portals, per run)
+	df.start(110)
+	df.set_process(false)
+	df.demo = ""
+	df.state = "wave"
+	check(df.bases_down.is_empty() and df.portals_done.is_empty() and not df.run_complete(), "a run starts with 0 bases, 0 portals")
+	df._spawn_boss()
+	df._boss_down(df.boss)
+	check(df.bases_down == [0], "the gunship down takes base 0")
+	df.queen_done = false
+	df._queen_hatch()
+	df._queen_down(df.queen)
+	check(df.bases_down.has(1), "the Queen down takes base 1")
+	df._enter_rail()
+	df.rail_s = df.rail_total() + 1.0
+	df._rail_tick(1.0 / 30.0)
+	check(df.portals_done.has(DfWorld.SKY_ZONE), "clearing the Sky Isles segment clears its portal")
+	df._update_hud(1.0 / 30.0)
+	check(df.progress_label.text == "BASES 2/4 · PORTALS 1/4", "the HUD shows run progress (%s)" % df.progress_label.text)
+	for z in 4:
+		df._take_base(z)
+		df._clear_portal(z)
+	check(df.run_complete(), "all 4 bases + all 4 portals = the run is complete (the gate opens)")
+	df.stop()
+	df.start(111)
+	check(df.bases_down.is_empty() and df.portals_done.is_empty(), "progress does not carry into the next run")
+	df.stop()
+
 	print("DOGFIGHT TESTS: %d passed, %d failed" % [passes, fails])
 	get_tree().quit(1 if fails > 0 else 0)
