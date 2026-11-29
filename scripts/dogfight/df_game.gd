@@ -401,6 +401,165 @@ func _process(delta: float) -> void:
 		_slowmo_until = 0
 
 var _radio_zone := -1
+# ---------------------------------------------------------------- slice 16za: LINEAR SEGMENT
+## T: "The portal takes us to our first linear segment" (Star Fox / Kid Icarus style). Fly into
+## the purple pool -> a fixed rail through the sky isles: UNDER one island (past the mine
+## paths), OVER the next, alternating, at RAIL_SPEED. The stick moves you inside a box round
+## the rail (RAIL_BOX). Swarms and fighters spawn ahead; snipers keep shooting. Rock costs hull
+## (no crash). The end pays Marrow (RAIL_MARROW + RAIL_MARROW_KILL per kill) and frees you.
+const PORTAL_R := 17.0
+const RAIL_SPEED := 95.0 * DfPlane.SPEED_K
+const RAIL_BOX := Vector2(60.0, 40.0)        # m: half width, half height of the move box
+const RAIL_MOVE := 75.0                      # m/s at full stick
+const RAIL_ISLES := 5
+const RAIL_SPAWN := 3.5                      # s between enemy groups
+const RAIL_MARROW := 20
+const RAIL_MARROW_KILL := 2
+const RAIL_ROCK_DMG := 15.0
+var rail_on := false
+var rail_pts := PackedVector3Array()         # dense polyline
+var rail_len := PackedFloat32Array()         # cumulative length at each point
+var rail_s := 0.0
+var rail_off := Vector2.ZERO
+var rail_kills0 := 0
+var _rail_spawn_t := 0.0
+var _rail_hit_cd := 0.0
+var rail_result := ""
+
+## The rail: from the pool down under the portal island, then the nearest islands in turn,
+## under / over alternately, then out. Catmull-Rom smoothed, 8 m steps.
+func build_rail() -> void:
+	var isles: Array = world.sky_islands.duplicate()
+	var cur: Dictionary = world.portal_isle
+	isles.erase(cur)
+	var ctrl: Array = [cur.pos + Vector3.UP * 4.0]
+	var under := true
+	var last: Vector3 = cur.pos
+	ctrl.append(Vector3(cur.pos.x, float(cur.pos.y) - float(cur.depth) - 40.0, cur.pos.z) + Vector3(0, 0, -float(cur.r)))
+	for k in RAIL_ISLES:
+		if isles.is_empty():
+			break
+		isles.sort_custom(func(a, b): return Vector2(a.pos.x - last.x, a.pos.z - last.z).length() < Vector2(b.pos.x - last.x, b.pos.z - last.z).length())
+		var nx: Dictionary = isles.pop_front()
+		var y := float(nx.pos.y) - float(nx.depth) - 40.0 if under else float(nx.pos.y) + (90.0 if nx.kind == "windmill" else 45.0)
+		var dir := Vector3(nx.pos.x - last.x, 0.0, nx.pos.z - last.z).normalized()
+		ctrl.append(Vector3(nx.pos.x, y, nx.pos.z) - dir * (float(nx.r) + 70.0))
+		ctrl.append(Vector3(nx.pos.x, y, nx.pos.z))
+		ctrl.append(Vector3(nx.pos.x, y, nx.pos.z) + dir * (float(nx.r) + 70.0))
+		last = nx.pos
+		under = not under
+	var tail: Vector3 = ctrl[ctrl.size() - 1]
+	var td: Vector3 = (tail - (ctrl[ctrl.size() - 2] as Vector3))
+	ctrl.append(tail + Vector3(td.x, 0.0, td.z).normalized() * 300.0)
+	for i in ctrl.size():
+		ctrl[i] = DfWorld.clamp_inside(ctrl[i], 120.0)
+		ctrl[i].y = clampf(float(ctrl[i].y), 45.0, 270.0)
+	rail_pts = PackedVector3Array()
+	rail_len = PackedFloat32Array()
+	var tot := 0.0
+	for i in ctrl.size() - 1:
+		var p0: Vector3 = ctrl[maxi(i - 1, 0)]; var p1: Vector3 = ctrl[i]; var p2: Vector3 = ctrl[i + 1]; var p3: Vector3 = ctrl[mini(i + 2, ctrl.size() - 1)]
+		var n := maxi(2, int(p1.distance_to(p2) / 8.0))
+		for k in n:
+			var t := float(k) / n
+			var q := 0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t * t + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t * t * t)
+			q = DfWorld.clamp_inside(q, 110.0)               # the spline overshoots at sharp corners
+			q.y = clampf(q.y, 45.0, 270.0)
+			if not rail_pts.is_empty():
+				tot += q.distance_to(rail_pts[rail_pts.size() - 1])
+			rail_pts.append(q)
+			rail_len.append(tot)
+
+func rail_point(s: float) -> Vector3:
+	var i := clampi(rail_len.bsearch(s), 1, rail_pts.size() - 1)
+	var l0 := rail_len[i - 1]
+	var l1 := rail_len[i]
+	return rail_pts[i - 1].lerp(rail_pts[i], clampf((s - l0) / maxf(0.01, l1 - l0), 0.0, 1.0))
+
+func rail_total() -> float:
+	return rail_len[rail_len.size() - 1] if not rail_len.is_empty() else 0.0
+
+func _enter_rail() -> void:
+	build_rail()
+	if rail_pts.size() < 4:
+		return
+	rail_on = true
+	rail_s = 0.0
+	rail_off = Vector2.ZERO
+	rail_kills0 = kills
+	_rail_spawn_t = 1.5
+	rail_result = ""
+	enemies.clear()
+	projectiles.clear()
+	_white_flash = maxf(_white_flash, 0.8)
+	Sfx.play("power_up", -4.0, 0.0)
+	_show_msg("LINEAR SEGMENT", 2.5, "Hold the line: dodge the rock, shoot what comes")
+	Game.radio_say("The pool pulls you through. Stay on the line, pilot.")
+
+func _rail_move(dt: float) -> void:
+	rail_s += RAIL_SPEED * dt
+	var s2 := minf(rail_s, rail_total())
+	var p := rail_point(s2)
+	var t := (rail_point(minf(s2 + 6.0, rail_total())) - p)
+	t = t.normalized() if t.length() > 0.01 else player.forward()
+	var right := t.cross(Vector3.UP).normalized()
+	var up := right.cross(t).normalized()
+	rail_off += Vector2(player.turn, player.pitch_in) * RAIL_MOVE * dt
+	rail_off = rail_off.clamp(-RAIL_BOX, RAIL_BOX)
+	var np := p + right * rail_off.x + up * rail_off.y
+	player.vel = (np - player.position) / maxf(dt, 0.001)
+	player.position = np
+	player.speed = RAIL_SPEED
+	# barrel roll still works on the rail (SPIN)
+	player.roll_cd = maxf(0.0, player.roll_cd - dt)
+	if player.roll_in != 0 and player.roll_cd <= 0.0 and player.roll_t <= 0.0:
+		player.roll_dir = signf(player.roll_in)
+		player.roll_t = DfPlane.ROLL_TIME
+		player.roll_cd = DfPlane.ROLL_COOLDOWN
+	player.roll_in = 0
+	var roll_a := 0.0
+	if player.roll_t > 0.0:
+		player.roll_t -= dt
+		roll_a = player.roll_dir * TAU * (1.0 - maxf(0.0, player.roll_t) / DfPlane.ROLL_TIME)
+	var look := (t + right * player.turn * 0.25 + up * player.pitch_in * 0.2).normalized()
+	player.basis = Basis.looking_at(look, Vector3.UP) * Basis(Vector3(0, 0, -1), -player.turn * 0.6 + roll_a)
+	_rail_hit_cd = maxf(0.0, _rail_hit_cd - dt)
+	if world.sky_hit(np, 3.0) and _rail_hit_cd <= 0.0:
+		_rail_hit_cd = 0.6
+		_hit_player(RAIL_ROCK_DMG, false, np - up * 10.0)
+		rail_off *= 0.4
+		_shake = maxf(_shake, 0.6)
+
+func _rail_tick(dt: float) -> void:
+	_rail_spawn_t -= dt
+	if _rail_spawn_t <= 0.0 and rail_s < rail_total() - 700.0:
+		_rail_spawn_t = RAIL_SPAWN
+		var ahead := rail_point(rail_s + 650.0)
+		if rng.randf() < 0.55:
+			for k in 5:
+				var e := DfPlane.new()
+				var to := player.position - ahead
+				e.setup("drone", ahead + Vector3(rng.randf_range(-30, 30), rng.randf_range(-15, 15), rng.randf_range(-30, 30)), atan2(-to.x, -to.z))
+				enemies.append(e)
+		else:
+			for k in 2:
+				var e2 := DfPlane.new()
+				var to2 := player.position - ahead
+				e2.setup("fighter", ahead + Vector3((k * 2 - 1) * 40.0, 10.0, 0.0), atan2(-to2.x, -to2.z))
+				enemies.append(e2)
+	if rail_s >= rail_total():
+		_exit_rail()
+
+func _exit_rail() -> void:
+	rail_on = false
+	var got := RAIL_MARROW + RAIL_MARROW_KILL * maxi(0, kills - rail_kills0)
+	Game.add_marrow(got)
+	rail_result = "+%d MARROW" % got
+	player.vel = player.forward() * player.speed
+	enemies.clear()
+	_show_msg("SEGMENT CLEAR!", 2.5, rail_result)
+	Game.radio_say("Segment clear. %s. Back to open sky." % rail_result)
+	Sfx.play("win", -4.0, 0.0)
 # ---------------------------------------------------------------- T's mute pilot (portrait)
 var _pilot_hit_t := 0.0
 var _pilot_hit_side := 1.0
@@ -587,6 +746,12 @@ var _radio_course := Vector3.INF
 func sim_step(dt: float) -> void:
 	sim_time += dt
 	_pilot_tick(dt)
+	if (demo == "" or demo == "sky" or demo == "rail") and state == "wave" and not rail_on and not world.portal_isle.is_empty():
+		var pc: Vector3 = world.portal_isle.pos
+		if Vector2(player.position.x - pc.x, player.position.z - pc.z).length() < PORTAL_R and player.position.y < pc.y + 30.0 and player.position.y > pc.y:
+			_enter_rail()
+	if rail_on:
+		_rail_tick(dt)
 	if (demo == "" or demo == "queen") and state in ["wave", "break"] and queen == null and not queen_done:
 		if hive_kills >= QUEEN_TRIGGER_KILLS or Vector2(player.position.x - world.mound.pos.x, player.position.z - world.mound.pos.z).length() < QUEEN_TRIGGER_DIST:
 			_queen_hatch()
@@ -633,7 +798,7 @@ func sim_step(dt: float) -> void:
 	ast_glance_t = maxf(0.0, ast_glance_t - dt)
 	_shock_step(dt)
 	_debris_step(dt)
-	if state == "wave" and demo != "beach" and demo != "queen" and demo != "queen_attack" and demo != "pilot" and demo != "sky" and not (demo == "rings" and _demo_phase != "chain_done") and enemies.is_empty() and _ships_alive() == 0 and not weather.asteroid_active:
+	if state == "wave" and not rail_on and demo != "beach" and demo != "queen" and demo != "queen_attack" and demo != "pilot" and demo != "sky" and demo != "rail" and not (demo == "rings" and _demo_phase != "chain_done") and enemies.is_empty() and _ships_alive() == 0 and not weather.asteroid_active:
 		_on_wave_clear()
 	_hit_say_cd = maxf(0.0, _hit_say_cd - dt)
 	_low_say_cd = maxf(0.0, _low_say_cd - dt)
@@ -651,7 +816,7 @@ func _player_step(dt: float) -> void:
 		_autopilot()
 	else:
 		_read_inputs()
-	if player.position.y > CEILING:        # push the nose down (in the jet's frame: works inverted)
+	if player.position.y > CEILING and not rail_on:        # push the nose down (in the jet's frame: works inverted)
 		var fl := Vector3(player.forward().x, 0.0, player.forward().z).normalized() if absf(player.forward().y) < 0.99 else Vector3.FORWARD
 		player.pitch_in = player.steer_to(player.position + fl * 200.0 + Vector3.DOWN * 90.0).y
 	if force_boost:
@@ -662,8 +827,11 @@ func _player_step(dt: float) -> void:
 	dodge_t = maxf(0.0, dodge_t - dt)
 	var prev := player.position
 	var was_rolling := player.rolling()
-	player.step(dt)
-	_glide_wall(dt)
+	if rail_on:
+		_rail_move(dt)
+	else:
+		player.step(dt)
+		_glide_wall(dt)
 	if player.rolling() and not was_rolling:
 		Sfx.play("roll", -3.0)
 	var bs := player.boost_stage()
@@ -679,7 +847,7 @@ func _player_step(dt: float) -> void:
 			_hoop_say_cd = 8.0
 	var ground := world.ground_y(player.position)
 	var alt := player.position.y - ground
-	if alt < 1.2 or world.sky_hit(player.position):
+	if alt < 1.2 or (world.sky_hit(player.position) and not rail_on):
 		_crash()
 		return
 	if alt < LOW_ALT:
@@ -696,7 +864,7 @@ func _player_step(dt: float) -> void:
 		score += 4.0 * dt
 	player.boost = minf(player.boost, 100.0)
 	# ring courses (DfRings): fly the next ring, all of them in time = cyan laser
-	if state in ["wave", "break", "intro"] and demo == "":
+	if state in ["wave", "break", "intro"] and demo == "" and not rail_on:
 		if rings.tick(dt, player.position, player.forward()) == "fail":
 			_show_msg("RINGS RESET", 1.2, "Too slow: start again from ring 1")
 			Sfx.play("lose", -8.0, 0.0)
@@ -764,6 +932,16 @@ func start_demo(name: String) -> void:
 		weather.set_preset("morning", true)
 		player.position = Vector3(-200, 160, 600)
 		player.yaw = 0.0
+		player.vel = player.forward() * player.speed
+		_update_camera(0.0)
+		return
+	if name == "rail":                   # slice 16za: dive into the pool -> the linear segment
+		start_demo("sky")
+		demo = "rail"
+		var pr: Dictionary = world.portal_isle
+		player.position = pr.pos + Vector3(0, 28, 160)
+		player.yaw = 0.0
+		player.pitch = -0.15
 		player.vel = player.forward() * player.speed
 		_update_camera(0.0)
 		return
@@ -1390,6 +1568,19 @@ func _demo_inputs(dt: float) -> void:
 				"hurt1": player.hp = 70.0
 				"hurt2": player.hp = 45.0
 				"hurt3": player.hp = 20.0
+		return
+	if demo == "rail":
+		_demo_t += dt
+		player.boost_in = false
+		player.speed_cap = 70.0 * K
+		if not rail_on and rail_result == "":
+			var pa: Vector3 = world.portal_isle.pos + Vector3.UP * 12.0      # dive at the pool
+			var str2 := player.steer_to(pa, 2.2)
+			player.turn = str2.x
+			player.pitch_in = str2.y
+		elif rail_on:                                                    # weave a little on the rail
+			player.turn = sin(_demo_t * 0.9) * 0.6
+			player.pitch_in = sin(_demo_t * 0.6) * 0.4
 		return
 	if demo == "sky":
 		_demo_t += dt
@@ -2856,7 +3047,7 @@ func _boss_down(e: DfPlane) -> void:
 # KO replay + letterbox
 # =====================================================================
 func _ko_ready() -> bool:
-	return Game.df_replays and (demo == "" or demo == "ko" or demo == "boss" or demo == "bossko" or demo == "rings")
+	return Game.df_replays and not rail_on and (demo == "" or demo == "ko" or demo == "boss" or demo == "bossko" or demo == "rings")
 
 func _begin_replay() -> void:
 	if not replay.can_play(float(_ko.t)):

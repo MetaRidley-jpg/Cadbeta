@@ -1383,5 +1383,62 @@ func _ready() -> void:
 	check(df.projectiles.size() == 1 and df.projectiles[0].dmg == df.SNIPER_DMG, "then one heavy bolt")
 	df.stop()
 
+	# ---------------- slice 16za: the portal -> the first LINEAR SEGMENT
+	df.start(81)
+	df.set_process(false)
+	df.demo = ""
+	df.state = "wave"
+	df.enemies.clear()
+	var rl_pi: Dictionary = df.world.portal_isle
+	df.player.position = rl_pi.pos + Vector3(0, 8, 0)
+	df.sim_step(1.0 / 30.0)
+	check(df.rail_on and df.rail_total() > 1500.0, "flying into the pool starts the linear segment (rail %.0f m)" % df.rail_total())
+	var rl_under := false
+	var rl_over := false
+	for rp in df.rail_pts:
+		for si3 in df.world.sky_islands:
+			if Vector2(rp.x - si3.pos.x, rp.z - si3.pos.z).length() < float(si3.r) * 0.5:
+				if rp.y < float(si3.pos.y) - float(si3.depth): rl_under = true
+				if rp.y > float(si3.pos.y): rl_over = true
+	check(rl_under and rl_over, "the rail passes UNDER an island and OVER another")
+	var rl_inside := true
+	for rlp in df.rail_pts:
+		if not DfWorld.inside(rlp, 100.0) or rlp.y < 40.0 or rlp.y > 280.0:
+			rl_inside = false
+	check(rl_inside, "the rail stays inside the arena, over the sea, under the ceiling")
+	# the stick moves you inside the box, not out of it
+	df.player.turn = 1.0
+	df.player.pitch_in = 1.0
+	for k in 90:
+		df._rail_move(1.0 / 30.0)
+	check(df.rail_off.is_equal_approx(df.RAIL_BOX), "the stick moves you to the edge of the box, no further")
+	var rl_s0: float = df.rail_s
+	df.player.turn = 0.0
+	df.player.pitch_in = 0.0
+	df._rail_move(1.0)
+	check(absf(df.rail_s - rl_s0 - df.RAIL_SPEED) < 0.5, "the rail runs at a fixed speed")
+	# rock costs hull, it does not crash you
+	df.player.shield = 0.0
+	df.player.hp = df.player.max_hp
+	df._rail_hit_cd = 0.0
+	var rl_isl: Dictionary = df.world.sky_islands[0]
+	df.rail_s = 0.0
+	df._rail_hit_cd = 0.0
+	var rl_hp0: float = df.player.hp
+	df.player.position = rl_isl.pos - Vector3.UP * 4.0
+	if df.world.sky_hit(df.player.position, 3.0):
+		df._hit_player(df.RAIL_ROCK_DMG, false)
+	check(df.state == "wave" and df.player.hp < rl_hp0, "rock on the rail costs hull, no crash")
+	# enemies spawn ahead; the end pays Marrow and frees you
+	df.rail_s = 100.0
+	df._rail_spawn_t = 0.0
+	df._rail_tick(1.0 / 30.0)
+	check(df.enemies.size() >= 2, "enemies spawn ahead on the rail")
+	var rl_m0: int = Game.marrow
+	df.rail_s = df.rail_total() + 1.0
+	df._rail_tick(1.0 / 30.0)
+	check(not df.rail_on and Game.marrow >= rl_m0 + df.RAIL_MARROW, "the end of the segment pays Marrow (+%d)" % (Game.marrow - rl_m0))
+	df.stop()
+
 	print("DOGFIGHT TESTS: %d passed, %d failed" % [passes, fails])
 	get_tree().quit(1 if fails > 0 else 0)

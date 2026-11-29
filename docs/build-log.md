@@ -444,3 +444,10 @@ T: "Start flying islands. Windmills. Brown bridges. Paths on the underside of th
 - Tests: dogfight 322.
 - The portal (fly into the pool) -> the first linear segment: slice 16za.
 
+## Slice 16za: the portal -> the first LINEAR SEGMENT (2026-11-29)
+T: "The portal takes us to our first linear segment" (Star Fox / Kid Icarus "linear segments ... unique per zone").
+- Fly into the purple pool (`PORTAL_R` 17 m, just over the island top) -> `_enter_rail()`: LINEAR SEGMENT. The rail (`build_rail`) starts at the pool, dives under the portal island, then the 5 nearest islands, UNDER one (past the mine paths) and OVER the next, alternating; Catmull-Rom, every sample clamped inside the arena, 45-270 m high.
+- On the rail: fixed speed (`RAIL_SPEED`), the stick moves you in a box (`RAIL_BOX` 60 x 40 m, `RAIL_MOVE`), guns / laser / SPIN work; drone packs or fighter pairs spawn 650 m ahead every `RAIL_SPAWN` s; snipers keep firing; rock = `RAIL_ROCK_DMG` and a push to the centre (no crash).
+- The end pays Marrow (`RAIL_MARROW` 20 + 2 per kill), "SEGMENT CLEAR!", radio; you fly free again. No KO replays, rings or wave clears during the rail.
+- Demo `--dfdemo=rail` (dive into the pool, then the segment). Tests: dogfight 330 (+8).
+

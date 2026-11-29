@@ -383,3 +383,6 @@ T: "Ask me questions to 4x the map and make this just one quadrant".
 
 ## Slice 16z: Sky Isles (2026-11-29)
 - Zone 3 (SW) floats: islands with stone paths, windmills, plank bridges, mine paths under the cliffs, sniper towers, and a swirling purple pool with cottages and lanterns (the portal).
+
+## Slice 16za: first linear segment (2026-11-29)
+- Fly into the purple pool: a Star Fox-style rail under and over the sky isles, enemies ahead, Marrow at the end.
