@@ -1519,6 +1519,7 @@ func _ready() -> void:
 		if not e5.ace.is_empty():
 			na_e = e5
 	check(na_e != null and na_e.ace.name == na_name and na_e.max_hp > DfPlane.KINDS.fighter.hp, "next match, wave 2: the ace comes back, tougher")
+	na_e.hp = na_e.max_hp * 0.4                    # a hard fight (tenuous combat)
 	df._last_src = na_e
 	df._last_src_t = df.sim_time
 	df.state = "wave"
@@ -1540,6 +1541,77 @@ func _ready() -> void:
 	na_e2.damage(99999.0)
 	df._kill_enemy(na_e2, "player")
 	check(Game.df_aces.is_empty() and Game.df_aces_beaten.size() == 1 and df.score >= na_sc + 1000.0, "shoot it down: NEMESIS DOWN, gone for good, in the record")
+	df.stop()
+	Game.df_aces = []
+	Game.df_aces_beaten = []
+
+	# ---------------- tenuous rank-ups + ALLIES (T)
+	Game.df_aces = [{"name": "TEST HOUND", "rank": 1, "kills": 1, "kind": "fighter", "zone": 0}]
+	Game.df_aces_beaten = []
+	df.start(98)
+	df.set_process(false)
+	df.demo = ""
+	df.enemies.clear()
+	df.wave = 1
+	df._next_wave()
+	var tn_e: DfPlane = null
+	for e8 in df.enemies:
+		if not e8.ace.is_empty():
+			tn_e = e8
+	df._last_src = tn_e
+	df._last_src_t = df.sim_time
+	df.state = "wave"
+	df.player.hp = 0.0
+	df._crash()
+	check(int(Game.df_aces[0].rank) == 1 and not df.killed_by_ace.tenuous, "an easy win does not rank the ace up")
+	df.stop()
+	df.start(99)
+	df.set_process(false)
+	df.demo = ""
+	df.enemies.clear()
+	df.wave = 1
+	df._next_wave()
+	for e9 in df.enemies:
+		if not e9.ace.is_empty():
+			tn_e = e9
+	tn_e.hp = tn_e.max_hp * 0.4                     # you had it badly hurt: tenuous combat
+	df._last_src = tn_e
+	df._last_src_t = df.sim_time
+	df.state = "wave"
+	df.player.hp = 0.0
+	df._crash()
+	check(int(Game.df_aces[0].rank) == 2 and df.killed_by_ace.tenuous, "a hard-won kill ranks the ace up")
+	df.stop()
+	# allies: beaten aces join after a cleared segment, max 3
+	Game.df_aces = []
+	Game.df_aces_beaten = [{"name": "A ONE", "rank": 1}, {"name": "A TWO", "rank": 2}, {"name": "A THREE", "rank": 1}, {"name": "A FOUR", "rank": 3}]
+	df.start(100)
+	df.set_process(false)
+	df.demo = ""
+	df.state = "wave"
+	df.enemies.clear()
+	for k in 5:
+		df._enter_rail()
+		df.rail_s = df.rail_total() + 1.0
+		df._rail_tick(1.0 / 30.0)
+	check(df.allies.size() == df.MAX_ALLIES, "a beaten ace joins after each cleared segment, up to 3 (%d)" % df.allies.size())
+	var al_a: DfPlane = df.allies[0]
+	check(al_a.is_ally and al_a.shield > 0.0 and al_a.ace_mult > 1.0, "allies have a shield and fly faster")
+	al_a.damage(10.0)
+	check(al_a.hp == df.ALLY_HP and al_a.shield < df.ALLY_SHIELD, "an ally's shield soaks hits first")
+	# an ally hunts: aimed at an enemy ahead, it fires guns (no laser)
+	df.enemies.clear()
+	df._spawn_enemy("fighter")
+	var al_t: DfPlane = df.enemies[0]
+	al_t.position = al_a.position + al_a.forward() * 200.0
+	df.projectiles.clear()
+	for k in 30:
+		df._allies_step(1.0 / 30.0)
+	var al_shots := 0
+	for pr2 in df.projectiles:
+		if pr2.get("ally", false):
+			al_shots += 1
+	check(al_shots > 0, "allies shoot enemies with guns (%d rounds)" % al_shots)
 	df.stop()
 	Game.df_aces = []
 	Game.df_aces_beaten = []

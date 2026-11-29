@@ -140,9 +140,11 @@ const BOSS_PX := BOSS_SPAN / 46.0   # m per art pixel
 ## frame at wave 8, the whole "16 ms fixed draw cost".)
 static var _spr_cache := {}     # art name -> DfSprites
 
+var is_ally := false           # a beaten ace flying WITH you (DfGame.allies); has a shield
 var ace: Dictionary = {}       # a NEMESIS ACE (DfAces): {name, rank, ...}; empty = a normal enemy
 var ace_mult := 1.0            # speed factor (aces fly a little faster per rank)
-var far_t := 0.0               # s spent far from the player (DfGame respawns it near you)
+var far_t := 0.0
+var duel_t := 0.0              # s this ace has spent within 700 m of you this match               # s spent far from the player (DfGame respawns it near you)
 var skin := ""                 # another look for the same kind (slice 16w: "akami" = alien kamikaze)
 
 func sprites() -> DfSprites:
@@ -174,6 +176,9 @@ static func sprites_for(kind: String) -> DfSprites:
 
 func set_meta2(k: String, v) -> void:
 	_meta[k] = v
+
+func get_meta2(k: String, def: Variant = null) -> Variant:
+	return _meta.get(k, def)
 
 func has_meta2(k: String) -> bool:
 	return _meta.has(k)
@@ -217,7 +222,7 @@ func step(dt: float) -> void:
 			pt = move_toward(pt, 0.0, 0.35 * dt)   # gentle auto-level
 		_set_yp(y, pt)
 	boosting = boost_in and boost > 0.0 and kind == "player"
-	if kind == "player":
+	if kind == "player" or is_ally:
 		shield_cd -= dt
 		if shield_cd <= 0.0:
 			shield = minf(SHIELD_MAX, shield + SHIELD_REGEN * dt)
@@ -345,7 +350,7 @@ var shield_cd := 0.0
 func damage(v: float) -> bool:
 	if not alive:
 		return false
-	if kind == "player" and v > 0.0:
+	if (kind == "player" or is_ally) and v > 0.0:
 		shield_cd = SHIELD_DELAY
 		var soak := minf(shield, v)
 		shield -= soak

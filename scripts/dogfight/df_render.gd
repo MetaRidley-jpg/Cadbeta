@@ -1039,6 +1039,9 @@ func _draw_units() -> void:
 			jets.append(e)
 	if game.player.visible:
 		jets.append(game.player)
+	for al in game.allies:                       # beaten aces flying with you
+		if al.alive:
+			jets.append(al)
 	for j in jets:
 		var g := world.ground_y(j.position)
 		if j.position.y - g < 260.0:
@@ -1165,7 +1168,9 @@ func _draw_units() -> void:
 				glow_set.append(t.e)
 	for j in jets:
 		var mod := Color.WHITE
-		if not j.ace.is_empty():
+		if j.is_ally:
+			mod = Color(0.7, 1.25, 1.45)                # an ALLY: cyan
+		elif not j.ace.is_empty():
 			mod = Color(1.4, 1.15, 0.5)                 # a NEMESIS ACE: gold
 		if j.kind != "player" and j.last_hit_by_player < 0.08:
 			mod = Color(2.2, 2.2, 2.2)

@@ -27,6 +27,7 @@ Order = what I do next, top first. **P0** blocks shipping or is T's direct ask. 
 5. ✅ **The 16 ms "draw cost"** (slice 16r): it was `sprites()` re-reading PNGs every frame, not drawing. Fixed + baked atlases. Detail: `docs/dogfight-performance.md`.
 5a. ✅ **Ring bounds, ground-safe launches, figure 8 / big loop / helix, boost hold** (slice 16s). T: phone-test the 3 new shapes and the boost feel (`BOOST_HOLD`, `COAST_DECEL` are the knobs).
 5d. **4x world** (`docs/world-4x.md`): ✅ 16t foundation. Next 16u highways, 16v alien hive, 16w Queen, 16x seed + portal + bonus stage. Needed soon: a minimap / zone name.
+5l. ✅ **Tenuous rank-ups + allies** (17c). Next: T's ace name list; a LANDSCAPE layout (the current one is portrait-only); linear segments in the other zones (allies only join after one).
 5k. ✅ **Diamond world, minimap, bases, NEMESIS ACES** (17a, 17b). T: phone-test enemy fighter lethality (the test pilot lasts ~30 s).
 5j. ✅ **Sky Isles + first linear segment** (16z, 16za). Next: water hands, the landing saucer, seeds (laser to open) -> portals in other zones, a Marrow sink (hex hangar).
 5i. ✅ **Pilot portrait + katana laser meter** (16y). T: draw pilot frames into `art/pilot/` (see build-log 16y for names). Next: zone 3 (floating islands + water hands + saucer).

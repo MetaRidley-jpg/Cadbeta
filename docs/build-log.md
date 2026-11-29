@@ -466,3 +466,12 @@ T: "Not marrow we need a new direction for retaining players". Detail: `docs/nem
 - Zone turrets fire only while you are in their zone. The test pilot defends zone 0.
 - Demo `--dfdemo=ace`. Tests: dogfight 344.
 
+## Slice 17c: tenuous rank-ups + ALLIES (2026-11-29)
+T: "Nemesis aces get stronger when they beat you in tennuous combat. When they are beaten they will be attainable allies that join you after completing a vertical section on a run. You can have up to 3 allies with small heath and shield bars. They cannot shoot lasers. They instead have faster speed and will sometimes maneuver around you to help kill swamped enemies but mostly fly on their own and try to kill enemies with their guns" / "We can create a list later" (ace names).
+- TENUOUS: an existing ace ranks up only for a hard-won kill (you had it under 60% hull, or the duel ran 15 s+). End screen: "A hard fight: it grew stronger." / "It barely tried."
+- ALLIES (`DfGame.allies`, `DfPlane.is_ally`): after each cleared linear segment, one beaten ace joins (max 3). 40 hull + 20 shield (refills like yours), 1.25x speed, guns only. Mostly hunts its own nearest enemy; when 3+ enemies are within 450 m of you, 35% of re-thinks (every 2.5 s) it swings in to help you. Enemies may chase / shoot a much closer ally. A downed ally leaves for the run.
+- Look: cyan tint + cyan name tag, cyan minimap dots, a HUD roster (name + T-coloured mini shield / hull bars).
+- I read "vertical section" as the linear (rail) segment.
+- Demo `--dfdemo=allies`. Landscape test: the layout is portrait-only (HUD + buttons cut off in 1280x720); a landscape layout is a future slice.
+- Tests: dogfight 350.
+

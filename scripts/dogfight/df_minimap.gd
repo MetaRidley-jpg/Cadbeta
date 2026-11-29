@@ -66,6 +66,10 @@ func _draw() -> void:
 			draw_rect(Rect2(ec - Vector2(2, 2), Vector2(5, 5)), Color("ffc83d"))        # a nemesis ace
 		else:
 			draw_rect(Rect2(ec - Vector2(1, 1), Vector2(2, 2)), Color("ff3b3b"))
+	for al in game.allies:                                  # allies: cyan
+		if al.alive:
+			var alc := to_map(al.position)
+			draw_rect(Rect2(alc - Vector2(1, 1), Vector2(3, 3)), Color("39f3ff"))
 	# you: a 3-pixel arrow pointing where you fly
 	var p: Vector3 = game.player.position
 	var f: Vector3 = game.player.forward()

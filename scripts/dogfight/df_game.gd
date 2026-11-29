@@ -336,6 +336,8 @@ func start(seed_value := -1) -> void:
 	hive_kills = 0
 	_aces_out.clear()
 	killed_by_ace = {}
+	allies.clear()
+	_allies_joined.clear()
 	_last_src = null
 	_pilot_hit_t = 0.0
 	_pilot_kill_t = 0.0
@@ -415,6 +417,112 @@ var _last_src: Variant = null     # who hit you last (a DfPlane), for the ace pr
 var _last_src_t := -99.0
 var _aces_out: Array = []         # ace names flown this match
 var killed_by_ace := {}
+const TENUOUS_HP := 0.6
+const TENUOUS_T := 15.0
+# ---------------------------------------------------------------- ALLIES (beaten aces fly with you)
+## T: "When they are beaten they will be attainable allies that join you after completing a
+## vertical section on a run. You can have up to 3 allies with small health and shield bars.
+## They cannot shoot lasers. They instead have faster speed and will sometimes maneuver around
+## you to help kill swamped enemies but mostly fly on their own and try to kill enemies with
+## their guns". One joins per linear segment cleared (`_exit_rail`), from Game.df_aces_beaten.
+const MAX_ALLIES := 3
+const ALLY_HP := 40.0
+const ALLY_SHIELD := 20.0
+const ALLY_SPEED := 1.25            # x a fighter's speed
+const ALLY_FIRE := 0.35             # s between rounds
+const ALLY_DMG := 3.0
+const SWAMP_R := 450.0              # enemies this close to you ...
+const SWAMP_N := 3                  # ... this many = you are swamped
+const HELP_CHANCE := 0.35           # per re-think (every ALLY_THINK s) when swamped
+const ALLY_THINK := 2.5
+var allies: Array = []              # DfPlane, is_ally
+var _allies_joined: Array = []      # names that joined this run
+
+func _add_ally(name: String) -> DfPlane:
+	var a := DfPlane.new()
+	a.setup("fighter", player.position - player.forward() * 60.0 + player.right() * (25.0 * (allies.size() + 1)), player.yaw)
+	a.is_ally = true
+	a.ace = {"name": name, "rank": 0}
+	a.max_hp = ALLY_HP
+	a.hp = ALLY_HP
+	a.shield = ALLY_SHIELD
+	a.ace_mult = ALLY_SPEED
+	a.set_meta2("target", null)
+	a.set_meta2("think", 0.0)
+	a.fire_cd = 0.0
+	allies.append(a)
+	_allies_joined.append(name)
+	return a
+
+func _maybe_join_ally() -> void:
+	if allies.size() >= MAX_ALLIES:
+		return
+	for b in Game.df_aces_beaten:
+		if not _allies_joined.has(String(b.name)):
+			_add_ally(String(b.name))
+			Game.radio_say("%s flies with you now. Old grudges, new wing." % b.name)
+			return
+
+func _ally_down(a: DfPlane) -> void:
+	a.alive = false
+	fx.explosion(a.position, 1.0)
+	Game.radio_say("%s is down! Back next run." % a.ace.name)
+
+## Who an enemy chases / shoots: you, or a much closer ally.
+func _enemy_target(e: DfPlane) -> DfPlane:
+	var t: DfPlane = player
+	var best := e.position.distance_to(player.position) * 0.7
+	for a in allies:
+		if a.alive:
+			var d: float = e.position.distance_to(a.position)
+			if d < best:
+				best = d
+				t = a
+	return t
+
+func _allies_step(dt: float) -> void:
+	var swamped := 0
+	for e in enemies:
+		if e.alive and e.position.distance_to(player.position) < SWAMP_R:
+			swamped += 1
+	for a in allies:
+		if not a.alive:
+			continue
+		var think: float = float(a.get_meta2("think")) - dt
+		var tgt: Variant = a.get_meta2("target")
+		if think <= 0.0 or tgt == null or not (tgt as DfPlane).alive:
+			think = ALLY_THINK
+			tgt = null
+			var from: Vector3 = a.position
+			if swamped >= SWAMP_N and rng.randf() < HELP_CHANCE:
+				from = player.position                    # swing round and help you
+			var best := INF
+			for e in enemies:
+				if e.alive and e.kind != "queen" and e.kind != "boss":
+					var d: float = e.position.distance_to(from)
+					if d < best:
+						best = d
+						tgt = e
+			a.set_meta2("target", tgt)
+		a.set_meta2("think", think)
+		var chase: DfPlane = tgt if tgt != null else player
+		a.ai_think(chase, world.ground_y, dt)
+		a.step(dt)
+		a.position = DfWorld.clamp_inside(a.position, 60.0)
+		if a.position.y < world.ground_y(a.position) + 8.0:
+			a.position.y = world.ground_y(a.position) + 8.0
+		a.fire_cd -= dt
+		if tgt != null and a.fire_cd <= 0.0:
+			var te: DfPlane = tgt
+			var d2: float = a.position.distance_to(te.position)
+			if d2 < ENEMY_GUN_RANGE * 1.2 and a.angle_to_point(te.position) < ENEMY_GUN_CONE * 2.0:
+				a.fire_cd = ALLY_FIRE
+				var mz: Vector3 = a.position + a.forward() * 6.0
+				var aim: Vector3 = te.position + te.vel * (d2 / BULLET_SPEED)
+				projectiles.append({"p": mz, "v": (aim - mz).normalized() * BULLET_SPEED, "life": BULLET_LIFE, "kind": "bullet", "dmg": ALLY_DMG, "ally": true})
+	for a in allies.duplicate():
+		if not a.alive:
+			allies.erase(a)
 
 func _maybe_send_ace() -> void:
 	var waiting: Array = Game.df_aces.filter(func(a): return not _aces_out.has(String(a.name)))
@@ -449,11 +557,16 @@ func _promote_killer() -> void:
 	if not is_instance_valid(k) or not (k.kind == "fighter" or k.kind == "kamikaze"):
 		return
 	if not k.ace.is_empty():
+		# T: "Nemesis aces get stronger when they beat you in tenuous combat": a rank only for a
+		# hard-won kill (you had it under TENUOUS_HP of its hull, or the duel lasted TENUOUS_T s)
+		var tenuous: bool = k.hp < k.max_hp * TENUOUS_HP or k.duel_t >= TENUOUS_T
 		for a in Game.df_aces:
 			if a.name == k.ace.name:
-				a.rank = mini(DfAces.MAX_RANK, int(a.rank) + 1)
+				if tenuous:
+					a.rank = mini(DfAces.MAX_RANK, int(a.rank) + 1)
 				a.kills = int(a.kills) + 1
-				killed_by_ace = a
+				killed_by_ace = a.duplicate()
+				killed_by_ace.tenuous = tenuous
 	else:
 		var taken: Array = Game.df_aces.map(func(a): return a.name) + Game.df_aces_beaten.map(func(a): return a.name)
 		var nd := {"name": DfAces.new_name(rng, taken), "rank": 1, "kills": 1, "kind": k.kind, "zone": DfWorld.zone_of(k.position)}
@@ -634,6 +747,7 @@ func _exit_rail() -> void:
 	enemies.clear()
 	_show_msg("SEGMENT CLEAR!", 2.5, rail_result)
 	Game.radio_say("Segment clear. %s. Back to open sky." % rail_result)
+	_maybe_join_ally()                     # T: a beaten ace joins after a cleared segment
 	Sfx.play("win", -4.0, 0.0)
 # ---------------------------------------------------------------- T's mute pilot (portrait)
 var _pilot_hit_t := 0.0
@@ -861,6 +975,7 @@ func sim_step(dt: float) -> void:
 	if state != "crash":
 		_player_step(dt)
 	_enemies_step(dt)
+	_allies_step(dt)
 	_ships_step(dt)
 	_projectiles_step(dt)
 	_hazards_step(dt)
@@ -873,7 +988,7 @@ func sim_step(dt: float) -> void:
 	ast_glance_t = maxf(0.0, ast_glance_t - dt)
 	_shock_step(dt)
 	_debris_step(dt)
-	if state == "wave" and not rail_on and demo != "beach" and demo != "queen" and demo != "queen_attack" and demo != "pilot" and demo != "sky" and demo != "rail" and demo != "ace" and not (demo == "rings" and _demo_phase != "chain_done") and enemies.is_empty() and _ships_alive() == 0 and not weather.asteroid_active:
+	if state == "wave" and not rail_on and demo != "beach" and demo != "queen" and demo != "queen_attack" and demo != "pilot" and demo != "sky" and demo != "rail" and demo != "ace" and demo != "allies" and not (demo == "rings" and _demo_phase != "chain_done") and enemies.is_empty() and _ships_alive() == 0 and not weather.asteroid_active:
 		_on_wave_clear()
 	_hit_say_cd = maxf(0.0, _hit_say_cd - dt)
 	_low_say_cd = maxf(0.0, _low_say_cd - dt)
@@ -1008,6 +1123,21 @@ func start_demo(name: String) -> void:
 		player.position = Vector3(-200, 160, 600)
 		player.yaw = 0.0
 		player.vel = player.forward() * player.speed
+		_update_camera(0.0)
+		return
+	if name == "allies":                 # 3 beaten aces fly with you through a wave
+		demo = "allies"
+		_demo_t = 0.0
+		enemies.clear()
+		state = "wave"
+		weather.set_preset("morning", true)
+		player.position = Vector3(0, 150, 300)
+		player.yaw = PI * 0.25
+		player.vel = player.forward() * player.speed
+		for nm in ["IRON SHRIKE", "ASH MANTIS", "SALT KITE"]:
+			_add_ally(nm)
+		for k in 6:
+			_spawn_enemy("fighter" if k % 2 else "drone")
 		_update_camera(0.0)
 		return
 	if name == "ace":                    # NEMESIS ACES: your rank-3 nemesis comes back; you settle it
@@ -1672,6 +1802,15 @@ func _demo_inputs(dt: float) -> void:
 				"hurt2": player.hp = 45.0
 				"hurt3": player.hp = 20.0
 		return
+	if demo == "allies":
+		_demo_t += dt
+		player.boost_in = false
+		player.speed_cap = 90.0 * K
+		var cz := Vector3(0, 150, -100)
+		var sa := player.steer_to(cz + Vector3(cos(_demo_t * 0.3), 0, sin(_demo_t * 0.3)) * 500.0, 1.6)
+		player.turn = sa.x
+		player.pitch_in = sa.y
+		return
 	if demo == "ace":
 		_demo_t += dt
 		player.boost_in = _demo_t < 5.0
@@ -2295,6 +2434,8 @@ func _enemies_step(dt: float) -> void:
 		if e.kind == "queen":
 			_queen_step(e, dt)
 			continue
+		if not e.ace.is_empty() and e.position.distance_to(player.position) < 700.0:
+			e.duel_t += dt                         # a close duel: counts toward "tenuous combat"
 		# T: "make enemies respawn in a new position if out of range for a certain time"
 		if demo == "" and not rail_on and e.position.distance_to(player.position) > FAR_RANGE:
 			e.far_t += dt
@@ -2303,7 +2444,7 @@ func _enemies_step(dt: float) -> void:
 		else:
 			e.far_t = 0.0
 		if state != "crash":
-			e.ai_think(player, world.ground_y, dt)
+			e.ai_think(_enemy_target(e), world.ground_y, dt)
 		e.step(dt)
 		if e.position.y < world.ground_y(e.position) + 1.0 or world.sky_hit(e.position):
 			_kill_enemy(e, "terrain")
@@ -2325,11 +2466,13 @@ func _enemies_step(dt: float) -> void:
 			Sfx.play("warning", -6.0, 0.0)
 			if rng.randf() < 0.4:
 				Game.say.emit("df_kamikaze", 1)
+		var et: DfPlane = _enemy_target(e)
+		var dt2: float = e.position.distance_to(et.position)
 		if e.kind == "fighter" and state != "crash" and e.fire_cd <= 0.0 \
-				and d < ENEMY_GUN_RANGE and e.angle_to_point(player.position) < ENEMY_GUN_CONE:
+				and dt2 < ENEMY_GUN_RANGE and e.angle_to_point(et.position) < ENEMY_GUN_CONE:
 			e.fire_cd = ENEMY_FIRE_INTERVAL * (0.6 if int(e.ace.get("rank", 0)) >= 3 else 1.0)   # sharpshooter ace
 			var muzzle: Vector3 = e.position + e.forward() * 6.0
-			var aim: Vector3 = player.position + player.vel * (d / ENEMY_BULLET_SPEED)
+			var aim: Vector3 = et.position + et.vel * (dt2 / ENEMY_BULLET_SPEED)
 			var dir := (aim - muzzle).normalized().rotated(Vector3.UP, deg_to_rad(rng.randf_range(-1.8, 1.8)))
 			dir = dir.rotated(Vector3.RIGHT, deg_to_rad(rng.randf_range(-1.2, 1.2)))
 			projectiles.append({"p": muzzle, "v": dir * ENEMY_BULLET_SPEED, "life": 0.9, "kind": "enemy_bullet", "dmg": ENEMY_BULLET_DMG, "src": e})
@@ -2576,6 +2719,13 @@ func _projectiles_step(dt: float) -> void:
 					_last_src = pr.get("src")
 					_last_src_t = sim_time
 					_hit_player(pr.dmg, true, a)
+				else:
+					for al in allies:
+						if al.alive and _seg_hit(a, b, al.position, al.radius):
+							if al.damage(pr.dmg):
+								_ally_down(al)
+							gone = true
+							break
 					gone = not player.rolling()      # a roll lets the bolt fly past
 			"pellet":                            # the Queen's spinning pellets (a roll dodges them too)
 				pr.spin = float(pr.get("spin", 0.0)) + 14.0 * dt
@@ -3312,7 +3462,7 @@ func _finish() -> void:
 	Game.say.emit("df_over", 3)
 	var txt := "Waves survived: %d\nKOs: %d · Score: %d%s\n%s" % [waves_cleared, takedowns, s, "  NEW BEST!" if best else "", reward]
 	if not killed_by_ace.is_empty():                # the nemesis hook, at the moment it hurts most
-		txt += "\n\nShot down by ACE %s (rank %d).\nIt will be waiting." % [killed_by_ace.name, int(killed_by_ace.rank)]
+		txt += "\n\nShot down by ACE %s (rank %d).\n%s" % [killed_by_ace.name, int(killed_by_ace.rank), "A hard fight: it grew stronger." if killed_by_ace.get("tenuous", false) else "It barely tried. It will be waiting."]
 	finished.emit(txt)
 
 func _on_quit() -> void:
@@ -3552,14 +3702,29 @@ func _draw_hud_body() -> void:
 			draw_bracket(sp, hsz, col)
 		else:
 			_draw_edge_arrow(it[0], col, rect)
-	for ae in enemies:                                   # NEMESIS ACE name tags (gold)
+	var tagged: Array = enemies + allies
+	for ae in tagged:                                    # NEMESIS ACE (gold) + ALLY (cyan) name tags
 		if ae.alive and not ae.ace.is_empty():
 			var asp: Vector2 = render.world_to_screen(ae.position) * SHRINK
 			if rect.grow(-30.0).has_point(asp):
-				var at: String = "%s  R%d" % [ae.ace.name, int(ae.ace.rank)]
+				var at: String = ae.ace.name if ae.is_ally else "%s  R%d" % [ae.ace.name, int(ae.ace.rank)]
 				var aw := font.get_string_size(at, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 				hud.draw_string_outline(font, asp + Vector2(-aw * 0.5, -30), at, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0, 0, 0, 0.9))
-				hud.draw_string(font, asp + Vector2(-aw * 0.5, -30), at, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("ffc83d"))
+				hud.draw_string(font, asp + Vector2(-aw * 0.5, -30), at, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("39f3ff") if ae.is_ally else Color("ffc83d"))
+	# ALLY roster: name + small hull (green, red when low) and shield (orange) bars, T's colours
+	var ry := 300.0
+	for al2 in allies:
+		if not al2.alive:
+			continue
+		hud.draw_string_outline(font, Vector2(34, ry), String(al2.ace.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color(0, 0, 0, 0.9))
+		hud.draw_string(font, Vector2(34, ry), String(al2.ace.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("39f3ff"))
+		var bw := 90.0
+		hud.draw_rect(Rect2(34, ry + 4, bw, 4), DfStatusBars.C_GREY)
+		hud.draw_rect(Rect2(34, ry + 4, roundf(bw * al2.shield / ALLY_SHIELD), 4), DfStatusBars.C_ORANGE)
+		hud.draw_rect(Rect2(34, ry + 9, bw, 5), DfStatusBars.C_BLACK)
+		var hf: float = al2.hp / al2.max_hp
+		hud.draw_rect(Rect2(34, ry + 9, roundf(bw * hf), 5), DfStatusBars.C_RED if hf < DfStatusBars.LOW else DfStatusBars.C_GREEN)
+		ry += 30.0
 	# T's lock-on reticle: red corner brackets + center dot. On the gun target when
 	# locked, else dim at the aim point. Laser ready: red electric sparks on its target.
 	if state != "crash":
