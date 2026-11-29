@@ -11,6 +11,8 @@ Order = what I do next, top first. **P0** blocks shipping or is T's direct ask. 
 - Save has a version field (`SAVE_VERSION = 1`), but no migration code yet.
 
 ## P0: now
+0. **DOGFIGHT 1.0** is the goal (T, 2026-11-29): `docs/dogfight-1.0.md`. Its build order replaces the list below where they differ.
+
 1. ✅ **KO replay: big cinematic wide shots** (slice 16c). Detail: `docs/dogfight-cinematics.md`.
 2. ✅ **iPhone web build** (slice 16i). Detail: `docs/web-build.md`.
 3. ✅ **Touch scrolling + Play app icons** (slice 16j, T's first phone notes). Detail: `docs/play-home-and-touch.md`.

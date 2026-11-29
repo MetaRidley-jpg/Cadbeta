@@ -21,7 +21,10 @@ Read this first. Then `docs/build-log.md` (what was built, slice by slice) and `
 - Minigames: Pool (PvP / PvE), Dogfight (the big one), Blackjack + Texas Hold'em (Marrow wagers, card room), Pinball (not built).
 - Details: `docs/minigames.md`, `docs/managers-and-loyalty.md`, `docs/challenges.md`, `docs/holdem.md`, `docs/card-room.md`.
 
-## Current mode (T, 2026-11-28)
+## Current mode (T, 2026-11-29): FINISH THE DOGFIGHT (1.0)
+- The goal is Dogfight 1.0: `docs/dogfight-1.0.md` (the finish line, build order, SOFT FREEZE, parking lot). Build the 1.0 list in order. Small ideas (< ~1 h) may go in; big new ideas go to the parking lot unless T says they replace a 1.0 item. Every report says which 1.0 item it moved.
+
+## Mode details (T, 2026-11-28)
 - **Cadavire is disconnected** (`Game.cadavire_on = false`) and the app **boots into the dogfight** (`Game.dogfight_focus`). The text box is RADIO (`Game.radio_say`). The portrait slot shows T's mute pilot (`DfPilotPortrait`, art slots in `art/pilot/`); the laser meter is T's katana under the bars (`DfSheathMeter`: no plate, dark blade lights up as it charges, thin glint when ready). Do not delete her code. `--tycoon` opens the old screens.
 
 ## Code map

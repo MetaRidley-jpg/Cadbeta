@@ -483,3 +483,6 @@ T: "Also I'm interested in a horizontal layout test" / "Landscape test".
 - The autopilot check now passes on "a wave cleared OR 6+ kills over 3 seeds" (random weather made it flaky; it gates every deploy).
 - Tests: dogfight 352.
 
+## Focus: Dogfight 1.0 (2026-11-29)
+T: "We're focusing on dogfight primarily ... I want to finish a project even if it's vibecoded". Ending: all zone bosses -> a rainbow gate -> a scripted hard section -> a final boss. Soft freeze. Plan: `docs/dogfight-1.0.md`.
+
