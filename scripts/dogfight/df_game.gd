@@ -334,6 +334,9 @@ func start(seed_value := -1) -> void:
 	queen = null
 	queen_done = false
 	hive_kills = 0
+	_aces_out.clear()
+	killed_by_ace = {}
+	_last_src = null
 	_pilot_hit_t = 0.0
 	_pilot_kill_t = 0.0
 	_pilot_ear_t = 0.0
@@ -406,6 +409,73 @@ func _process(delta: float) -> void:
 		_slowmo_until = 0
 
 var _radio_zone := -1
+# ---------------------------------------------------------------- NEMESIS ACES (DfAces)
+const ACE_CHANCE := 0.45          # per wave from wave 2 (the first wave 2 of a match: always, if you have one)
+var _last_src: Variant = null     # who hit you last (a DfPlane), for the ace promotion
+var _last_src_t := -99.0
+var _aces_out: Array = []         # ace names flown this match
+var killed_by_ace := {}
+
+func _maybe_send_ace() -> void:
+	var waiting: Array = Game.df_aces.filter(func(a): return not _aces_out.has(String(a.name)))
+	if waiting.is_empty():
+		return
+	if not (wave == 2 and _aces_out.is_empty()) and rng.randf() > ACE_CHANCE:
+		return
+	var ad: Dictionary = waiting[rng.randi() % waiting.size()]
+	_aces_out.append(String(ad.name))
+	var kind := String(ad.get("kind", "fighter"))
+	_spawn_enemy("fighter" if kind != "kamikaze" else "kamikaze")
+	var e: DfPlane = enemies[enemies.size() - 1]
+	var rank := int(ad.rank)
+	e.ace = ad
+	e.max_hp = DfAces.hp_for(DfPlane.KINDS[e.kind].hp, rank)
+	e.hp = e.max_hp
+	e.ace_mult = 1.0 + 0.05 * rank
+	if rank >= 5:                                   # commander: 2 wingmen
+		for k in 2:
+			_spawn_enemy("fighter")
+	_pilot_shock_t = 1.0
+	var tr := DfAces.traits(rank)
+	Game.radio_say("ACE %s is back. Rank %d%s. It remembers you." % [ad.name, rank, (": " + ", ".join(tr)) if not tr.is_empty() else ""])
+	_show_msg("NEMESIS: %s" % ad.name, 2.5, "Rank %d. Settle it." % rank)
+
+## The jet that just shot you down becomes an ace (or ranks up if it already is one). Saved.
+func _promote_killer() -> void:
+	killed_by_ace = {}
+	if demo != "" or not (_last_src is DfPlane) or sim_time - _last_src_t > 3.0:
+		return
+	var k: DfPlane = _last_src
+	if not is_instance_valid(k) or not (k.kind == "fighter" or k.kind == "kamikaze"):
+		return
+	if not k.ace.is_empty():
+		for a in Game.df_aces:
+			if a.name == k.ace.name:
+				a.rank = mini(DfAces.MAX_RANK, int(a.rank) + 1)
+				a.kills = int(a.kills) + 1
+				killed_by_ace = a
+	else:
+		var taken: Array = Game.df_aces.map(func(a): return a.name) + Game.df_aces_beaten.map(func(a): return a.name)
+		var nd := {"name": DfAces.new_name(rng, taken), "rank": 1, "kills": 1, "kind": k.kind, "zone": DfWorld.zone_of(k.position)}
+		Game.df_aces.append(nd)
+		while Game.df_aces.size() > DfAces.MAX_ACES:
+			Game.df_aces.pop_front()
+		killed_by_ace = nd
+	Game.save_game()
+
+func _ace_down(e: DfPlane) -> void:
+	var ad: Dictionary = e.ace
+	for a in Game.df_aces.duplicate():
+		if a.name == ad.name:
+			Game.df_aces.erase(a)
+	Game.df_aces_beaten.append({"name": ad.name, "rank": int(ad.rank)})
+	score += 500.0 * int(ad.rank)
+	_pilot_kill_t = 1.5
+	_shake = maxf(_shake, 0.8)
+	fx.explosion(e.position, 2.2)
+	_show_msg("NEMESIS DOWN!", 2.5, "%s is gone for good" % ad.name)
+	Game.radio_say("%s is down for good. That one had it coming." % ad.name)
+	Game.save_game()
 # ---------------------------------------------------------------- slice 16za: LINEAR SEGMENT
 ## T: "The portal takes us to our first linear segment" (Star Fox / Kid Icarus style). Fly into
 ## the purple pool -> a fixed rail through the sky isles: UNDER one island (past the mine
@@ -803,7 +873,7 @@ func sim_step(dt: float) -> void:
 	ast_glance_t = maxf(0.0, ast_glance_t - dt)
 	_shock_step(dt)
 	_debris_step(dt)
-	if state == "wave" and not rail_on and demo != "beach" and demo != "queen" and demo != "queen_attack" and demo != "pilot" and demo != "sky" and demo != "rail" and not (demo == "rings" and _demo_phase != "chain_done") and enemies.is_empty() and _ships_alive() == 0 and not weather.asteroid_active:
+	if state == "wave" and not rail_on and demo != "beach" and demo != "queen" and demo != "queen_attack" and demo != "pilot" and demo != "sky" and demo != "rail" and demo != "ace" and not (demo == "rings" and _demo_phase != "chain_done") and enemies.is_empty() and _ships_alive() == 0 and not weather.asteroid_active:
 		_on_wave_clear()
 	_hit_say_cd = maxf(0.0, _hit_say_cd - dt)
 	_low_say_cd = maxf(0.0, _low_say_cd - dt)
@@ -938,6 +1008,34 @@ func start_demo(name: String) -> void:
 		player.position = Vector3(-200, 160, 600)
 		player.yaw = 0.0
 		player.vel = player.forward() * player.speed
+		_update_camera(0.0)
+		return
+	if name == "ace":                    # NEMESIS ACES: your rank-3 nemesis comes back; you settle it
+		demo = "ace"
+		_demo_t = 0.0
+		enemies.clear()
+		state = "wave"
+		wave = 1
+		weather.set_preset("morning", true)
+		if Game.df_aces.is_empty():
+			Game.df_aces.append({"name": "RED VULTURE", "rank": 3, "kills": 3, "kind": "fighter", "zone": 0})
+		_aces_out.clear()
+		player.position = Vector3(0, 150, 300)
+		player.yaw = PI * 0.25
+		player.vel = player.forward() * player.speed
+		var keep_demo := demo
+		demo = ""
+		wave = 1
+		_next_wave()
+		demo = keep_demo
+		for e7 in enemies.duplicate():
+			if e7.ace.is_empty():
+				enemies.erase(e7)
+		if not enemies.is_empty():
+			var ac: DfPlane = enemies[0]
+			ac.position = player.position + player.forward() * 320.0 + Vector3(40, 15, 0)
+			ac.yaw = player.yaw
+			ac.vel = ac.forward() * ac.speed
 		_update_camera(0.0)
 		return
 	if name == "rail":                   # slice 16za: dive into the pool -> the linear segment
@@ -1574,6 +1672,17 @@ func _demo_inputs(dt: float) -> void:
 				"hurt2": player.hp = 45.0
 				"hurt3": player.hp = 20.0
 		return
+	if demo == "ace":
+		_demo_t += dt
+		player.boost_in = _demo_t < 5.0
+		if not enemies.is_empty():
+			var at2 := player.steer_to(enemies[0].position, 2.2)
+			player.turn = at2.x
+			player.pitch_in = at2.y
+			if _demo_t > 6.5 and enemies[0].alive:
+				enemies[0].damage(99999.0)
+				_kill_enemy(enemies[0], "player")
+		return
 	if demo == "rail":
 		_demo_t += dt
 		player.boost_in = false
@@ -1742,6 +1851,8 @@ func _autopilot() -> void:
 				is_ship = true
 	if best == INF:
 		target = Vector3(0, 110, 0)
+	if DfWorld.zone_of(player.position) != 0:      # the test pilot defends the home zone (it died in the hive)
+		target = Vector3(0, 120, -150)
 	var st := player.steer_to(target, 2.0)
 	player.turn = st.x
 	player.pitch_in = clampf(st.y, -0.28, 0.28) if absf(st.y) < 0.9 else st.y   # gentle: keeps ASSIST on
@@ -2205,6 +2316,8 @@ func _enemies_step(dt: float) -> void:
 			dead.append(e)
 			_shake += 0.8 if e.kind == "kamikaze" else 0.3
 			Game.say.emit("df_hit", 1)
+			_last_src = e
+			_last_src_t = sim_time
 			_hit_player(KAMIKAZE_DMG if e.kind == "kamikaze" else DRONE_DMG)
 			continue
 		if e.kind == "kamikaze" and d < 260.0 and not e.has_meta2("warned"):
@@ -2214,12 +2327,12 @@ func _enemies_step(dt: float) -> void:
 				Game.say.emit("df_kamikaze", 1)
 		if e.kind == "fighter" and state != "crash" and e.fire_cd <= 0.0 \
 				and d < ENEMY_GUN_RANGE and e.angle_to_point(player.position) < ENEMY_GUN_CONE:
-			e.fire_cd = ENEMY_FIRE_INTERVAL
+			e.fire_cd = ENEMY_FIRE_INTERVAL * (0.6 if int(e.ace.get("rank", 0)) >= 3 else 1.0)   # sharpshooter ace
 			var muzzle: Vector3 = e.position + e.forward() * 6.0
 			var aim: Vector3 = player.position + player.vel * (d / ENEMY_BULLET_SPEED)
 			var dir := (aim - muzzle).normalized().rotated(Vector3.UP, deg_to_rad(rng.randf_range(-1.8, 1.8)))
 			dir = dir.rotated(Vector3.RIGHT, deg_to_rad(rng.randf_range(-1.2, 1.2)))
-			projectiles.append({"p": muzzle, "v": dir * ENEMY_BULLET_SPEED, "life": 0.9, "kind": "enemy_bullet", "dmg": ENEMY_BULLET_DMG})
+			projectiles.append({"p": muzzle, "v": dir * ENEMY_BULLET_SPEED, "life": 0.9, "kind": "enemy_bullet", "dmg": ENEMY_BULLET_DMG, "src": e})
 			if e.position.distance_to(player.position) < 500.0:
 				Sfx.play("enemy_gun", -14.0, 0.1)
 		if not e.alive:
@@ -2257,6 +2370,9 @@ func _kill_enemy(e: DfPlane, how: String) -> void:
 		"asteroid":
 			score += 50.0
 			_show_msg("ASTEROID KO!", 1.2)
+
+	if not e.ace.is_empty():
+		_ace_down(e)                       # last, so NEMESIS DOWN is the title you read (not "KO!")
 
 func _takedown(text: String, bonus: float) -> void:
 	_pilot_kill_t = 0.9
@@ -2351,6 +2467,9 @@ func _ground_unit_step(s: Dictionary, dt: float) -> void:
 		s.yaw = lerp_angle(float(s.yaw), atan2(-to.x, -to.z), clampf(2.0 * dt, 0.0, 1.0))   # turn to face you
 	if state != "wave" or not player.alive:
 		return
+	if DfWorld.zone_of(player.position) != DfWorld.zone_of(s.pos):
+		s.aim = 0.0
+		return                                   # a zone's turrets defend THEIR zone (no cross-border sniping)
 	var g: Dictionary = GROUND[s.kind]
 	s.cd -= dt
 	if s.cd > 0.0 or d > float(g.range):
@@ -2435,6 +2554,8 @@ func _projectiles_step(dt: float) -> void:
 			"bullet":
 				for e in enemies:
 					if e.alive and _seg_hit(a, b, e.hit_center(), e.radius + 1.0):
+						if int(e.ace.get("rank", 0)) >= 2 and rng.randf() < 0.25:
+							continue                       # evasive ace: the round slips past
 						e.last_hit_by_player = 0.0
 						fx.puff(b, Color("ffd23f"), 1.0, 2.5, 0.12)
 						if e.kind == "boss":
@@ -2452,6 +2573,8 @@ func _projectiles_step(dt: float) -> void:
 							break
 			"enemy_bullet":
 				if state != "crash" and _seg_hit(a, b, player.position, player.radius):
+					_last_src = pr.get("src")
+					_last_src_t = sim_time
 					_hit_player(pr.dmg, true, a)
 					gone = not player.rolling()      # a roll lets the bolt fly past
 			"pellet":                            # the Queen's spinning pellets (a roll dodges them too)
@@ -2541,6 +2664,8 @@ func _hit_player(v: float, dodge := true, from := Vector3.INF) -> void:
 		Game.say.emit("df_hit", 1)
 
 func _crash() -> void:
+	if state != "crash" and state != "over":
+		_promote_killer()
 	Sfx.play("explosion_big", -3.0, 0.0)
 	Sfx.loop("boost_loop", false)
 	if state == "crash" or state == "over":
@@ -2643,6 +2768,8 @@ func _next_wave() -> void:
 	_show_msg(_wave_def.title, 2.5)
 	if demo == "":
 		Game.radio_say("%s. %s. %d hostiles." % [_wave_def.title, DfWorld.ZONE_NAMES[DfWorld.zone_of(player.position)], int(_wave_def.fighters) + int(_wave_def.kamikaze)])
+	if demo == "" and wave >= 2:
+		_maybe_send_ace()                      # after the wave's own radio + title, so the nemesis line is the one you read
 	if _wave_def.say != "":
 		Game.say.emit(_wave_def.say, 2)
 	if _wave_def.get("boss", false):
@@ -3184,6 +3311,8 @@ func _finish() -> void:
 	Challenges.bump("df_matches")
 	Game.say.emit("df_over", 3)
 	var txt := "Waves survived: %d\nKOs: %d · Score: %d%s\n%s" % [waves_cleared, takedowns, s, "  NEW BEST!" if best else "", reward]
+	if not killed_by_ace.is_empty():                # the nemesis hook, at the moment it hurts most
+		txt += "\n\nShot down by ACE %s (rank %d).\nIt will be waiting." % [killed_by_ace.name, int(killed_by_ace.rank)]
 	finished.emit(txt)
 
 func _on_quit() -> void:
@@ -3423,6 +3552,14 @@ func _draw_hud_body() -> void:
 			draw_bracket(sp, hsz, col)
 		else:
 			_draw_edge_arrow(it[0], col, rect)
+	for ae in enemies:                                   # NEMESIS ACE name tags (gold)
+		if ae.alive and not ae.ace.is_empty():
+			var asp: Vector2 = render.world_to_screen(ae.position) * SHRINK
+			if rect.grow(-30.0).has_point(asp):
+				var at: String = "%s  R%d" % [ae.ace.name, int(ae.ace.rank)]
+				var aw := font.get_string_size(at, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+				hud.draw_string_outline(font, asp + Vector2(-aw * 0.5, -30), at, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0, 0, 0, 0.9))
+				hud.draw_string(font, asp + Vector2(-aw * 0.5, -30), at, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("ffc83d"))
 	# T's lock-on reticle: red corner brackets + center dot. On the gun target when
 	# locked, else dim at the aim point. Laser ready: red electric sparks on its target.
 	if state != "crash":

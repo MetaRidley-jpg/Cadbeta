@@ -1165,6 +1165,8 @@ func _draw_units() -> void:
 				glow_set.append(t.e)
 	for j in jets:
 		var mod := Color.WHITE
+		if not j.ace.is_empty():
+			mod = Color(1.4, 1.15, 0.5)                 # a NEMESIS ACE: gold
 		if j.kind != "player" and j.last_hit_by_player < 0.08:
 			mod = Color(2.2, 2.2, 2.2)
 		if glow_set.has(j):

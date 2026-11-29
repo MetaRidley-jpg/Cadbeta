@@ -62,6 +62,8 @@ func _draw() -> void:
 		var ec := to_map(e.position)
 		if e.kind == "boss" or e.kind == "queen":
 			draw_rect(Rect2(ec - Vector2(3, 3), Vector2(7, 7)), Color("ff2a6a"))
+		elif not e.ace.is_empty():
+			draw_rect(Rect2(ec - Vector2(2, 2), Vector2(5, 5)), Color("ffc83d"))        # a nemesis ace
 		else:
 			draw_rect(Rect2(ec - Vector2(1, 1), Vector2(2, 2)), Color("ff3b3b"))
 	# you: a 3-pixel arrow pointing where you fly

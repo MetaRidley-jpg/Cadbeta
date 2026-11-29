@@ -1490,5 +1490,59 @@ func _ready() -> void:
 	check(bb_ins, "4 bases, one per quadrant, well inside the walls")
 	df.stop()
 
+	# ---------------- NEMESIS ACES (retention, not Marrow)
+	Game.df_aces = []
+	Game.df_aces_beaten = []
+	df.start(95)
+	df.set_process(false)
+	df.demo = ""
+	df.state = "wave"
+	df.enemies.clear()
+	df._spawn_enemy("fighter")
+	var na_k: DfPlane = df.enemies[0]
+	df._last_src = na_k
+	df._last_src_t = df.sim_time
+	df.player.hp = 0.0
+	df._crash()
+	check(Game.df_aces.size() == 1 and int(Game.df_aces[0].rank) == 1, "the jet that shot you down becomes an ACE (%s)" % (Game.df_aces[0].name if not Game.df_aces.is_empty() else "none"))
+	check(Game.to_dict().has("df_aces") and (Game.to_dict().df_aces as Array).size() == 1, "aces are saved")
+	var na_name: String = Game.df_aces[0].name if not Game.df_aces.is_empty() else ""
+	df.stop()
+	df.start(96)
+	df.set_process(false)
+	df.demo = ""
+	df.enemies.clear()
+	df.wave = 1
+	df._next_wave()
+	var na_e: DfPlane = null
+	for e5 in df.enemies:
+		if not e5.ace.is_empty():
+			na_e = e5
+	check(na_e != null and na_e.ace.name == na_name and na_e.max_hp > DfPlane.KINDS.fighter.hp, "next match, wave 2: the ace comes back, tougher")
+	df._last_src = na_e
+	df._last_src_t = df.sim_time
+	df.state = "wave"
+	df.player.hp = 0.0
+	df._crash()
+	check(int(Game.df_aces[0].rank) == 2 and not df.killed_by_ace.is_empty(), "it gets you again: rank 2")
+	df.stop()
+	df.start(97)
+	df.set_process(false)
+	df.demo = ""
+	df.enemies.clear()
+	df.wave = 1
+	df._next_wave()
+	var na_e2: DfPlane = null
+	for e6 in df.enemies:
+		if not e6.ace.is_empty():
+			na_e2 = e6
+	var na_sc: float = df.score
+	na_e2.damage(99999.0)
+	df._kill_enemy(na_e2, "player")
+	check(Game.df_aces.is_empty() and Game.df_aces_beaten.size() == 1 and df.score >= na_sc + 1000.0, "shoot it down: NEMESIS DOWN, gone for good, in the record")
+	df.stop()
+	Game.df_aces = []
+	Game.df_aces_beaten = []
+
 	print("DOGFIGHT TESTS: %d passed, %d failed" % [passes, fails])
 	get_tree().quit(1 if fails > 0 else 0)

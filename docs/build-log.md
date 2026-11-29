@@ -460,3 +460,9 @@ T: "Minimap between buttons and top right on pc, make enemies respawn in a new p
 - The test pilot (autopilot) now ignores the zones' fixed turrets (it flew into the sky isles).
 - Tests: dogfight 339.
 
+## Slice 17b: NEMESIS ACES + zone-locked turrets (2026-11-29, overnight)
+T: "Not marrow we need a new direction for retaining players". Detail: `docs/nemesis-aces.md`; the night's change log with reasons: `docs/overnight-2026-11-29.md`.
+- The jet that shoots you down becomes a named ACE (saved); it comes back from wave 2, ranks up when it gets you again (traits: evasive, sharpshooter, armored, commander), NEMESIS DOWN when you settle it. End screen names it. Gold tint, name tag, minimap mark.
+- Zone turrets fire only while you are in their zone. The test pilot defends zone 0.
+- Demo `--dfdemo=ace`. Tests: dogfight 344.
+

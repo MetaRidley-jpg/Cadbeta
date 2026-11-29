@@ -140,6 +140,8 @@ const BOSS_PX := BOSS_SPAN / 46.0   # m per art pixel
 ## frame at wave 8, the whole "16 ms fixed draw cost".)
 static var _spr_cache := {}     # art name -> DfSprites
 
+var ace: Dictionary = {}       # a NEMESIS ACE (DfAces): {name, rank, ...}; empty = a normal enemy
+var ace_mult := 1.0            # speed factor (aces fly a little faster per rank)
 var far_t := 0.0               # s spent far from the player (DfGame respawns it near you)
 var skin := ""                 # another look for the same kind (slice 16w: "akami" = alien kamikaze)
 
@@ -231,7 +233,7 @@ func step(dt: float) -> void:
 				drift_boost_fired = tier
 			drift_time = 0.0
 		drift_boost_t = maxf(0.0, drift_boost_t - dt)
-	var target: float = d.speed
+	var target: float = d.speed * ace_mult
 	if drift_boost_t > 0.0 and not drift:
 		target = BOOST_STAGE_SPEED[3]
 		speed = maxf(speed, BOOST_STAGE_SPEED[2])     # kick: it snaps forward

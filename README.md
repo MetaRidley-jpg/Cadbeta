@@ -389,3 +389,6 @@ T: "Ask me questions to 4x the map and make this just one quadrant".
 
 ## Slice 17a: diamond world + minimap (2026-11-29)
 - The map is a diamond of 4 quadrants with a minimap (bottom middle on phone, top right on PC). Bosses sit on the diamond's "bases". Enemies left far behind come back near you.
+
+## Slice 17b: Nemesis Aces (2026-11-29)
+- The jet that shoots you down becomes a named ace that hunts you in later matches and ranks up each time it wins. Shoot it down to settle it for good.

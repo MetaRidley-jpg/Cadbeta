@@ -55,6 +55,8 @@ var scenes_seen: Array = []   # highest loyalty scene already played
 var level_xp := 0.0           # bones earned since last ENDGAME reset
 var df_best_score := 0        # dogfight
 var df_best_wave := 0
+var df_aces: Array = []          # NEMESIS ACES that shot you down: {name, rank, kills, kind, zone} (DfAces)
+var df_aces_beaten: Array = []   # aces you settled: {name, rank}
 # ---- card table ----
 const TABLE_AWAY_SECS := 1800.0        # a busted Hold'em player goes home for 30 min
 var table_away := {}                   # id -> unix time they come back
@@ -748,7 +750,7 @@ func to_dict() -> Dictionary:
 		"owned": owned, "managers": managers, "progress": progress, "running": running,
 		"buff_mult": buff_mult, "buff_left": buff_left, "marrow_claimed": marrow_claimed,
 		"loyalty": loyalty, "scenes_seen": scenes_seen, "level_xp": level_xp,
-		"df_best_score": df_best_score, "df_best_wave": df_best_wave,
+		"df_best_score": df_best_score, "df_best_wave": df_best_wave, "df_aces": df_aces, "df_aces_beaten": df_aces_beaten,
 		"costumes_owned": costumes_owned, "costume": costume,
 		"inventory": inventory, "equipped": equipped,
 		"fever": fever, "fever_active": fever_active, "fever_left": fever_left,
@@ -810,6 +812,8 @@ func from_dict(d: Dictionary) -> void:
 	level_xp = float(d.get("level_xp", total_bones))
 	df_best_score = int(d.get("df_best_score", 0))
 	df_best_wave = int(d.get("df_best_wave", 0))
+	df_aces = d.get("df_aces", [])
+	df_aces_beaten = d.get("df_aces_beaten", [])
 	costumes_owned = d.get("costumes_owned", ["grave_casual"])
 	if not costumes_owned.has("grave_casual"):
 		costumes_owned.append("grave_casual")
