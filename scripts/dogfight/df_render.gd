@@ -98,6 +98,13 @@ static func bake_all() -> void:
 	spr["cannon"] = DfSprites.bake_art("cannon", _cannon_model, 16, [8, 25, 50, 80], 1.5)
 	spr["hydra"] = DfSprites.bake_art("hydra", _hydra_model, 16, [8, 25, 50, 80], 1.4)
 	spr["mound"] = DfSprites.bake_art("mound", _mound_model, 1, [2, 12, 25, 45, 75], 4.0)
+	# slice 16z sky isles (placeholders; T redraws later). Island models are 26 px radius.
+	spr["isle_plain"] = DfSprites.bake_art("isle_plain", func(): return _isle_model(""), 8, [-30, 0, 20, 45, 75], 3.2)
+	spr["isle_windmill"] = DfSprites.bake_art("isle_windmill", func(): return _isle_model("windmill"), 8, [-30, 0, 20, 45, 75], 3.2)
+	spr["isle_portal"] = DfSprites.bake_art("isle_portal", func(): return _isle_model("portal"), 8, [-30, 0, 20, 45, 75], 3.2)
+	spr["isle_sniper"] = DfSprites.bake_art("isle_sniper", func(): return _isle_model("sniper"), 8, [-30, 0, 20, 45, 75], 3.2)
+	spr["blades"] = DfSprites.bake_art("blades", _blades_model, 1, [0], 1.6)
+	spr["sniper"] = DfSprites.bake_art("sniper", _sniper_model, 8, [8, 25, 50, 80], 1.4)
 	spr["egg"] = DfSprites.bake_art("egg", _egg_model, 1, [2, 12, 25, 45, 75], 2.0)
 	for k in 3:
 		cloud_tex.append(ImageTexture.create_from_image(_cloud_image(k)))
@@ -792,6 +799,31 @@ func _draw_queen_beam(ci: CanvasItem, pa: Vector3, pb: Vector3, charging: bool) 
 		c.a *= lf
 		ci.draw_primitive(PackedVector2Array([a + n * wa * k, b + n * wb * k, b - n * wb * k, a - n * wa * k]), PackedColorArray([c, c, c, c]), PackedVector2Array())
 
+## The purple swirling pool on the portal island: 3 spiral arms in 3 hard purple bands,
+## turning; a bright core. Flat on the island's top (projected).
+func _draw_pool(ci: CanvasItem, isl: Dictionary) -> void:
+	var c: Vector3 = isl.pos + Vector3.UP * 1.5
+	var R := 17.0
+	var rim := PackedVector2Array()
+	for k in 20:
+		var a := TAU * k / 20.0
+		var q := project(c + Vector3(cos(a), 0.0, sin(a)) * R)
+		if q.z <= 0.5:
+			return
+		rim.append(Vector2(q.x, q.y))
+	ci.draw_colored_polygon(rim, Color("3a1260"))
+	for arm in 3:
+		for band in 3:
+			var pts := PackedVector2Array()
+			for k in 14:
+				var u := k / 13.0
+				var a2 := _t * 1.8 + arm * TAU / 3.0 + u * 4.2 + band * 0.18
+				var q2 := project(c + Vector3(cos(a2), 0.0, sin(a2)) * R * (1.0 - u) * 0.95)
+				pts.append(Vector2(q2.x, q2.y))
+			ci.draw_polyline(pts, [Color("7b3fd1"), Color("b06cff"), Color("e3c4ff")][band], maxf(1.0, focal / project(c).z * 1.4))
+	var cc := project(c)
+	ci.draw_circle(Vector2(cc.x, cc.y), maxf(1.0, focal / cc.z * 2.5), Color("f3e6ff"))
+
 # ------------------------------------------------------------------ asteroid
 ## The impact shockwave: a white foam ring racing out over the water with an orange fire
 ## ring inside it and a faint air ring above. Flat on the ground, so it is drawn with the
@@ -1028,6 +1060,38 @@ func _draw_units() -> void:
 	if game.queen == null and not game.queen_done:
 		var eg := 1.0 + 0.35 * maxf(0.0, sin(_t * 3.0))                  # the egg pulses (hard 2 levels)
 		_queue_sprite(list, spr.egg, md.pos + Vector3.UP * float(md.height), 0.0, 1.0, 0.0, Color(eg, 1.0, eg) * amb)
+	for isl in world.sky_islands:                                     # slice 16z sky isles
+		var ik: String = "isle_" + (String(isl.kind) if isl.kind != "plain" else "plain")
+		var sc: float = float(isl.r) / 83.0                             # model radius 26 px x 3.2 m
+		var tip: Vector3 = isl.pos - Vector3.UP * float(isl.depth)      # stack origin = the bottom slice
+		_queue_sprite(list, spr[ik], tip, float(isl.yaw), sc * 1.0, 0.0, amb)
+		if isl.kind == "windmill":                                       # blades turn (screen rotation)
+			var hub: Vector3 = isl.pos + Vector3(cos(float(isl.yaw)) * 0.0, 44.0 * sc, 0.0) + Vector3(sin(float(isl.yaw)), 0, cos(float(isl.yaw))) * 6.0 * sc
+			_queue_sprite(list, spr.blades, hub - Vector3.UP * 14.0 * sc, 0.0, sc, _t * 1.4, amb)
+		if isl.kind == "portal":
+			var pp := project(isl.pos + Vector3.UP * 1.5)
+			if pp.z > 1.0 and pp.z < light_end:
+				list.append([pp.z - 2.0, "pool", isl, pp])
+	for br in world.bridges:
+		for k in 8:
+			var u0 := k / 8.0
+			var u1 := (k + 1) / 8.0
+			var a3: Vector3 = (br[0] as Vector3).lerp(br[1], u0) + Vector3.DOWN * 8.0 * sin(PI * u0)
+			var b3: Vector3 = (br[0] as Vector3).lerp(br[1], u1) + Vector3.DOWN * 8.0 * sin(PI * u1)
+			var pa := project(a3)
+			var pb := project(b3)
+			if pa.z > 2.0 and pb.z > 2.0 and pa.z < fog_end:
+				list.append([(pa.z + pb.z) * 0.5, "bridge", pa, pb, a3.distance_to(b3)])
+	for ln in world.lanterns:
+		var lp := project(ln)
+		if lp.z > 1.0 and lp.z < light_end:
+			list.append([lp.z, "lantern", lp])
+	for s in game.ships:                                               # sniper sight lines
+		if s.alive and s.get("kind", "") == "sniper" and float(s.get("aim", 0.0)) > 0.0 and float(s.cd) > 0.0:
+			var sa := project(s.pos + Vector3.UP * 10.0)
+			var sb := project(game.player.position)
+			if sa.z > 1.0 and sb.z > 1.0:
+				list.append([sa.z, "sight", sa, sb])
 	if game.queen != null and (game.queen_firing() or game.queen_charging()):
 		var chg: bool = game.queen_charging()
 		for m in game.queen_mouths():
@@ -1237,6 +1301,32 @@ func _draw_units() -> void:
 				ci.draw_line(it[2], it[3], it[4], it[5])
 			"qbeam":
 				_draw_queen_beam(ci, it[2], it[3], it[4])
+			"pool":
+				_draw_pool(ci, it[2])
+			"bridge":
+				var ba: Vector3 = it[2]
+				var bb: Vector3 = it[3]
+				var bw := maxf(1.0, focal / ba.z * 5.0)
+				var ab := Vector2(bb.x - ba.x, bb.y - ba.y)
+				var bn := ab.orthogonal().normalized() * bw
+				var fa := _fade(ba.z)
+				ci.draw_colored_polygon(PackedVector2Array([Vector2(ba.x, ba.y) + bn, Vector2(bb.x, bb.y) + bn, Vector2(bb.x, bb.y) - bn, Vector2(ba.x, ba.y) - bn]), Color(0.55, 0.36, 0.2, fa))
+				ci.draw_line(Vector2(ba.x, ba.y) + bn, Vector2(bb.x, bb.y) + bn, Color(0.3, 0.18, 0.1, fa), maxf(1.0, bw * 0.35))   # rope rail
+				ci.draw_line(Vector2(ba.x, ba.y) - bn, Vector2(bb.x, bb.y) - bn, Color(0.3, 0.18, 0.1, fa), maxf(1.0, bw * 0.35))
+				for q in 3:                                                    # plank gaps
+					var m2 := Vector2(ba.x, ba.y).lerp(Vector2(bb.x, bb.y), (q + 0.5) / 3.0)
+					ci.draw_line(m2 + bn, m2 - bn, Color(0.32, 0.2, 0.11, fa), 1.0)
+			"lantern":
+				var lc: Vector3 = it[2]
+				var lr := clampf(focal / lc.z * 1.6, 1.0, 5.0)
+				var fl := 0.85 + 0.15 * sin(_t * 9.0 + lc.x)
+				_halo(ci, Vector2(lc.x, lc.y), lr * 2.0, Color(1.0, 0.7, 0.3, fl))
+				ci.draw_rect(Rect2(Vector2(lc.x, lc.y).round() - Vector2(lr, lr) * 0.5, Vector2(lr, lr)), Color(1.0, 0.82, 0.45, fl))
+			"sight":
+				var s1: Vector3 = it[2]
+				var s2: Vector3 = it[3]
+				if int(_t * 16.0) % 3 != 0:
+					ci.draw_line(Vector2(s1.x, s1.y), Vector2(s2.x, s2.y), Color(1.0, 0.15, 0.2, 0.8), 1.0)
 			"flame":
 				_draw_flame(ci, it[2])
 			"spark":
@@ -1768,6 +1858,97 @@ static func _hydra_model() -> Dictionary:
 			for dz in range(-1, 2):
 				v[Vector3i(roundi(hc.x) + dx, 11, roundi(hc.y) + dz)] = AL_MID
 		v[Vector3i(roundi(hc.x), 12, roundi(hc.y))] = AL_PINK  # the mouth glow
+	return v
+
+# ---- slice 16z sky isle placeholders. 26 px radius, flat top at y = 30; the underside tapers to
+# a point at y = 0, with mine openings, timber frames and rails winding round it.
+const ISLE_TOP := 30
+static func _isle_model(kind: String) -> Dictionary:
+	var v := {}
+	var R := 26.0
+	var rock := Color("6b5a4a"); var rock_d := Color("4a3c32"); var grass := Color("4fae4a"); var grass_d := Color("3a8a3c")
+	var stone := Color("a8a49c"); var wood := Color("8a5a32"); var dark := Color("1a1410")
+	for y in range(0, ISLE_TOP):                        # underside shell
+		var r := R * pow(float(y) / ISLE_TOP, 0.6)
+		for x in range(-27, 28):
+			for z in range(-27, 28):
+				var d := Vector2(x, z).length()
+				if d <= r and d > r - 1.8:
+					var c := rock if (y / 3 + int(atan2(z, x) * 3.0)) % 2 == 0 else rock_d
+					var ang := atan2(z, x)
+					var spiral := fposmod(ang * 4.0 - y * 0.45, TAU)      # the mine path winding round
+					if y > 4 and y < ISLE_TOP - 3 and spiral < 0.35:
+						c = wood if (y % 4 == 0) else Color("5a4030")
+					if y > 6 and y < ISLE_TOP - 4 and y % 7 == 3 and int(ang * 5.0 + 10.0) % 3 == 0:
+						c = dark                                         # a tunnel mouth
+					v[Vector3i(x, y, z)] = c
+	for x in range(-26, 27):                            # flat top: grass, a stone path across it
+		for z in range(-26, 27):
+			var d2 := Vector2(x, z).length()
+			if d2 <= R:
+				var c2 := grass if (x + z) % 5 else grass_d
+				if absi(x - z / 3) <= 1:
+					c2 = stone
+				if d2 > R - 1.5:
+					c2 = rock
+				v[Vector3i(x, ISLE_TOP, z)] = c2
+	match kind:
+		"windmill":                                     # a stone tower with a wooden cap
+			for y in range(ISLE_TOP + 1, ISLE_TOP + 15):
+				var rr := 4.0 - (y - ISLE_TOP) * 0.12
+				for x in range(-5, 6):
+					for z in range(-5, 6):
+						var d3 := Vector2(x, z).length()
+						if d3 <= rr and d3 > rr - 1.4:
+							v[Vector3i(x, y, z)] = stone if y % 3 else Color("8e8a82")
+			for x in range(-3, 4):
+				for z in range(-3, 4):
+					v[Vector3i(x, ISLE_TOP + 15, z)] = wood
+		"portal":                                       # a basin ring for the pool + 3 cottages
+			for x in range(-8, 9):
+				for z in range(-8, 9):
+					var d4 := Vector2(x, z).length()
+					if d4 <= 7.5 and d4 > 6.0:
+						v[Vector3i(x, ISLE_TOP + 1, z)] = stone
+			for k in 3:
+				var a := TAU * k / 3.0 + 0.6
+				var cx := roundi(cos(a) * 15.0); var cz := roundi(sin(a) * 15.0)
+				for x in range(-3, 4):
+					for z in range(-3, 4):
+						for y in range(ISLE_TOP + 1, ISLE_TOP + 5):
+							if absi(x) == 3 or absi(z) == 3:
+								v[Vector3i(cx + x, y, cz + z)] = Color("e8dcc0") if y < ISLE_TOP + 4 else Color("e8dcc0")
+						for h in range(0, 3):                  # a red roof
+							if absi(x) <= 3 - h and absi(z) <= 3:
+								v[Vector3i(cx + x, ISLE_TOP + 5 + h, cz + z)] = Color("b8302c") if h % 2 == 0 else Color("8a2020")
+				v[Vector3i(cx + 3, ISLE_TOP + 2, cz)] = Color("ffcc66")   # a lit window
+		"sniper":
+			pass                                        # the tower is a ground unit (its own sprite)
+	return v
+
+static func _blades_model() -> Dictionary:             # 4 cloth sails on a cross (seen face on)
+	var v := {}
+	for k in 4:
+		var d := Vector2(cos(PI * 0.5 * k), sin(PI * 0.5 * k))
+		var n := Vector2(-d.y, d.x)
+		for t in range(1, 14):
+			for w in range(0, 4):
+				var p := d * t + n * w
+				v[Vector3i(roundi(p.x), roundi(p.y) + 14, 0)] = Color("efe6d2") if w > 0 else Color("8a5a32")
+	return v
+
+static func _sniper_model() -> Dictionary:             # a stone sniper tower with a red lens
+	var v := {}
+	for y in 16:
+		var r := 3.0 if y < 12 else 4.2
+		for x in range(-5, 6):
+			for z in range(-5, 6):
+				var d := Vector2(x, z).length()
+				if d <= r and d > r - 1.3:
+					v[Vector3i(x, y, z)] = Color("8e8a82") if y % 4 else Color("6e6a64")
+	for z in range(-7, -3):
+		v[Vector3i(0, 13, z)] = Color("3a3a40")       # the barrel
+	v[Vector3i(0, 13, -8)] = Color("ff2a3a")          # the lens
 	return v
 
 ## Hatch mound: a fleshy hive dome with ribs and pink vents; the egg sits on top.

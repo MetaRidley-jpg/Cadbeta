@@ -17,7 +17,16 @@ const AREA_RADIUS := 1150.0           # the ORIGINAL arena (now the tropical qua
 const QUAD := AREA_RADIUS * 2.0        # 2300 m
 const ARENA_MIN := Vector2(-AREA_RADIUS, -AREA_RADIUS)
 const ARENA_MAX := Vector2(-AREA_RADIUS + QUAD * 2.0, -AREA_RADIUS + QUAD * 2.0)
-const ZONE_NAMES := ["ISLANDS", "ALIEN HIVE", "ZONE 3", "ZONE 4"]
+const ZONE_NAMES := ["ISLANDS", "ALIEN HIVE", "SKY ISLES", "ZONE 4"]
+## Slice 16z, zone 2 (SW) = SKY ISLES. T: "Start flying islands. Windmills. Brown bridges. Paths
+## on the underside of the cliffs to show mines connecting in them. A purple swirling pool is in
+## the middle of one island with cottages and lanterns near it. Stone paths on island. Sniper
+## towers. The portal takes us to our first linear segment."
+const SKY_ZONE := 2
+var sky_islands: Array = []            # {pos (centre of the TOP surface), r, depth, kind, yaw}
+var bridges: Array = []                # [a, b] top points (planks sag between them)
+var lanterns: Array = []               # Vector3
+var portal_isle := {}                  # the island with the purple pool (the portal)
 const MAP_M := 4.0
 const MAP_PX := 1280                   # 5120 m square (arena 4600 m + 260 m sea round it)
 const CELL := 500.0                    # scenery grid (culling + fast ground_y)
@@ -54,6 +63,8 @@ func build(seed_value := 7) -> void:
 	]
 	islands.append({"pos": mound.pos, "radius": 300.0, "zone": ALIEN_ZONE})   # the mound's island
 	for z in range(1, 4):              # placeholder islands in the 3 new quadrants
+		if z == SKY_ZONE:
+			continue                   # the sky isles float (below), the sea under them stays open
 		var q0 := zone_origin(z)
 		var placed: Array = [islands[islands.size() - 1]] if z == ALIEN_ZONE else []
 		for tries in 40:
@@ -152,12 +163,59 @@ func build(seed_value := 7) -> void:
 	# the old static hoops are replaced by moving ring courses (DfRings, slice 16n);
 	# the hoop helpers stay for tests / tools
 
+	_build_sky_isles()
 	_build_cells()
 	_place_ground_units()
+
+## Floating islands spread over the SW quadrant: kinds portal (1), windmill (2), sniper (2), plain.
+func _build_sky_isles() -> void:
+	sky_islands.clear(); bridges.clear(); lanterns.clear()
+	var q0 := zone_origin(SKY_ZONE)
+	var kinds := ["portal", "windmill", "windmill", "sniper", "sniper", "plain", "plain", "plain"]
+	for k in kinds.size():
+		for tries in 60:
+			var r := rng.randf_range(70.0, 100.0)
+			var p := Vector3(q0.x + rng.randf_range(260.0, QUAD - 260.0), rng.randf_range(120.0, 190.0), q0.y + rng.randf_range(260.0, QUAD - 260.0))
+			var ok := true
+			for o in sky_islands:
+				if Vector2(p.x - o.pos.x, p.z - o.pos.z).length() < r + float(o.r) + 150.0:
+					ok = false
+			if ok:
+				sky_islands.append({"pos": p, "r": r, "depth": r * 1.1, "kind": kinds[k], "yaw": rng.randf() * TAU})
+				break
+	for a in sky_islands.size():                       # bridges between near neighbours
+		for b in range(a + 1, sky_islands.size()):
+			var A: Dictionary = sky_islands[a]; var B: Dictionary = sky_islands[b]
+			var d := Vector2(B.pos.x - A.pos.x, B.pos.z - A.pos.z)
+			if d.length() < float(A.r) + float(B.r) + 330.0:
+				var dn := Vector3(d.x, 0.0, d.y).normalized()
+				bridges.append([A.pos + dn * float(A.r) * 0.85, B.pos - dn * float(B.r) * 0.85])
+	for isl in sky_islands:
+		if isl.kind == "portal":
+			portal_isle = isl
+			for k in 6:                                    # lanterns round the pool, among the cottages
+				var a2 := TAU * k / 6.0 + 0.3
+				lanterns.append(isl.pos + Vector3(cos(a2), 0.0, sin(a2)) * 34.0 + Vector3.UP * 6.0)
+
+## True if p is inside the rock of a floating island (the top is flat; the underside tapers to
+## a point). Flying UNDER an island is fine.
+func sky_hit(p: Vector3, margin := 0.0) -> bool:
+	for isl in sky_islands:
+		var top: float = isl.pos.y
+		var below := top - p.y
+		if below < -margin or below > float(isl.depth):
+			continue
+		var rr: float = float(isl.r) * pow(clampf(1.0 - below / float(isl.depth), 0.0, 1.0), 0.6) + margin
+		if Vector2(p.x - isl.pos.x, p.z - isl.pos.z).length() < rr:
+			return true
+	return false
 
 ## Gatlings on cliff tops, cannons on low ground (valleys), hydras between.
 func _place_ground_units() -> void:
 	ground_units.clear()
+	for isl in sky_islands:                            # sniper towers on the sky isles
+		if isl.kind == "sniper":
+			ground_units.append({"kind": "sniper", "pos": isl.pos + Vector3(isl.r * 0.3, 0.0, 0.0)})
 	for sp in spires:
 		if sp.get("alien", false) and rng.randf() < 0.6:
 			ground_units.append({"kind": "gatling", "pos": sp.pos + Vector3.UP * float(sp.height)})

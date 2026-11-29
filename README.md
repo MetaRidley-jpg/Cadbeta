@@ -380,3 +380,6 @@ T: "Ask me questions to 4x the map and make this just one quadrant".
 
 ## Slice 16y: pilot + katana meter (2026-11-28)
 - T's mute pilot sits beside the RADIO box with Doom-style reactions (glove to ear on radio, looks at hits, grins on kills, gets beaten up as the hull drops). The laser meter is T's katana sliding out of its sheath.
+
+## Slice 16z: Sky Isles (2026-11-29)
+- Zone 3 (SW) floats: islands with stone paths, windmills, plank bridges, mine paths under the cliffs, sniper towers, and a swirling purple pool with cottages and lanterns (the portal).

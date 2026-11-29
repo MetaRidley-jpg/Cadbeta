@@ -1063,7 +1063,9 @@ func _ready() -> void:
 	for isl in w4.islands:
 		w4_zones[DfWorld.zone_of(isl.pos)] = true
 		check(DfWorld.inside(isl.pos, isl.radius), "island %s sits inside the arena" % str(isl.pos))
-	check(w4_zones.size() == 4, "every quadrant has islands (%d zones)" % w4_zones.size())
+	for si in w4.sky_islands:
+		w4_zones[DfWorld.zone_of(si.pos)] = true
+	check(w4_zones.size() == 4, "every quadrant has islands (land or floating) (%d zones)" % w4_zones.size())
 	check(absf(DfPlane.KINDS.player.speed - 125.0 * 1.3) < 0.01 and absf(DfPlane.KINDS.player.speed / DfPlane.KINDS.player.turn - 125.0 / 1.15) < 0.01, "+30% speed, same turn radius")
 	# ground_y with the cell grid = brute force over every spire
 	var gy_bad := 0
@@ -1349,6 +1351,36 @@ func _ready() -> void:
 	df.laser_charge = 0.5
 	df._update_hud(1.0 / 30.0)
 	check(absf(df.sheath_meter.charge - 0.5) < 0.01 and not df.sheath_meter.lit, "the blade is half drawn at half charge")
+	df.stop()
+
+	# ---------------- slice 16z: SKY ISLES (zone 2)
+	df.start(71)
+	df.set_process(false)
+	var sk: DfWorld = df.world
+	var sk_in := 0
+	for si2 in sk.sky_islands:
+		if DfWorld.zone_of(si2.pos) == DfWorld.SKY_ZONE:
+			sk_in += 1
+	check(sk.sky_islands.size() >= 6 and sk_in == sk.sky_islands.size(), "floating islands in the sky isles (%d)" % sk.sky_islands.size())
+	var sk_i: Dictionary = sk.sky_islands[0]
+	check(sk.sky_hit(sk_i.pos - Vector3.UP * 5.0), "flying into an island's rock crashes")
+	check(not sk.sky_hit(sk_i.pos - Vector3.UP * (float(sk_i.depth) + 15.0)), "flying under an island is free")
+	check(not sk.sky_hit(sk_i.pos + Vector3.UP * 10.0), "flying over an island is free")
+	check(sk.bridges.size() >= 1 and not sk.portal_isle.is_empty() and sk.lanterns.size() == 6, "bridges, a portal island with its pool, 6 lanterns")
+	var sk_sn: Dictionary = {}
+	for u2 in df.ships:
+		if u2.get("kind", "") == "sniper":
+			sk_sn = u2
+	check(not sk_sn.is_empty(), "sniper towers stand on the sky isles")
+	df.state = "wave"
+	df.projectiles.clear()
+	df.player.position = sk_sn.pos + Vector3(0, 60, 900)
+	sk_sn.cd = 0.0
+	df._ground_unit_step(sk_sn, 1.0 / 30.0)
+	check(df.projectiles.is_empty() and float(sk_sn.aim) > 0.0, "a sniper aims first (red sight line), no shot yet")
+	for k in int(df.SNIPER_AIM * 30.0) + 2:
+		df._ground_unit_step(sk_sn, 1.0 / 30.0)
+	check(df.projectiles.size() == 1 and df.projectiles[0].dmg == df.SNIPER_DMG, "then one heavy bolt")
 	df.stop()
 
 	print("DOGFIGHT TESTS: %d passed, %d failed" % [passes, fails])

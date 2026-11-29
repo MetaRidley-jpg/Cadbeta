@@ -434,3 +434,13 @@ T: "Pilot doom like reactions and he puts his glove on his ear when radio is com
 - Katana meter v2 (T: "I feel like the sword meter looks weird idk"): 3 mockups (now / A draw-out / B on the plate), T picked B. The whole blade always shows on T's bar plate; uncharged = dark, charged = lit; the sheath is gone (it read as "a sword on a shelf"). Shimmer toned down one step.
 - Katana meter v3 (T: "The block is weird" -> both): no plate (the sword sits on the sky under the bars); the ready shimmer is a thin 2 px glint that follows the blade's pixels (the wide box read as a white block).
 
+## Slice 16z: SKY ISLES, zone 3 (2026-11-29)
+T: "Start flying islands. Windmills. Brown bridges. Paths on the underside of the cliffs to show mines connecting in them. A purple swirling pool is in the middle of one island with cottages and lanterns near it. Stone paths on island. Sniper towers. The portal takes us to our first linear segment." (Earlier: "Third area is floating islands and water hands that try to grab you and pull you in"; the water hands come later.)
+- Zone 2 (SW) = SKY ISLES: 8 floating islands (`DfWorld.sky_islands`): grass top with a stone path, a rock underside tapering to a point with tunnel mouths and a timber mine path winding round it. Kinds: portal (1), windmill (2, turning sails), sniper (2), plain.
+- Plank bridges (sagging, rope rails) between near islands; 6 flickering lanterns round the PORTAL island's swirling purple pool (3 spiral arms, 3 hard purple bands) and 3 red-roofed cottages.
+- `DfWorld.sky_hit`: the rock crashes you (and enemies); flying over or under an island is free.
+- SNIPER towers (ground units on sniper islands): a red sight line for `SNIPER_AIM` (1 s), then one fast, heavy bolt (`SNIPER_DMG` 22), range 1.6 km.
+- The start hint now says SPIN (not BOMB). Demo `--dfdemo=sky`. 28 baked atlases.
+- Tests: dogfight 322.
+- The portal (fly into the pool) -> the first linear segment: slice 16za.
+

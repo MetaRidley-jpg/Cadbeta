@@ -38,7 +38,11 @@ const GROUND := {
 	"gatling": {"hp": 60.0, "range": 650.0, "cd": 2.2, "burst": 6, "pts": 120.0, "msg": "GATLING DOWN!"},
 	"cannon":  {"hp": 90.0, "range": 1150.0, "cd": 3.2, "burst": 1, "pts": 150.0, "msg": "CANNON DOWN!"},
 	"hydra":   {"hp": 70.0, "range": 800.0, "cd": 2.6, "burst": 3, "pts": 130.0, "msg": "HYDRA DOWN!"},
+	# slice 16z sky isles: a long red sight line for SNIPER_AIM s, then one fast, heavy bolt
+	"sniper":  {"hp": 50.0, "range": 1600.0, "cd": 3.6, "burst": 1, "pts": 140.0, "msg": "SNIPER DOWN!"},
 }
+const SNIPER_AIM := 1.0           # s of red sight line before a sniper fires
+const SNIPER_DMG := 22.0
 const GATLING_GAP := 0.09          # s between gatling rounds in a burst
 const HYDRA_DMG := 7.0             # each of the 3 spit globs
 const UNIT_ARROW_RANGE := 900.0    # HUD edge arrows only for ground units this close ...
@@ -357,7 +361,7 @@ func start(seed_value := -1) -> void:
 	controls.release_all()
 	controls.enabled = true
 	Engine.time_scale = 1.0
-	_show_msg("GET READY", 2.5, "Drag left side to steer · BOOST · DRIFT · BOMB")
+	_show_msg("GET READY", 2.5, "Drag left side to steer · BOOST · DRIFT · SPIN")
 	Game.say.emit("df_start", 3)
 
 # =====================================================================
@@ -629,7 +633,7 @@ func sim_step(dt: float) -> void:
 	ast_glance_t = maxf(0.0, ast_glance_t - dt)
 	_shock_step(dt)
 	_debris_step(dt)
-	if state == "wave" and demo != "beach" and demo != "queen" and demo != "queen_attack" and demo != "pilot" and not (demo == "rings" and _demo_phase != "chain_done") and enemies.is_empty() and _ships_alive() == 0 and not weather.asteroid_active:
+	if state == "wave" and demo != "beach" and demo != "queen" and demo != "queen_attack" and demo != "pilot" and demo != "sky" and not (demo == "rings" and _demo_phase != "chain_done") and enemies.is_empty() and _ships_alive() == 0 and not weather.asteroid_active:
 		_on_wave_clear()
 	_hit_say_cd = maxf(0.0, _hit_say_cd - dt)
 	_low_say_cd = maxf(0.0, _low_say_cd - dt)
@@ -675,7 +679,7 @@ func _player_step(dt: float) -> void:
 			_hoop_say_cd = 8.0
 	var ground := world.ground_y(player.position)
 	var alt := player.position.y - ground
-	if alt < 1.2:
+	if alt < 1.2 or world.sky_hit(player.position):
 		_crash()
 		return
 	if alt < LOW_ALT:
@@ -760,6 +764,19 @@ func start_demo(name: String) -> void:
 		weather.set_preset("morning", true)
 		player.position = Vector3(-200, 160, 600)
 		player.yaw = 0.0
+		player.vel = player.forward() * player.speed
+		_update_camera(0.0)
+		return
+	if name == "sky":                    # slice 16z: a flyby over the sky isles' portal island
+		demo = "sky"
+		_demo_t = 0.0
+		enemies.clear()
+		state = "wave"
+		weather.set_preset("morning", true)
+		var pi: Dictionary = world.portal_isle
+		player.position = pi.pos + Vector3(0, 45, 650)
+		player.yaw = 0.0
+		player.pitch = -0.05
 		player.vel = player.forward() * player.speed
 		_update_camera(0.0)
 		return
@@ -1374,6 +1391,17 @@ func _demo_inputs(dt: float) -> void:
 				"hurt2": player.hp = 45.0
 				"hurt3": player.hp = 20.0
 		return
+	if demo == "sky":
+		_demo_t += dt
+		player.boost_in = false
+		player.speed_cap = 70.0 * K
+		var pi2: Dictionary = world.portal_isle
+		var aims: Vector3 = pi2.pos + Vector3.UP * 40.0 if _demo_t < 6.0 else player.position + player.forward() * 300.0 + Vector3.DOWN * 20.0
+		aims.y = maxf(aims.y, float(pi2.pos.y) - float(pi2.depth) - 30.0)
+		var sts := player.steer_to(aims, 1.6)
+		player.turn = sts.x
+		player.pitch_in = sts.y
+		return
 	if demo == "queen_attack":
 		_demo_t += dt
 		player.boost_in = false
@@ -1962,7 +1990,7 @@ func _enemies_step(dt: float) -> void:
 		if state != "crash":
 			e.ai_think(player, world.ground_y, dt)
 		e.step(dt)
-		if e.position.y < world.ground_y(e.position) + 1.0:
+		if e.position.y < world.ground_y(e.position) + 1.0 or world.sky_hit(e.position):
 			_kill_enemy(e, "terrain")
 			dead.append(e)
 			continue
@@ -2126,6 +2154,16 @@ func _ground_unit_step(s: Dictionary, dt: float) -> void:
 			var aim: Vector3 = player.position + player.vel * t
 			projectiles.append({"p": from, "v": (aim - from).normalized() * FLAK_SPEED, "life": t, "kind": "flak", "dmg": FLAK_DMG * 1.3})
 			fx.puff(from, Color(1, 0.5, 0.8, 1), 3.0, 5.0, 0.2)
+			s.cd = float(g.cd)
+		"sniper":                        # aims first (DfRender draws the sight line), then one bolt
+			if float(s.get("aim", 0.0)) <= 0.0:
+				s.aim = SNIPER_AIM
+				s.cd = SNIPER_AIM
+				return
+			s.aim = 0.0
+			var spd := ENEMY_BULLET_SPEED * 2.2
+			var lead2: Vector3 = player.position + player.vel * (d / spd)
+			projectiles.append({"p": from + Vector3.UP * 10.0, "v": (lead2 - from).normalized() * spd, "life": d / spd + 0.3, "kind": "enemy_bullet", "dmg": SNIPER_DMG})
 			s.cd = float(g.cd)
 		"hydra":                         # 3 heads spit 3 slow globs in a fan
 			var t2 := d / (FLAK_SPEED * 0.8)

@@ -11,7 +11,7 @@ T's answers: 3 themed biomes · fights follow you · edge: "Dragon ball arena ga
 | 16v | Alien hive zone (zone 1, NE): terrain, hydra plants, gatling cliffs, valley cannons, swarms | ✅ |
 | 16w | Queen boss: hatches, 3 mouths, 3 sweeping red-pink lasers, spinning triangle | ✅ |
 | 16x | Seed (laser opens it) → hex portal (mint/blue, grey frame) → on-rails bonus stage engine + first stage, Marrow reward | |
-| next after the pilot portrait + sheath meter | **Zone 3 (T): FLOATING ISLANDS and WATER HANDS that grab you and pull you in**, plus the saucer ship below. |
+| 16z ✅ / 16za next | **Zone 3 = SKY ISLES**: floating islands, windmills, bridges, underside mines, the purple pool PORTAL with cottages + lanterns, stone paths, sniper towers (16z ✅). The portal -> the first linear segment (16za). Still to come: WATER HANDS that grab you, the landing saucer with a flat stairway. |
 | later | Bonus stage per zone; zone 4. T (2026-11-28): the domed saucer ship (`art/ref/t_dome_sketch.jpg`) is for **zone 3**. It lands on a cliff and shoots a FLAT STAIRWAY down out of the ship on landing (not a ladder) | |
 
 ## Slice 16t (built)
