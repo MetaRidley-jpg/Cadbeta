@@ -404,3 +404,4 @@ T: "Ask me questions to 4x the map and make this just one quadrant".
 
 ## Dogfight 1.0 item 2: THE MILLSTONE (2026-11-29)
 - The Sky Isles boss: a fortress island with a giant windmill. Shoot down its 4 sails, then its purple core. Watch for wind gusts and mine carts.
+- Landscape: the radio box is now a pop-up over the game (it appears with a radio line, then fades).

@@ -86,6 +86,7 @@ func _ready() -> void:
 		DisplayServer.window_set_size(Vector2i(1280, 720))
 	get_viewport().size_changed.connect(_apply_safe_area)
 	get_viewport().size_changed.connect(_apply_orientation)
+	Game.radio.connect(_on_radio_popup)
 	_apply_safe_area()
 	_apply_orientation()
 	%Portrait.visible = Game.cadavire_on           # disconnected, not deleted (T)
@@ -131,6 +132,7 @@ func _connect_signals() -> void:
 var _play_tick := 0.0
 
 func _process(delta: float) -> void:
+	_radio_popup_tick(delta)
 	_play_tick -= delta
 	if _play_tick <= 0.0:
 		_play_tick = 5.0
@@ -967,29 +969,54 @@ func _show_offline(amount: float, seconds: float) -> void:
 ## T (iPhone web build): "The 8 ball charge meter is in the app swipe away spot so it
 ## doesn't work". The web build got no safe area at all, so the pool power strip (a
 ## sideways drag) sat on the iOS app-switch swipe. Web phones now keep WEB_HOME_BAR free.
-## T (2026-11-29): "Landscape test". Wider than tall: the root box turns horizontal; the pilot +
-## RADIO stack in a left column (LANDSCAPE_COL wide) and the game fills the rest. The dogfight
-## HUD and the touch buttons place themselves from the game area's size, so they follow.
-const LANDSCAPE_COL := 520.0
+## T (2026-11-29): "Landscape test" / (2026-11-30) "radar should not be a collumn it should be a
+## pop up box". Wider than tall: the game fills the whole screen; the pilot + RADIO box leaves the
+## layout (top_level) and POPS UP over the game's top-left while a radio line plays, then fades
+## out RADIO_HOLD s after it. Portrait: unchanged (the box sits at the top, always visible).
+const POPUP_SIZE := Vector2(640.0, 190.0)
+const RADIO_HOLD := 4.0
 var landscape := false
+var _radio_vis := 0.0
 func _apply_orientation(force := 0) -> void:      # force: 1 landscape, -1 portrait (tests)
 	var sz := get_viewport_rect().size
 	var land := sz.x > sz.y * 1.05 if force == 0 else force > 0
 	landscape = land
 	var root: BoxContainer = %Root
-	root.vertical = not land
+	root.vertical = true
 	var stage := get_node_or_null("Root/Stage") as Control
 	var stage_box := get_node_or_null("Root/Stage/HBox") as BoxContainer
 	if stage:
-		stage.custom_minimum_size.x = LANDSCAPE_COL if land else 0.0
-		stage.size_flags_horizontal = Control.SIZE_FILL if land else Control.SIZE_EXPAND_FILL
-		stage.size_flags_vertical = Control.SIZE_EXPAND_FILL if land else Control.SIZE_FILL
+		stage.top_level = land
+		stage.custom_minimum_size = POPUP_SIZE if land else Vector2.ZERO
+		if land:
+			stage.position = Vector2(24.0, 120.0)
+			stage.size = POPUP_SIZE
+			stage.modulate.a = 0.0
+		else:
+			stage.modulate.a = 1.0
+			stage.visible = true
 	if stage_box:
-		stage_box.vertical = land
+		stage_box.vertical = false
 	var pages := get_node_or_null("Root/Pages") as Control
 	if pages:
 		pages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pages.size_flags_vertical = Control.SIZE_EXPAND_FILL
+
+func _on_radio_popup(_t: String) -> void:
+	_radio_vis = RADIO_HOLD
+
+## Landscape: show the pop-up while a line types / holds, then fade it out.
+func _radio_popup_tick(delta: float) -> void:
+	if not landscape:
+		return
+	var stage := get_node_or_null("Root/Stage") as Control
+	if stage == null:
+		return
+	if %DialogueBox.is_busy():
+		_radio_vis = RADIO_HOLD
+	_radio_vis = maxf(0.0, _radio_vis - delta)
+	stage.modulate.a = clampf(_radio_vis / 0.4, 0.0, 1.0)      # a short fade at the end
+	stage.visible = stage.modulate.a > 0.01
 
 func _apply_safe_area() -> void:
 	if not Game.is_phone():

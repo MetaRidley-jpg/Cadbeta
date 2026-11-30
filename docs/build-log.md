@@ -500,3 +500,8 @@ T: "do your thing" (after "Do you have an idea for it, or should I propose one?"
 - Down: +2500, "MILLSTONE DOWN!", base 2 taken (BASES 1/4 ...). The portal rail skips the fortress.
 - Knobs: `DfGame.MILL_*`. Demo `--dfdemo=mill`. Hold'em test seeded (it was flaky). Tests: dogfight 370.
 
+## Landscape radio pop-up (2026-11-30)
+T: "radar should not be a collumn it should be a pop up box" (the pilot + RADIO box in landscape).
+- Landscape: the game fills the whole screen. The pilot + RADIO box leaves the layout (`top_level`) and pops up over the game's top-left while a radio line types / holds, then fades out `RADIO_HOLD` (4 s) after (`main._radio_popup_tick`). Portrait unchanged.
+- Tests: dogfight 372.
+

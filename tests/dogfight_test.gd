@@ -1622,9 +1622,17 @@ func _ready() -> void:
 
 	# landscape layout (T: "Landscape test")
 	main._apply_orientation(1)
-	check(main.landscape and not main.get_node("%Root").vertical and main.get_node("Root/Stage/HBox").vertical, "landscape: pilot + radio in a left column, the game on the right")
+	var ls_stage: Control = main.get_node("Root/Stage")
+	check(main.landscape and ls_stage.top_level, "landscape: the radio box leaves the layout (a pop-up), the game fills the screen")
+	Game.radio_say("pop-up test")
+	main._radio_popup_tick(0.1)
+	check(ls_stage.visible and ls_stage.modulate.a > 0.9, "a radio line pops the box up")
+	main.get_node("%DialogueBox").complete()
+	for k in 40:
+		main._radio_popup_tick(0.2)
+	check(not ls_stage.visible or main.get_node("%DialogueBox").is_busy(), "then it fades away")
 	main._apply_orientation(-1)
-	check(not main.landscape and main.get_node("%Root").vertical and not main.get_node("Root/Stage/HBox").vertical, "portrait: back to the stacked layout")
+	check(not main.landscape and not ls_stage.top_level and ls_stage.visible and ls_stage.modulate.a == 1.0, "portrait: the box sits at the top again")
 
 	# 1.0 item 1: run progress (all bases + all portals, per run)
 	df.start(110)
