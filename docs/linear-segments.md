@@ -28,6 +28,14 @@ T: "Create a spawn list".
 - Enemies 450 m behind you leave the level. The end shows the tally: "n/total DOWN · +Marrow"; all down = PERFECT (+`PERFECT_MARROW` 10).
 - To write a new list: add a row, keep rows in time order, end before `SECONDS - 3`. The test checks both.
 
+## Fixes after T's tunnel MP4 (2026-11-30)
+T: "Yes all of the above and also note that when you respawn you respawn in the tunnel".
+- **Respawn in the tunnel:** a crash ends the match, but `start()` kept `rail_on` / `seg`, so the next match began inside the segment. `start()` now clears all segment state.
+- **No kill slow-mo inside a segment** (`_takedown`): it stretched the 40 s level to ~50 s+ and made the flow stutter.
+- **A finish line:** an EXIT hex gate (`DfSegment.exit_gate()`, as wide as the lane, light column, EXIT label) ends the lane; the arches run up to it.
+- **The counter** shows "CLOUD RIVER 63%" (progress) inside a segment, not ENEMIES LEFT (it counted the fence drones you had passed).
+- Debug: `--dfrailat=N` starts N s into the portal's segment (use with `--dfdemo=rail`).
+
 ## Next
 - Themes + gates for the hive (zone 1) and zone 4 (1.0 item 1b). One theme exists: zone 2 CLOUD RIVER.
 - Snipers on the side islands; a mid-segment set piece (a big ship to fly under).

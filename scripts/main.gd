@@ -1309,6 +1309,16 @@ func _debug_setup() -> void:
 			df.player.pitch = -0.35
 			df.player.vel = df.player.forward() * df.player.speed
 			df._update_camera(0.0)
+		if args.has("dfrailat"):  # start inside the portal's segment, N s in: --dfrailat=32 (with --dfdemo=rail)
+			df._enter_rail()
+			if df.rail_on:
+				var t_in := float(args.dfrailat)
+				df.rail_s = t_in * df.RAIL_SPEED
+				var sc: Array = df.seg.script()
+				while df._seg_next < sc.size() and float(sc[df._seg_next][0]) < t_in:
+					df._seg_next += 1
+				df._rail_move(0.0)
+				df._update_camera(0.0)
 		if args.has("dfhex"):     # screenshots of T's hex completion panel: some progress + 2 allies
 			df.bases_down = [0, 1, 2]
 			df.portals_done = [2]

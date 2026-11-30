@@ -91,7 +91,7 @@ func build(z: int, arena_center: Vector3, speed: float, box: Vector2, seed_v: in
 	rocks.clear()
 	isles.clear()
 	var a := LEAD_IN
-	while a < tot - 150.0:
+	while a < tot - 120.0:                  # arches run up to the EXIT gate
 		var fr := frame_at(a)
 		arches.append({"pos": fr[0], "t": fr[1], "r": fr[2], "w": box.x + ARCH_PAD, "h": box.y + ARCH_PAD})
 		a += ARCH_EVERY
@@ -169,6 +169,11 @@ func formation(ev: Array, s_here: float, box: Vector2, rng: RandomNumberGenerato
 			for k in n:
 				out.append([kind, c + r * (k * 2 - 1) * 20.0, yaw, false])
 	return out
+
+## The finish line: an EXIT hex gate on the lane at the very end. [centre, tangent]
+func exit_gate() -> Array:
+	var fr := frame_at(maxf(0.0, total() - 2.0))
+	return [fr[0], fr[1]]
 
 func total() -> float:
 	return lens[lens.size() - 1] if not lens.is_empty() else 0.0

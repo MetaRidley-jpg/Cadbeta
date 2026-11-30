@@ -1515,6 +1515,23 @@ func _ready() -> void:
 	df.rail_s = df.rail_total() + 1.0
 	df._rail_tick(0.1)
 	check(not df.rail_on and df.rail_result.contains("PERFECT") and df.rail_result.contains("/%d DOWN" % df.seg_spawned), "every enemy down = PERFECT + the tally (%s)" % df.rail_result)
+	# T (2026-11-30): "when you respawn you respawn in the tunnel" + the 3 audit fixes
+	df._enter_rail()
+	check(df.rail_on, "(in a segment again)")
+	var fx_eg: Array = df.seg.exit_gate()
+	check(fx_eg[0].distance_to(df.seg.point(df.rail_total())) < 5.0 and df.seg.arches[df.seg.arches.size() - 1].pos.distance_to(fx_eg[0]) < DfSegment.ARCH_EVERY + 130.0, "an EXIT gate ends the lane; the arches run up to it")
+	df.state = "wave"
+	Engine.time_scale = 1.0
+	df._takedown("KO!", 0.0)
+	check(Engine.time_scale == 1.0, "no kill slow-mo inside a segment (it stretched the 40 s)")
+	df._update_enemies_left(0.016)
+	check(df.enemies_label.text.begins_with(df.seg.theme.name) and df.enemies_label.text.ends_with("%"), "the counter shows segment progress, not ENEMIES LEFT (%s)" % df.enemies_label.text)
+	df.player.hp = 0.0
+	df._crash()
+	df.stop()
+	df.start(82)
+	df.set_process(false)
+	check(not df.rail_on and df.seg == null and DfWorld.inside(df.player.position, 0.0), "a new match starts in the open sky, not in the tunnel")
 	df.stop()
 
 	# ---------------- 1.0 item 3: T's SNAKE DRAGON (zone 4)

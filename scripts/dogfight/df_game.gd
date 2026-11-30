@@ -313,6 +313,16 @@ func _ready() -> void:
 # Setup
 # =====================================================================
 func start(seed_value := -1) -> void:
+	# T (2026-11-30): "when you respawn you respawn in the tunnel". A new match must leave any
+	# segment: the crash ends the match, but rail_on / seg used to survive into the next one.
+	rail_on = false
+	seg = null
+	rail_s = 0.0
+	rail_off = Vector2.ZERO
+	rail_result = ""
+	seg_clear_at = -INF
+	_seg_next = 0
+	seg_spawned = 0
 	laser_charge = 0.0
 	lasers = []
 	laser_target = null
@@ -2951,7 +2961,7 @@ func _takedown(text: String, bonus: float) -> void:
 	score += bonus
 	_show_msg(text, 1.0)
 	_shake = maxf(_shake, 0.45)
-	if state == "wave" or state == "break":
+	if (state == "wave" or state == "break") and not rail_on:   # no slow-mo in a segment: it stretched the 40 s level
 		Engine.time_scale = 0.3
 		_slowmo_until = Time.get_ticks_msec() + 380
 	if rng.randf() < 0.45:
@@ -4042,6 +4052,12 @@ func _update_enemies_left(real: float) -> void:
 		if rings_label.visible:
 			rings_label.text = "RINGS %d/%d · %ds" % [rings.next, rings.rings.size(), int(ceil(rings.time_left()))]
 			rings_label.add_theme_color_override("font_color", Color("ff4b4b") if rings.time_left() < 6.0 else Color("ffd23f"))
+	if rail_on and seg != null:                      # a segment: how far through it you are, not a kill count
+		enemies_label.visible = state == "wave" or state == "break"
+		enemies_label.text = "%s %d%%" % [seg.theme.name, int(clampf(rail_s / maxf(1.0, rail_total()), 0.0, 1.0) * 100.0)]
+		enemies_label.add_theme_color_override("font_color", MSG_YELLOW)
+		enemies_label.scale = Vector2.ONE
+		return
 	var n := enemies_left()
 	enemies_label.visible = state == "wave" and n > 0
 	if n < _left_last:

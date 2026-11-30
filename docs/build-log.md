@@ -556,3 +556,8 @@ T: "my snake dragon boss for the islands" / "big green laser" (sketch) -> "Zone 
 - `BOSS_BUILT` is now all 4. Demo `--dfdemo=dragon`. MP4 for T (22 s with sound).
 - Fix: the Millstone core was drawn as a stray jet sprite and baked live mid-fight (freeze). Invisible bosses skip the sprite + trails.
 - Tests: dogfight 411 (+15).
+
+## Segment fixes: respawn, slow-mo, EXIT gate, progress (2026-11-30)
+T: "Yes all of the above and also note that when you respawn you respawn in the tunnel".
+- `start()` clears the segment (the next match began in the tunnel). No kill slow-mo in a segment. An EXIT hex gate as wide as the lane ends it. The counter shows "CLOUD RIVER n%". Flag `--dfrailat=N`. Detail: `docs/linear-segments.md`.
+- Tests: dogfight 416 (+5).

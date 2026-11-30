@@ -426,3 +426,4 @@ T: "Ask me questions to 4x the map and make this just one quadrant".
 ## THE SNAKE DRAGON (2026-11-30)
 - Zone 4 now has its boss: T's snake dragon. Shoot off its 6 rainbow bands, then its armoured head. Get off its line when the mane lights up: the big green laser sweeps after you. Keep away from its claw.
 - The Millstone no longer freezes the game for a moment when it wakes up.
+- Segment fixes: a crash no longer drops your next match into the tunnel; an EXIT gate ends CLOUD RIVER; the counter shows how far through it you are; no slow motion on kills inside it.

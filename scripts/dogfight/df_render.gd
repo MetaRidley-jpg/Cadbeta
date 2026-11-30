@@ -971,9 +971,9 @@ func _band(ci: CanvasItem, outer: PackedVector2Array, inner: PackedVector2Array,
 		var j := (k + 1) % 6
 		ci.draw_colored_polygon(PackedVector2Array([outer[k], outer[j], inner[j], inner[k]]), col)
 
-func _draw_gate(ci: CanvasItem, c: Vector3, n: Vector3, open: bool) -> void:
+func _draw_gate(ci: CanvasItem, c: Vector3, n: Vector3, open: bool, label := "PORTAL", radius := 0.0) -> void:
 	var rgt := n.cross(Vector3.UP).normalized()
-	var R: float = game.GATE_R
+	var R: float = radius if radius > 0.0 else game.GATE_R
 	var cp := project(c)
 	var fa := _light_fade(cp.z)
 	# the light column: pool -> gate -> sky (reads from across the zone)
@@ -1006,8 +1006,8 @@ func _draw_gate(ci: CanvasItem, c: Vector3, n: Vector3, open: bool) -> void:
 	_band(ci, r2, r3, Color(GATE_BLUE if open else GATE_GREY.darkened(0.2), fa))
 	if open and cp.z > 600.0:                    # far: a label so you know what it is
 		var font := ThemeDB.fallback_font
-		ci.draw_string_outline(font, Vector2(cp.x - 30, cp.y - focal / cp.z * R - 8), "PORTAL", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0, 0, 0, fa))
-		ci.draw_string(font, Vector2(cp.x - 30, cp.y - focal / cp.z * R - 8), "PORTAL", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(GATE_MINT, fa))
+		ci.draw_string_outline(font, Vector2(cp.x - 30, cp.y - focal / cp.z * R - 8), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0, 0, 0, fa))
+		ci.draw_string(font, Vector2(cp.x - 30, cp.y - focal / cp.z * R - 8), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(GATE_MINT, fa))
 
 ## A segment arch: 2 stone pillars + a lintel round the lane (the hallway).
 func _queue_arch(list: Array, ar: Dictionary, sg: DfSegment) -> void:
@@ -1311,6 +1311,10 @@ func _draw_units() -> void:
 			_queue_arch(list, ar, sg)
 		for rk in sg.rocks:
 			_queue_sprite(list, spr.isle_plain, rk.pos + Vector3.UP * float(rk.r) * 0.35, float(rk.r), float(rk.r) / 83.0 * 1.6, 0.0, amb, null, false, float(ISLE_TOP))
+		var ex: Array = sg.exit_gate()                              # the finish line: an EXIT hex gate
+		var xp := project(ex[0])
+		if xp.z > 1.0 and xp.z < light_end * 1.5:
+			list.append([xp.z, "gate", ex[0], -(ex[1] as Vector3), true, "EXIT", game.RAIL_BOX.x + 25.0])   # covers the whole lane
 	elif game.gate_center() != Vector3.INF:                           # the HEX GATE over the pool
 		var gp := project(game.gate_center())
 		if gp.z > 1.0 and gp.z < light_end * 1.5:
@@ -1593,7 +1597,7 @@ func _draw_units() -> void:
 			"darm":
 				_draw_dragon_arm(ci)
 			"gate":
-				_draw_gate(ci, it[2], it[3], it[4])
+				_draw_gate(ci, it[2], it[3], it[4], it[5] if it.size() > 5 else "PORTAL", it[6] if it.size() > 6 else 0.0)
 			"arch":
 				_draw_arch(ci, it[2], it[3])
 			"sail":                                                  # cloth panel on a timber arm + a dark hub
