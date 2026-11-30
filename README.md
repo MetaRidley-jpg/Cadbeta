@@ -407,3 +407,9 @@ T: "Ask me questions to 4x the map and make this just one quadrant".
 - Landscape: the radio box is now a pop-up over the game (it appears with a radio line, then fades).
 - Wide screens: the HUD stays compact in the top-left corner; the radio pop-up is smaller.
 - Phone HUD: the meters sit bottom-centre above the minimap, with T's hex panel beside it showing what the run still needs.
+
+## Widescreen first + HUD pass (2026-11-30)
+- The game is now widescreen first: PC opens wide; on a phone, turn it sideways (an upright phone shows TURN YOUR PHONE SIDEWAYS).
+- Wide HUD: the minimap and T's hex panel sit bigger at the bottom centre, with the katana and the health bars under them.
+- Touch buttons: larger on a sideways phone, smaller on an upright one, gone on PC (keyboard: WASD / arrows, Shift boost, Space drift, Q/E roll, L laser).
+- T's hex panel redrawn to match his design. The wide radio box has the same shape as the tall one.

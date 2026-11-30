@@ -803,6 +803,28 @@ func _ready() -> void:
 	df.stop()
 	Engine.time_scale = 1.0
 
+	# ---------------- T (2026-11-30): widescreen first; bars at the bottom, map + hexes bigger above
+	check(not df.controls.touch_ui(), "PC: no touch buttons (keyboard flies)")
+	check(absf(DfHexPanel.ASPECT - 1.168) < 0.01, "hex panel keeps T's frame ratio")
+	df.start(3)
+	df.set_process(false)
+	df.size = Vector2(2276, 1280)
+	df.hud.size = Vector2(2276, 1280)
+	df._update_hud(0.016)
+	check(df.status_bars.position.y > df.minimap.position.y + DfMinimap.SIZE * df.WIDE_MAP_K - 1.0, "wide: the bars sit under the map")
+	check(df.hex_panel.size.y > DfMinimap.SIZE * 1.2 and df.hex_panel.position.x > df.minimap.position.x, "wide: the hex panel is bigger, right of the map")
+	check(df.status_bars.position.y + df.status_bars.size.y <= df.hud.size.y - df.CLUSTER_LIFT_WIDE + 0.5, "wide: the cluster is off the bottom edge")
+	check(is_equal_approx(df.controls.ui_scale, 1.3), "wide: touch buttons scale up (1.3)")
+	Game.force_phone = true
+	df.size = Vector2(720, 1280)
+	df.hud.size = Vector2(720, 1280)
+	df._update_hud(0.016)
+	check(is_equal_approx(df.controls.ui_scale, 0.8), "phone tall: touch buttons scale down (0.8)")
+	var tall_bc: Dictionary = df.controls.button_centers()
+	check(df.hex_panel.position.x + df.hex_panel.size.x < tall_bc.drift.x - df.controls.BUTTON_R.drift, "phone tall: the hex panel stays clear of DRIFT")
+	Game.force_phone = false
+	df.stop()
+
 	# ---------------- slice 16m: boot weather, smooth blends, KO text, enemies left
 	df.start(321)
 	df.set_process(false)

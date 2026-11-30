@@ -35,9 +35,10 @@ A stranger opens the link, learns the controls, plays a run with a beginning, mi
 Small ideas (under about an hour) can still go in. Big ones go to the parking lot below until 1.0, unless they replace a 1.0 item.
 
 ## Parking lot (after 1.0)
-Water hands (zone 3), the landing saucer with the flat stairway, seeds + portals in other zones, the hex hangar / Marrow sink, Cadavire + tycoon + cards + pool, Pinball.
+**T's SNAKE DRAGON boss for the islands** (2026-11-30 sketch: a long serpent body in rainbow bands red / orange / yellow / lime, a green spiky mane, a grey armoured head with a yellow eye, one arm with 3 claws, a BIG GREEN LASER from the mouth). It is drawn for the islands, where THE MILLSTONE is built: T decides replace / phase 2 / zone 4. Water hands (zone 3), the landing saucer with the flat stairway, seeds + portals in other zones, the hex hangar / Marrow sink, Cadavire + tycoon + cards + pool, Pinball.
 
 ## Risks (hostile audit)
+- Widescreen first (2026-11-30): a phone held upright now shows a cover, not the game. If a player never turns the phone, the run never starts. The cover must stay obvious.
 - This ending is the biggest option: 3 new bosses + a new zone + a scripted section. Each boss so far took 1-2 slices. Expect 8-12 slices before the ending exists, then tuning.
 - A run that must clear 4 bases + 4 portals + a gauntlet in ONE run (T's choice) is LONG for a phone (mobile sessions median 5-6 min): a real risk to finishing runs. Options later: a mid-run save when the app closes, or shorter zones.
 - "Soft freeze" leaks: small ideas add up. The parking lot only works if it is used.

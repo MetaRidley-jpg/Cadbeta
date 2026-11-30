@@ -973,7 +973,10 @@ func _show_offline(amount: float, seconds: float) -> void:
 ## pop up box". Wider than tall: the game fills the whole screen; the pilot + RADIO box leaves the
 ## layout (top_level) and POPS UP over the game's top-left while a radio line plays, then fades
 ## out RADIO_HOLD s after it. Portrait: unchanged (the box sits at the top, always visible).
-const POPUP_SIZE := Vector2(540.0, 150.0)
+## T (2026-11-30): "make wide text box the same ratio and shapes as the vertical one. wider =
+## better for that". Same shape as portrait (pilot left, tall text box right), stretched wide.
+## Units are UI units: a 1280x720 screen shows the UI at ~0.56, so 1180 wide = ~660 px.
+const POPUP_SIZE := Vector2(1180.0, 214.0)
 const RADIO_HOLD := 4.0
 var landscape := false
 var _radio_vis := 0.0
@@ -1001,6 +1004,39 @@ func _apply_orientation(force := 0) -> void:      # force: 1 landscape, -1 portr
 	if pages:
 		pages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pages.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_rotate_cover_update(land)
+
+## T (2026-11-30): "widescreen first from now on no vertical". A real phone held upright gets a
+## TURN YOUR PHONE cover and the game pauses (iOS Safari cannot lock the screen orientation).
+## Not for --phone on PC (tests and screenshots still run tall).
+var _rotate_cover: ColorRect
+func _rotate_cover_update(land: bool) -> void:
+	var real_phone := OS.has_feature("mobile") or OS.has_feature("web_ios") or OS.has_feature("web_android")
+	var need := real_phone and not land and Game.dogfight_focus
+	if need and _rotate_cover == null:
+		_rotate_cover = ColorRect.new()
+		_rotate_cover.color = Color("12101a")
+		_rotate_cover.top_level = true
+		_rotate_cover.z_index = 100
+		_rotate_cover.process_mode = Node.PROCESS_MODE_ALWAYS
+		_rotate_cover.mouse_filter = Control.MOUSE_FILTER_STOP
+		_rotate_cover.set_anchors_preset(Control.PRESET_FULL_RECT)
+		var lab := Label.new()
+		lab.text = "TURN YOUR PHONE\nSIDEWAYS"
+		lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lab.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		lab.add_theme_font_size_override("font_size", 44)
+		lab.add_theme_color_override("font_color", Color("ffe14a"))
+		lab.add_theme_color_override("font_outline_color", Color.BLACK)
+		lab.add_theme_constant_override("outline_size", 10)
+		lab.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_rotate_cover.add_child(lab)
+		add_child(_rotate_cover)
+	if _rotate_cover != null:
+		_rotate_cover.visible = need
+		_rotate_cover.size = get_viewport_rect().size
+	if get_tree().paused != need and (need or _rotate_cover != null):
+		get_tree().paused = need
 
 func _on_radio_popup(_t: String) -> void:
 	_radio_vis = RADIO_HOLD

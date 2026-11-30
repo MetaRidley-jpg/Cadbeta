@@ -516,3 +516,13 @@ T: "meters should be scaled to a quarter of the screen and placed in the center 
 - `DfHexPanel` (T's hex panel design) = run completion: 4 hexes = the 4 zones (filled = boss down, bright centre = portal cleared), 2 hexes = rainbow gate + hard section, the capsule = the final boss, its 3 dots = your allies, 2 squares = an ace hunting you / an ace beaten this run. On phone it replaces the "BASES / PORTALS" text.
 - Flag `--dfhex` (some progress + 2 allies, for screenshots).
 
+
+## Widescreen first + HUD pass (2026-11-30)
+T: "no tutorial for now but yes / fix the hex square / make buttons smaller mobile / widescreen make mobile buttons larger and remove them on pc / meters can go up a bit and the hex and map dont have to be right on the border / make wide text box the same ratio and shapes as the vertical one. wider = better for that". Then: "i decided. widescreen first from now on no vertical, health bars on bottom map and hex bigger above".
+- **Widescreen first.** The PC window opens 1280x720 (`project.godot` window override). Native phones: sensor landscape. A real phone held upright (web iOS / Android) gets a TURN YOUR PHONE SIDEWAYS cover and the game pauses (`main._rotate_cover_update`; iOS Safari cannot lock the orientation). `--phone` on PC does not get the cover, so tall screenshots and tests still work. The base viewport stays 720x1280: on a wide screen the UI draws at ~0.56 (T's "much smaller" look).
+- **Wide HUD cluster (PC + phone landscape):** bottom centre, [map | hex panel] bigger (`WIDE_MAP_K` 1.45) on top, then the katana, then the bars (a quarter of the screen wide) at the bottom. `CLUSTER_LIFT_WIDE` (72) keeps it off the edge. Tall phone (fallback): the old cluster, `CLUSTER_LIFT` 64 off the edge.
+- **Touch buttons:** `DfControls.ui_scale`: 0.8 tall phone, 1.3 wide. Stick, buttons, hit radii and offsets all scale. **PC: no touch buttons** (`DfControls.touch_ui()`: phone, or web with `navigator.maxTouchPoints > 0`; the PC mouse emulates touch, so Godot's own touch-screen check is always true there).
+- **Hex panel redrawn on T's measured design** (`art/ref/t_hex_panel.jpg`): frame ratio 1.168, hollow squares each with its own divider bar, hollow hex = not done, a 3-part capsule (small / big / small dot = allies), pixel dots.
+- **Wide radio box:** the same shape as the tall one (pilot left, tall text box right), 1180 x 214 UI units (~660 px wide on a 1280 screen).
+- Tutorial: still on the 1.0 list (item 8), not now.
+- Tests: dogfight 381 (+8: PC has no touch UI, hex ratio, wide order bars-under-map, bigger hexes, edge gap, 1.3 / 0.8 scale, tall hex clear of DRIFT).

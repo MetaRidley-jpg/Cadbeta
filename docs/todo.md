@@ -11,6 +11,8 @@ Order = what I do next, top first. **P0** blocks shipping or is T's direct ask. 
 - Save has a version field (`SAVE_VERSION = 1`), but no migration code yet.
 
 ## P0: now
+0a. ✅ **Widescreen first + HUD pass** (2026-11-30): PC wide, rotate cover on upright phones, wide cluster (map + hexes above, bars below), touch buttons 1.3 / 0.8 / none on PC, hex panel on T's design. T: phone-test sideways.
+0b. **T's snake dragon** (sketch 2026-11-30, big green laser): T decides where it goes (see `docs/dogfight-1.0.md` parking lot).
 0. **DOGFIGHT 1.0** is the goal (T, 2026-11-29): `docs/dogfight-1.0.md`. Its build order replaces the list below where they differ.
 
 1. ✅ **KO replay: big cinematic wide shots** (slice 16c). Detail: `docs/dogfight-cinematics.md`.

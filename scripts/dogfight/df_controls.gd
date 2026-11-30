@@ -5,8 +5,19 @@ extends Control
 ## deleted (keyboard B still drops one; bomb_queued stays for that path).
 ## PC: mouse works the same (touch emulation). Keyboard handled in df_game.gd.
 
-const STICK_RADIUS := 95.0
-const BUTTON_R := {"boost": 62.0, "drift": 50.0, "spin": 44.0, "laser": 46.0}
+const STICK_RADIUS_BASE := 95.0
+const BUTTON_R_BASE := {"boost": 62.0, "drift": 50.0, "spin": 44.0, "laser": 46.0}
+## T (2026-11-30): "make buttons smaller mobile / widescreen make mobile buttons larger".
+## DfGame sets this each HUD tick: phone portrait 0.8, phone landscape 1.3.
+var ui_scale := 1.0
+var STICK_RADIUS: float:
+	get: return STICK_RADIUS_BASE * ui_scale
+var BUTTON_R: Dictionary:
+	get:
+		var d := {}
+		for k in BUTTON_R_BASE:
+			d[k] = BUTTON_R_BASE[k] * ui_scale
+		return d
 
 var turn := 0.0
 var pitch := 0.0
@@ -30,26 +41,48 @@ var _stick_index := -1
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
+## T (2026-11-30): "remove them on pc". Touch buttons show only on a phone or a touch screen
+## (an iPad in desktop mode reports as a Mac, so the touch-screen check catches it).
+## PC flies with the keyboard (WASD / arrows, Shift boost, Space drift, Q/E roll, L laser).
+## (DisplayServer.is_touchscreen_available() is no use: the PC mouse emulates touch, so it is
+## always true. On web, ask the browser for real touch points.)
+static var _web_touch := -1
+static func touch_ui() -> bool:
+	if Game.is_phone():
+		return true
+	if OS.has_feature("web"):
+		if _web_touch < 0:
+			var n: Variant = JavaScriptBridge.eval("navigator.maxTouchPoints || 0", true)
+			_web_touch = 1 if (n is float or n is int) and int(n) > 0 else 0
+		return _web_touch == 1
+	return false
+
 func button_centers() -> Dictionary:
 	var s := size
+	var u := ui_scale
 	return {
-		"boost": Vector2(s.x - 92.0, s.y - 110.0),
-		"drift": Vector2(s.x - 228.0, s.y - 82.0),
-		"spin": Vector2(s.x - 92.0, s.y - 250.0),
-		"laser": Vector2(s.x - 228.0, s.y - 214.0),
+		"boost": Vector2(s.x - 92.0 * u, s.y - 110.0 * u),
+		"drift": Vector2(s.x - 228.0 * u, s.y - 82.0 * u),
+		"spin": Vector2(s.x - 92.0 * u, s.y - 250.0 * u),
+		"laser": Vector2(s.x - 228.0 * u, s.y - 214.0 * u),
 	}
+
+## Width the button block takes from the right edge (the HUD cluster keeps clear of it).
+func block_width() -> float:
+	return (228.0 + 50.0 + 18.0) * ui_scale
 
 func _role_at(p: Vector2) -> String:
 	var bc := button_centers()
+	var br := BUTTON_R
 	for k in bc:
-		if p.distance_to(bc[k]) < BUTTON_R[k] + 18.0:
+		if p.distance_to(bc[k]) < br[k] + 18.0 * ui_scale:
 			return k
 	if p.x < size.x * 0.6 and p.y > size.y * 0.45:
 		return "stick"
 	return ""
 
 func _input(e: InputEvent) -> void:
-	if not enabled or not is_visible_in_tree():
+	if not enabled or not is_visible_in_tree() or not touch_ui():
 		return
 	if e is InputEventScreenTouch:
 		var lp: Vector2 = e.position - global_position
@@ -114,7 +147,7 @@ func release_all() -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	if not enabled:
+	if not enabled or not touch_ui():
 		return
 	var font := get_theme_default_font()
 	var white := Color(1, 1, 1, 0.85)
@@ -122,22 +155,23 @@ func _draw() -> void:
 	if _stick_index >= 0:
 		draw_arc(_stick_origin, STICK_RADIUS, 0, TAU, 40, white, 3.0)
 		var k := _stick_origin + (_stick_pos - _stick_origin).limit_length(STICK_RADIUS)
-		draw_circle(k, 34.0, Color(1, 1, 1, 0.5))
+		draw_circle(k, 34.0 * ui_scale, Color(1, 1, 1, 0.5))
 	else:
-		var c := Vector2(size.x * 0.25, size.y - 120.0)
+		var c := Vector2(size.x * 0.25, size.y - 120.0 * ui_scale)
 		draw_arc(c, STICK_RADIUS, 0, TAU, 40, dim, 2.0)
 		draw_string(font, c + Vector2(-70, 6), "DRAG TO STEER", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, dim)
 		draw_string(font, c + Vector2(-70, 28), "DOUBLE-TAP: SPIN", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, dim)
 	var bc := button_centers()
+	var BR := BUTTON_R
 	var cols := {"boost": Color("f26a1b"), "drift": Color("43c6b8"), "spin": Color("b48cff"), "laser": Color("39f3ff") if laser_cyan else Color("ff1f4b")}
 	var ready := laser_charge >= 1.0
 	var on := {"boost": boost, "drift": drift, "spin": spin_lit > 0.0, "laser": ready and laser_locked}
 	for k in bc:
 		var col: Color = cols[k]
-		draw_circle(bc[k], BUTTON_R[k], Color(col, 0.55 if on[k] else 0.22))
-		draw_arc(bc[k], BUTTON_R[k], 0, TAU, 40, Color(col, 0.95), 3.0)
+		draw_circle(bc[k], BR[k], Color(col, 0.55 if on[k] else 0.22))
+		draw_arc(bc[k], BR[k], 0, TAU, 40, Color(col, 0.95), 3.0)
 		if k == "laser":   # charge ring
-			draw_arc(bc[k], BUTTON_R[k] + 7.0, -PI * 0.5, -PI * 0.5 + TAU * laser_charge, 40,
+			draw_arc(bc[k], BR[k] + 7.0, -PI * 0.5, -PI * 0.5 + TAU * laser_charge, 40,
 				Color(col, 1.0 if ready else 0.6), 5.0)
 		var t: String = k.to_upper()
 		if k == "laser" and ready:
