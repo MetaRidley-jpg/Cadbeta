@@ -59,7 +59,7 @@ func pop(n: int, window_s: float) -> void:
 	_punch = PUNCH_T
 	visible = true
 
-const GROW_FROM := 0.7
+const GROW_FROM := 0.6                    # T: "60% size -> 100%"
 const GROW_TO_COUNT := 10              # full size at the rainbow tier
 func grow_k(n: int) -> float:
 	return lerpf(GROW_FROM, 1.0, clampf(float(n - 1) / float(GROW_TO_COUNT - 1), 0.0, 1.0))
@@ -97,7 +97,7 @@ func _draw() -> void:
 	var lw := float(FILL.get_width())
 	var lh := float(FILL.get_height())
 	var full := minf(size.x / lw, size.y / (lh + ROW_GAP + 10.0))
-	# T: "start 30% smaller and grow": x1 = 70 %, the rainbow tier = 100 % (whole-pixel steps: crisp)
+	# T: "I meant 60% size -> 100%": x1 = 60 %, the rainbow tier = 100 % (whole-pixel steps: crisp)
 	var px := maxf(2.0, floorf(full * grow_k(count)))
 	var logo := Vector2(lw, lh) * px
 	var dp := maxf(2.0, roundf(px * 1.2))                             # the count (~30% smaller than the old 2x)

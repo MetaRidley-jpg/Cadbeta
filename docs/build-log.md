@@ -578,3 +578,6 @@ T: "Timer meter on ko can have a rounded colored border that is solid dark match
 ## KO combo: shrinking window, rainbow cheer, growing badge (2026-11-30)
 T: "Meter timer shrinks as you go along and cheers play if you hit rainbow and repeat for each hit" + "Also start 30% smaller and grow".
 - Window 3 s -> 0.15 s shorter per step (1.4 s floor). x10+: a crowd cheer on every KO (new synthesized sound `cheer`). The badge grows from 70 % at x1 to full at x10. Tests: dogfight 424 (+3).
+
+## KO badge start size 60 % (2026-11-30)
+T: "I meant 60% size -> 100% not 30". `DfKoBadge.GROW_FROM` 0.7 -> 0.6.
