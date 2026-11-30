@@ -593,3 +593,9 @@ T: "I struggled to get to the end due to things circling behind and hovering the
 - Now each segment enemy flies a short scripted path in lane coords (`DfGame._seg_enemy_step`): come / station (fighters hold 230 m ahead, shoot, peel off) / pincer / tail (overtake, then come) / hold (the fence) / leave. Past you = gone. Nothing turns round. A fighter in a segment shoots every 0.85 s (the AI gun is 0.24 s).
 - Also: the hex gate's far ring logged "triangulation failed" every frame (fixed: `draw_primitive`). The record command used a tall window, which cropped the video (now `--resolution 1280x720`).
 - Tests: dogfight 433 (+4).
+
+## T's sparkling green cards (2026-11-30)
+T: "Cards in 1.0 continue work" + "I understand yes portal reward". Ideas: Gatling, magnet slug, faster charge / shorter boost, boost on spin, 3 homing rockets, a piercing laser, flares on spin.
+- The portal reward: pick 1 of 2 (PERFECT: 1 of 3). 4 slots (GUN / LASER / SPIN / CORE), one card each, per run. Every card has a cost. 7 cards. Detail: `docs/green-cards.md`.
+- New: `DfCards`, `DfCardPick` (pixel cards with foil shine + sparkles, chips by the hex panel), `--dfcards`, `--dfpick`, `--dfdemo=cards`.
+- Found: the gun fired at most once per frame; the Gatling keeps leftover time now (the base gun is unchanged).

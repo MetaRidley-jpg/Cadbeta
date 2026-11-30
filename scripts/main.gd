@@ -1325,6 +1325,12 @@ func _debug_setup() -> void:
 					df._seg_next += 1
 				df._rail_move(0.0)
 				df._update_camera(0.0)
+		if args.has("dfcards"):   # T's green cards held from the start: --dfcards=lance,flare
+			for cid in String(args.dfcards).split(","):
+				if DfCards.CARDS.has(cid):
+					df.give_card(cid)
+		if args.has("dfpick"):    # the card pick screen: --dfpick (2 cards) or --dfpick=3
+			df.offer_cards(int(args.dfpick) if String(args.dfpick).is_valid_int() else 2)
 		if args.has("dfhex"):     # screenshots of T's hex completion panel: some progress + 2 allies
 			df.bases_down = [0, 1, 2]
 			df.portals_done = [2]

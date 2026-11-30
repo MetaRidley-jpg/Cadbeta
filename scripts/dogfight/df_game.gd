@@ -228,6 +228,68 @@ var muzzle_t := 0.0              # muzzle flash timer (render)
 var laser_burst_t := 0.0         # visor burst timer (render), counts down from LASER_BURST
 var laser_burst_cyan := false
 var cyan_laser := false          # supercharged by a ring course; spent by the next shot
+# ---- T's SPARKLING GREEN CARDS (DfCards): the portal reward, per run, one per slot
+var cards := {}                      # slot -> card id
+var card_offer: Array = []           # ids on the pick screen (not empty = the game waits for a pick)
+var card_pick: DfCardPick
+var lance_t := 0.0                   # > 0: the LANCE beam is on (it follows your nose)
+var _lance_hit := {}                 # what this lance shot already hit (once each)
+var flare_t := 0.0                   # > 0: FLARES are burning; nearby enemies chase them, not you
+var flare_pos := Vector3.ZERO
+var _flare_decoy: DfPlane = null
+var _gat_heat := 0.0                 # BURST GATLING: s of fire in this burst
+var _gat_cool := 0.0                 # > 0: cooling between bursts
+
+func has_card(id: String) -> bool:
+	return cards.values().has(id)
+
+func give_card(id: String) -> void:
+	cards[DfCards.slot_of(id)] = id
+
+func offer_cards(n: int) -> void:
+	card_offer = DfCards.offer(cards, n, rng)
+
+## The pick (tap a card, or 1 / 2 / 3). A card in a full slot replaces the old one.
+func pick_card(i: int) -> void:
+	if i < 0 or i >= card_offer.size():
+		return
+	var id: String = card_offer[i]
+	var old: String = cards.get(DfCards.slot_of(id), "")
+	give_card(id)
+	card_offer = []
+	if controls != null:                 # the tap that picked must not also fire the laser / a bomb
+		controls.laser_queued = false
+		controls.bomb_queued = false
+	Sfx.play("card", -2.0, 0.0)
+	Sfx.play("power_up", -8.0, 0.0)
+	_show_msg(String(DfCards.CARDS[id].name), 2.0, ("replaces " + String(DfCards.CARDS[old].name)) if old != "" else String(DfCards.CARDS[id].fx))
+	Game.radio_say("%s card. %s." % [String(DfCards.CARDS[id].name).capitalize(), DfCards.CARDS[id].fx])
+
+func laser_charge_time() -> float:
+	var t := LASER_CHARGE_TIME
+	if has_card("overcharge"):
+		t *= DfCards.OVER_CHARGE_K
+	if has_card("lance"):
+		t *= DfCards.LANCE_CHARGE_K
+	return t
+
+func boost_cap() -> float:
+	return DfCards.OVER_BOOST_CAP if has_card("overcharge") else 100.0
+
+## FLARES: aliens (the hive's skin, the Queen) are not fooled.
+func is_alien(e: DfPlane) -> bool:
+	return e.skin == "akami" or e.kind == "queen"
+
+func flared(e: DfPlane) -> bool:
+	return flare_t > 0.0 and not is_alien(e) and e.position.distance_to(flare_pos) < DfCards.FLARE_R
+
+func _decoy() -> DfPlane:
+	if _flare_decoy == null:
+		_flare_decoy = DfPlane.new()
+		_flare_decoy.setup("drone", flare_pos, 0.0)
+	_flare_decoy.position = flare_pos
+	_flare_decoy.vel = Vector3.ZERO
+	return _flare_decoy
 var chain_preview: Array = []    # targets the armed cyan laser would chain (sparks blue)
 var zaps: Array = []             # {a, b, t, life, kind: "arc" | "strike", seed}
 var _chain: Dictionary = {}      # running chain: {list, i, t, last, hits}
@@ -267,6 +329,10 @@ func _ready() -> void:
 	ko_badge.name = "KoBadge"
 	hud.add_child(ko_badge)
 	ko_badge.visible = false
+	card_pick = DfCardPick.new()                     # T's green cards: the pick screen + held chips
+	card_pick.name = "CardPick"
+	card_pick.game = self
+	add_child(card_pick)                             # after Controls: on top, gets the taps first
 	hex_panel = DfHexPanel.new()                     # T's hex panel = run completion (phone: right of the minimap)
 	hex_panel.game = self
 	hud.add_child(hex_panel)
@@ -334,6 +400,13 @@ func start(seed_value := -1) -> void:
 	lasers = []
 	laser_target = null
 	muzzle_t = 0.0
+	cards = {}                       # T: cards last one run
+	card_offer = []
+	lance_t = 0.0
+	_lance_hit = {}
+	flare_t = 0.0
+	_gat_heat = 0.0
+	_gat_cool = 0.0
 	if seed_value >= 0:
 		rng.seed = seed_value
 		seed(seed_value)
@@ -439,6 +512,10 @@ func _process(delta: float) -> void:
 			render.set_camera_frame(c[0], c[1], c[3] if c.size() > 3 else Vector3.UP, minf(vfov, 150.0))
 		else:
 			_end_replay()
+		_letterbox(delta)
+		return
+	if not card_offer.is_empty():       # the card pick: the world waits
+		_update_hud(delta)
 		_letterbox(delta)
 		return
 	var pt := DfProf.t0()
@@ -777,6 +854,8 @@ func _ally_down(a: DfPlane) -> void:
 
 ## Who an enemy chases / shoots: you, or a much closer ally.
 func _enemy_target(e: DfPlane) -> DfPlane:
+	if flared(e):
+		return _decoy()                    # FLARES: it chases (and shoots) the flares
 	var t: DfPlane = player
 	var best := e.position.distance_to(player.position) * 0.7
 	for a in allies:
@@ -1136,7 +1215,7 @@ func _seg_enemy_step(e: DfPlane, dt: float) -> bool:
 			pass
 		"come":
 			rs -= SEG_CLOSE * dt
-			if e.kind == "kamikaze":
+			if e.kind == "kamikaze" and not flared(e):
 				lx = move_toward(lx, rail_off.x, SEG_HOME * dt)
 				ly = move_toward(ly, rail_off.y, SEG_HOME * dt)
 			elif e.kind == "drone":
@@ -1191,7 +1270,7 @@ func _seg_enemy_step(e: DfPlane, dt: float) -> bool:
 	e.speed = e.vel.length()
 	var look := e.vel
 	if e.kind == "fighter" and (mode == "station" or mode == "come" or mode == "pincer"):
-		look = player.position - np                        # guns on you
+		look = _enemy_target(e).position - np              # guns on you (or on your flares)
 	if look.length() > 0.5:
 		var ln := look.normalized()
 		e.basis = Basis.looking_at(ln, Vector3.UP if absf(ln.y) < 0.98 else Vector3.FORWARD)
@@ -1226,6 +1305,8 @@ func _exit_rail() -> void:
 	_maybe_join_ally()                     # T: a beaten ace joins after a cleared segment
 	_clear_portal(DfWorld.zone_of(world.portal_isle.pos) if not world.portal_isle.is_empty() else DfWorld.SKY_ZONE)
 	Sfx.play("win", -4.0, 0.0)
+	if demo == "":                         # T: green cards are the portal reward (PERFECT: 1 of 3)
+		offer_cards(3 if perfect else 2)
 # ---------------------------------------------------------------- T's mute pilot (portrait)
 var _pilot_hit_t := 0.0
 var _pilot_hit_side := 1.0
@@ -1412,6 +1493,9 @@ func _queen_down(e: DfPlane) -> void:
 var _radio_course := Vector3.INF
 func sim_step(dt: float) -> void:
 	sim_time += dt
+	if flare_t > 0.0:
+		flare_t = maxf(0.0, flare_t - dt)
+		flare_pos += Vector3.DOWN * 12.0 * dt          # the flares fall
 	_pilot_tick(dt)
 	if (demo == "" or demo == "sky" or demo == "rail") and state == "wave" and not rail_on and not world.portal_isle.is_empty():
 		if gate_open() and player.position.distance_to(gate_center()) < GATE_R * GATE_IN:
@@ -1476,7 +1560,7 @@ func sim_step(dt: float) -> void:
 	ast_glance_t = maxf(0.0, ast_glance_t - dt)
 	_shock_step(dt)
 	_debris_step(dt)
-	if state == "wave" and not rail_on and demo != "beach" and demo != "queen" and demo != "queen_attack" and demo != "pilot" and demo != "sky" and demo != "rail" and demo != "ace" and demo != "allies" and demo != "mill" and demo != "dragon" and not (demo == "rings" and _demo_phase != "chain_done") and enemies.is_empty() and _ships_alive() == 0 and not weather.asteroid_active:
+	if state == "wave" and not rail_on and demo != "beach" and demo != "queen" and demo != "queen_attack" and demo != "pilot" and demo != "sky" and demo != "rail" and demo != "ace" and demo != "allies" and demo != "mill" and demo != "dragon" and demo != "cards" and not (demo == "rings" and _demo_phase != "chain_done") and enemies.is_empty() and _ships_alive() == 0 and not weather.asteroid_active:
 		_on_wave_clear()
 	_hit_say_cd = maxf(0.0, _hit_say_cd - dt)
 	_low_say_cd = maxf(0.0, _low_say_cd - dt)
@@ -1512,6 +1596,7 @@ func _player_step(dt: float) -> void:
 		_glide_wall(dt)
 	if player.rolling() and not was_rolling:
 		Sfx.play("roll", -3.0)
+		_on_spin()
 	var bs := player.boost_stage()
 	Sfx.loop("boost_loop", bs > 0, -10.0 + bs * 2.0, 0.85 + bs * 0.15)
 	if player.drift_boost_fired > 0:       # drift boost just fired
@@ -1540,7 +1625,7 @@ func _player_step(dt: float) -> void:
 	if player.drift and absf(player.turn) > 0.3:
 		player.boost += BOOST_DRIFT * dt * absf(player.turn)
 		score += 4.0 * dt
-	player.boost = minf(player.boost, 100.0)
+	player.boost = minf(player.boost, boost_cap())     # OVERCHARGE: a smaller meter
 	# ring courses (DfRings): fly the next ring, all of them in time = cyan laser
 	if state in ["wave", "break", "intro"] and demo == "" and not rail_on:
 		if rings.tick(dt, player.position, player.forward()) == "fail":
@@ -1568,11 +1653,7 @@ func _player_step(dt: float) -> void:
 				_hoop_say_cd = 15.0
 				Game.say.emit("df_hoop", 1)
 	# guns: auto-fire at anything inside the cone
-	_fire_cd -= dt
-	_target_lock = _gun_target()
-	if _target_lock != null and _fire_cd <= 0.0:
-		_fire_cd = FIRE_INTERVAL
-		_fire_player(_target_lock)
+	_guns_step(dt)
 	muzzle_t = maxf(0.0, muzzle_t - dt)
 	laser_burst_t = maxf(0.0, laser_burst_t - dt)
 	_laser_step(dt)
@@ -1612,6 +1693,19 @@ func start_demo(name: String) -> void:
 		player.yaw = 0.0
 		player.vel = player.forward() * player.speed
 		_update_camera(0.0)
+		return
+	if name == "cards":                  # T's green cards: the pick, then each card in action
+		demo = "cards"
+		_demo_t = 0.0
+		_demo_phase = ""
+		enemies.clear()
+		state = "wave"
+		weather.set_preset("morning", true)
+		player.position = Vector3(-200, 170, 600)
+		player.yaw = 0.0
+		player.vel = player.forward() * player.speed
+		_update_camera(0.0)
+		card_offer = ["gatling", "lance", "flare"]
 		return
 	if name == "dragon":                 # 1.0 item 3: T's SNAKE DRAGON: laser, bands break, the head goes
 		demo = "dragon"
@@ -2259,6 +2353,76 @@ func _demo_volcano(dt: float) -> void:
 		demo_log.append("%s at %.2f s" % [_demo_phase, _demo_t])
 		_demo_pt = 0.0
 
+## The "cards" demo: one stage per card (CARD_STAGES), targets set up so the effect reads.
+const CARD_STAGES := [["gatling", 0.0], ["slug", 5.5], ["rockets", 11.0], ["lance", 16.5], ["flare", 22.0], ["sling", 28.5], ["", 33.0]]
+func _demo_cards() -> void:
+	player.turn = 0.0
+	player.pitch_in = clampf((170.0 - player.position.y) * 0.02, -0.25, 0.25)
+	player.boost_in = false
+	player.drift = false
+	player.speed_cap = 60.0 * K
+	var cur := ""
+	var t0 := 0.0
+	for st in CARD_STAGES:
+		if _demo_t >= float(st[1]):
+			cur = st[0]
+			t0 = float(st[1])
+	var lt := _demo_t - t0
+	if cur != _demo_phase:
+		_demo_phase = cur
+		enemies.clear()
+		projectiles.clear()
+		cards = {}
+		if cur == "":
+			return
+		give_card(cur)
+		_show_msg(String(DfCards.CARDS[cur].name), 2.2, String(DfCards.CARDS[cur].fx))
+		var f := player.forward()
+		var r := player.right()
+		var base := player.position + Vector3.DOWN * 4.0
+		match cur:
+			"gatling":
+				for k in 5:
+					_demo_target("drone", base + f * (330.0 + 90.0 * k) + r * (k - 2) * 26.0, true)
+			"slug":
+				for k in 7:
+					_demo_target("drone", base + f * 380.0 + r * rng.randf_range(-35, 35) + Vector3(0, rng.randf_range(-15, 15), 0) + f * rng.randf_range(-30, 30), true)
+			"rockets":
+				for k in 3:
+					_demo_target("fighter", base + f * 420.0 + r * (k - 1) * 120.0 + Vector3.UP * (k % 2) * 30.0, true, 5000.0)
+			"lance":
+				for k in 4:
+					_demo_target("fighter", base + f * (260.0 + 150.0 * k) + r * sin(k * 1.7) * 6.0, true, 5000.0)
+			"flare":
+				for k in 3:
+					_demo_target("fighter", player.position + f * 280.0 + r * (k - 1) * 60.0 + Vector3.UP * 10.0, false, 5000.0)
+	match cur:
+		"rockets", "lance":
+			if lt < 1.4:
+				laser_charge = 1.0
+			if lt > 1.4 and lt < 1.5:
+				controls.laser_queued = true
+		"flare":
+			if lt > 2.2 and lt < 2.3:
+				player.roll_in = 1
+		"sling":
+			if lt > 1.0 and lt < 1.1:
+				player.speed_cap = INF
+				player.roll_in = 1
+			if lt > 1.0:
+				player.speed_cap = INF
+
+func _demo_target(kind: String, pos: Vector3, frozen: bool, hp := -1.0) -> void:
+	var e := DfPlane.new()
+	var to := player.position - pos
+	e.setup(kind, pos, atan2(-to.x, -to.z))
+	if hp > 0.0:
+		e.hp = hp
+		e.max_hp = hp
+	if frozen:
+		e.set_meta2("frozen", true)
+	enemies.append(e)
+
 func _demo_inputs(dt: float) -> void:
 	if demo == "fog":
 		_demo_t += dt
@@ -2294,6 +2458,10 @@ func _demo_inputs(dt: float) -> void:
 			player.turn = 0.55
 			player.drift = _demo_t > ASTEROID_WARN + 2.0 and _demo_t < ASTEROID_WARN + 4.0
 			player.pitch_in = clampf((170.0 - player.position.y) * 0.02, -0.25, 0.25)
+		return
+	if demo == "cards":
+		_demo_t += dt
+		_demo_cards()
 		return
 	if demo == "pilot":
 		_demo_t += dt
@@ -2638,15 +2806,59 @@ func _gun_target() -> Variant:
 			best = {"pos": s.pos + Vector3.UP * 2.0, "vel": Vector3.ZERO}
 	return best
 
+## Your guns (auto-aim): the GUN card changes the cadence.
+func _guns_step(dt: float) -> void:
+	_fire_cd -= dt
+	_target_lock = _gun_target()
+	var gun_iv := FIRE_INTERVAL
+	if has_card("gatling"):               # BURST GATLING: double rate for GAT_ON s, then cool
+		gun_iv = DfCards.GAT_INTERVAL
+		if _gat_cool > 0.0:
+			_gat_cool -= dt
+		elif _target_lock != null:
+			_gat_heat += dt
+			if _gat_heat >= DfCards.GAT_ON:
+				_gat_heat = 0.0
+				_gat_cool = DfCards.GAT_OFF
+		else:
+			_gat_heat = maxf(0.0, _gat_heat - dt)
+	elif has_card("slug"):
+		gun_iv = DfCards.SLUG_EVERY
+	if has_card("gatling"):               # can fire 2 rounds in one frame: keep the leftover time
+		while _target_lock != null and _fire_cd <= 0.0 and _gat_cool <= 0.0:
+			_fire_cd += gun_iv
+			_fire_player(_target_lock)
+		_fire_cd = maxf(_fire_cd, -gun_iv)    # no banked rounds while you have no target
+	elif _target_lock != null and _fire_cd <= 0.0:
+		_fire_cd = gun_iv
+		_fire_player(_target_lock)
+
 func _fire_player(t: Dictionary) -> void:
-	Sfx.play("gun", -10.0, 0.1)
+	var kind := "bullet"
+	var spd := BULLET_SPEED
+	var dmg := BULLET_DMG
+	var life := BULLET_LIFE
+	var spread := 0.6
+	if has_card("gatling"):
+		dmg = DfCards.GAT_DMG
+		spread = 1.4
+		Sfx.play("gun", -12.0, 0.15)
+	elif has_card("slug"):
+		kind = "slug"
+		spd = DfCards.SLUG_SPEED * DfPlane.SPEED_K
+		dmg = DfCards.SLUG_DMG
+		life = DfCards.SLUG_LIFE
+		spread = 0.3
+		Sfx.play("bomb_drop", -8.0, 0.1)
+	else:
+		Sfx.play("gun", -10.0, 0.1)
 	var muzzle := player.position + player.forward() * 6.0
 	var tp: Vector3 = t.pos
-	var lead_t := tp.distance_to(muzzle) / BULLET_SPEED
+	var lead_t := tp.distance_to(muzzle) / spd
 	var aim: Vector3 = tp + (t.vel as Vector3) * lead_t
 	var dir := (aim - muzzle).normalized()
-	dir = dir.rotated(Vector3.UP, deg_to_rad(rng.randf_range(-0.6, 0.6)))
-	projectiles.append({"p": muzzle, "v": dir * BULLET_SPEED, "life": BULLET_LIFE, "kind": "bullet", "dmg": BULLET_DMG})
+	dir = dir.rotated(Vector3.UP, deg_to_rad(rng.randf_range(-spread, spread)))
+	projectiles.append({"p": muzzle, "v": dir * spd, "life": life, "kind": kind, "dmg": dmg})
 	muzzle_t = 0.05
 
 # =====================================================================
@@ -2686,7 +2898,7 @@ func _find_laser_target() -> Variant:
 
 func _laser_step(dt: float) -> void:
 	var was_ready := laser_charge >= 1.0
-	laser_charge = minf(1.0, laser_charge + dt / LASER_CHARGE_TIME)
+	laser_charge = minf(1.0, laser_charge + dt / laser_charge_time())
 	if laser_charge >= 1.0 and not was_ready:
 		Sfx.play("laser_charge", -6.0, 0.0)
 	laser_target = _find_laser_target()
@@ -2696,8 +2908,11 @@ func _laser_step(dt: float) -> void:
 	controls.laser_locked = laser_target != null
 	controls.queue_redraw()
 	var key := Input.is_key_pressed(KEY_E) or Input.is_key_pressed(KEY_L)
-	if (controls.laser_queued or (key and not _laser_key_was)) and laser_ready() and laser_target != null:
+	if (controls.laser_queued or (key and not _laser_key_was)) and laser_ready() and (laser_target != null or (has_card("lance") and not cyan_laser)):
 		fire_laser()
+	if lance_t > 0.0:
+		lance_t = maxf(0.0, lance_t - dt)
+		_lance_step()
 	controls.laser_queued = false
 	_laser_key_was = key
 	var keep: Array = []
@@ -2716,42 +2931,160 @@ func _laser_step(dt: float) -> void:
 			fx.laser_explosion(b.end)
 			Sfx.play("explosion_big", -5.0, 0.05)
 			_shake = maxf(_shake, 0.7)
-			if _target_alive(b.target):
-				if b.target.has("e"):
-					var e: DfPlane = b.target.e
-					e.last_hit_by_player = 0.0
-					if e.kind == "boss":          # the laser also cooks the rotor nearest you
-						var ri := -1
-						var rd := INF
-						for k in 4:
-							if float(boss_st.rotors[k]) > 0.0 and boss_hub(k).distance_to(player.position) < rd:
-								rd = boss_hub(k).distance_to(player.position)
-								ri = k
-						if ri >= 0:
-							boss_st.rotors[ri] = float(boss_st.rotors[ri]) - LASER_ROTOR_DMG
-							if float(boss_st.rotors[ri]) <= 0.0:
-								_rotor_down(e, ri)
-					if boss == null and e.kind == "boss":
-						pass                          # the rotor blast finished it
-					elif e.kind == "millstone":
-						if mill_sails_up() > 0:
-							_mill_hit_sail(_mill_nearest_sail(player.position), LASER_BOSS_DMG * 0.6)
-						elif e.damage(LASER_BOSS_DMG):
-							_kill_enemy(e, "player")
-					elif e.kind == "dragon":
-						_dragon_take(e, LASER_BOSS_DMG, player.position)
-					elif e.damage(LASER_BOSS_DMG if (e.kind == "boss" or e.kind == "queen") else 9999.0):
-						_kill_enemy(e, "player")
-					elif e.kind == "boss":
-						_check_phase2()
-				else:
-					_damage_ship(b.target.s, LASER_SHIP_DMG)
+			_laser_hit(b.target)
 		if b.t < LASER_TRAVEL + LASER_LINGER:
 			keep.append(b)
 	lasers = keep
 	_chain_step(dt)
 
+## The super laser's hit on one target (also SWARM ROCKETS and the LANCE: k scales boss / ship
+## damage; a normal enemy always dies).
+func _laser_hit(t: Variant, km := 1.0) -> void:
+	if _target_alive(t):
+		if t.has("e"):
+			var e: DfPlane = t.e
+			e.last_hit_by_player = 0.0
+			if e.kind == "boss":          # the laser also cooks the rotor nearest you
+				var ri := -1
+				var rd := INF
+				for k in 4:
+					if float(boss_st.rotors[k]) > 0.0 and boss_hub(k).distance_to(player.position) < rd:
+						rd = boss_hub(k).distance_to(player.position)
+						ri = k
+				if ri >= 0:
+					boss_st.rotors[ri] = float(boss_st.rotors[ri]) - LASER_ROTOR_DMG * km
+					if float(boss_st.rotors[ri]) <= 0.0:
+						_rotor_down(e, ri)
+			if boss == null and e.kind == "boss":
+				pass                          # the rotor blast finished it
+			elif e.kind == "millstone":
+				if mill_sails_up() > 0:
+					_mill_hit_sail(_mill_nearest_sail(player.position), LASER_BOSS_DMG * km * 0.6)
+				elif e.damage(LASER_BOSS_DMG * km):
+					_kill_enemy(e, "player")
+			elif e.kind == "dragon":
+				_dragon_take(e, LASER_BOSS_DMG * km, player.position)
+			elif e.damage(LASER_BOSS_DMG * km if (e.kind == "boss" or e.kind == "queen") else 9999.0):
+				_kill_enemy(e, "player")
+			elif e.kind == "boss":
+				_check_phase2()
+		else:
+			_damage_ship(t.s, LASER_SHIP_DMG * km)
+
+## LANCE: [start, end] of the straight beam (from the visor along your nose).
+func lance_line() -> Array:
+	var a := visor_pos()
+	return [a, a + player.forward() * DfCards.LANCE_RANGE]
+
+## Everything inside the beam takes one hit per shot (things that fly into it too).
+func _lance_step() -> void:
+	var ln := lance_line()
+	var a: Vector3 = ln[0]
+	var b: Vector3 = ln[1]
+	for e in enemies.duplicate():
+		if not e.alive:
+			continue
+		if e.kind == "dragon":                         # its bands are the targets
+			for k in DfDragon.BANDS:
+				var key := "band%d" % k
+				if float(drg.bands[k]) > 0.0 and not _lance_hit.has(key) and _seg_hit(a, b, drg.band_pos(k), DfDragon.BAND_R + DfCards.LANCE_R):
+					_lance_hit[key] = true
+					_dragon_hit_band(k, LASER_BOSS_DMG * DfCards.LANCE_BOSS_K * 0.6)
+					fx.laser_explosion(drg.band_pos(k))
+			if drg.bands_up() > 0:
+				continue
+		var id: int = e.get_instance_id()
+		if _lance_hit.has(id) or not _seg_hit(a, b, e.hit_center(), e.radius + DfCards.LANCE_R):
+			continue
+		_lance_hit[id] = true
+		fx.laser_explosion(e.hit_center())
+		_laser_hit({"e": e}, DfCards.LANCE_BOSS_K)
+	for sh in ships:
+		var sid := "s%d" % hash(sh.pos)
+		if sh.alive and not _lance_hit.has(sid) and _seg_hit(a, b, sh.pos, 10.0 + DfCards.LANCE_R):
+			_lance_hit[sid] = true
+			_laser_hit({"s": sh}, DfCards.LANCE_BOSS_K)
+
+## Up to n laser targets, nearest your nose first.
+func _find_laser_targets(n: int) -> Array:
+	var c: Array = []
+	for e in enemies:
+		if e.alive and e.position.distance_to(player.position) < LASER_RANGE:
+			var ang := player.angle_to_point(e.position)
+			if ang < LASER_CONE * 1.3:
+				c.append([ang, {"e": e}])
+	for sh in ships:
+		if sh.alive and sh.pos.distance_to(player.position) < LASER_RANGE:
+			var ang2 := player.angle_to_point(sh.pos)
+			if ang2 < LASER_CONE * 1.3:
+				c.append([ang2 * 1.1, {"s": sh}])
+	c.sort_custom(func(x, y): return x[0] < y[0])
+	var out: Array = []
+	for it in c:
+		if out.size() < n:
+			out.append(it[1])
+	return out
+
+func _fire_rockets() -> void:
+	Sfx.play("laser_fire", -4.0, 0.15)
+	laser_charge = 0.0
+	laser_burst_t = LASER_BURST
+	_shake = maxf(_shake, 0.3)
+	var tg := _find_laser_targets(DfCards.ROCKETS)
+	if tg.is_empty() and laser_target != null:
+		tg = [laser_target]
+	var side := player.right()
+	for k in DfCards.ROCKETS:
+		var t: Variant = tg[k % tg.size()] if not tg.is_empty() else null
+		var d := (player.forward() + side * (k - 1) * 0.55 + player.up() * 0.25).normalized()
+		projectiles.append({"p": visor_pos() + side * (k - 1) * 3.0, "v": d * DfCards.ROCKET_SPEED * DfPlane.SPEED_K,
+			"life": DfCards.ROCKET_LIFE, "kind": "rocket", "target": t, "dmg": 0.0, "trail": []})
+	score += 25.0
+
+func _fire_lance() -> void:
+	Sfx.play("laser_fire", 2.0, 0.0)
+	Sfx.play("thunder", -8.0, 0.0)
+	laser_charge = 0.0
+	laser_burst_t = DfCards.LANCE_T
+	lance_t = DfCards.LANCE_T
+	_lance_hit = {}
+	_shake = maxf(_shake, 0.8)
+	score += 25.0
+
+## MAG SLUG: the slug bursts into seeking pellets.
+func _slug_burst(p: Vector3, v: Vector3) -> Array:
+	var out: Array = []
+	var f := v.normalized()
+	for k in DfCards.MAG_N:
+		var r := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)).normalized()
+		out.append({"p": p, "v": (f * 0.5 + r).normalized() * DfCards.MAG_SPEED, "life": DfCards.MAG_LIFE, "kind": "mag", "dmg": DfCards.MAG_DMG})
+	fx.puff(p, Color("8dffb6"), 2.0, 5.0, 0.25, Vector3.ZERO, 0.0, 30.0)
+	Sfx.play("zap", -10.0, 0.2)
+	return out
+
+## Spin (barrel roll) cards: SLINGSHOT or FLARES (one SPIN slot).
+func _on_spin() -> void:
+	if has_card("sling"):
+		player.roll_cd = DfCards.SLING_CD
+		if not rail_on:
+			player.drift_boost_t = DfCards.SLING_T
+			Sfx.play("drift_boost", -6.0, 0.0)
+	elif has_card("flare"):
+		player.roll_cd = DfCards.FLARE_CD
+		flare_t = DfCards.FLARE_T
+		flare_pos = player.position - player.forward() * 10.0
+		for k in 12:
+			var r := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.2, 1), rng.randf_range(-1, 1)).normalized()
+			fx.puff(flare_pos, Color("ffb347") if k % 2 else Color("fff1c2"), 1.6, 0.6, 1.3, player.vel * 0.25 + r * 30.0, 25.0, 8.0)
+		Sfx.play("zap", -6.0, 0.1)
+
 func fire_laser() -> void:
+	if not cyan_laser and has_card("rockets"):
+		_fire_rockets()
+		return
+	if not cyan_laser and has_card("lance"):
+		_fire_lance()
+		return
 	Sfx.play("laser_fire", 0.0, 0.0)
 	if demo != "":
 		demo_log.append("laser fired %.2f s" % _demo_t)
@@ -3045,7 +3378,9 @@ func _enemies_step(dt: float) -> void:
 				_respawn_near(e)
 		else:
 			e.far_t = 0.0
-		if e.has_meta2("rs"):                         # a segment enemy: a Star Fox path, not the AI
+		if e.get_meta2("frozen", false):              # demo targets: hold still
+			pass
+		elif e.has_meta2("rs"):                         # a segment enemy: a Star Fox path, not the AI
 			if seg == null or not rail_on or _seg_enemy_step(e, dt):
 				e.alive = false                           # left the level (no credit, no boom)
 				dead.append(e)
@@ -3302,8 +3637,28 @@ func _damage_ship(s: Dictionary, v: float) -> void:
 # =====================================================================
 func _projectiles_step(dt: float) -> void:
 	var keep: Array = []
+	var born: Array = []                   # MAG SLUG pellets (added after the loop)
 	for pr in projectiles:
 		var a: Vector3 = pr.p
+		if pr.kind == "mag":                # magnet pellets bend to the nearest enemy
+			var mt: Variant = null
+			var md := DfCards.MAG_SEEK
+			for e in enemies:
+				if e.alive and e.hit_center().distance_to(a) < md:
+					md = e.hit_center().distance_to(a)
+					mt = e
+			if mt != null:
+				var want := ((mt as DfPlane).hit_center() - a).normalized() * DfCards.MAG_SPEED
+				pr.v = (pr.v as Vector3).lerp(want, minf(1.0, dt * 7.0))
+		elif pr.kind == "rocket":           # SWARM ROCKETS home on their target
+			if pr.target != null and _target_alive(pr.target):
+				var sp: float = (pr.v as Vector3).length()
+				var want2 := (target_pos(pr.target) - a).normalized() * sp
+				pr.v = (pr.v as Vector3).lerp(want2, minf(1.0, dt * DfCards.ROCKET_TURN)).normalized() * sp
+			var tr: Array = pr.trail
+			tr.push_front(a)
+			if tr.size() > 7:
+				tr.resize(7)
 		if pr.kind == "bomb":
 			pr.v += Vector3.DOWN * 38.0 * dt
 		elif pr.kind == "lava":
@@ -3313,7 +3668,13 @@ func _projectiles_step(dt: float) -> void:
 		var b: Vector3 = pr.p
 		var gone := false
 		match pr.kind:
-			"bullet":
+			"rocket":
+				if pr.target != null and _target_alive(pr.target) and _seg_hit(a, b, target_pos(pr.target), 12.0):
+					fx.explosion(b, 1.4)
+					Sfx.play("explosion_big", -8.0, 0.1)
+					_laser_hit(pr.target, DfCards.ROCKET_BOSS_K)
+					gone = true
+			"bullet", "slug", "mag":
 				if mill != null and mill.alive:
 					for k in 4:
 						if float(mill_st.sails[k]) > 0.0 and _seg_hit(a, b, mill_hub(k), MILL_HUB_R):
@@ -3407,14 +3768,18 @@ func _projectiles_step(dt: float) -> void:
 						if (dp < LAVA_RADIUS or hit_air) and state != "crash":
 							_hit_player(LAVA_DMG * (1.0 if hit_air else (1.0 - dp / LAVA_RADIUS)), false)
 					gone = true
+		if pr.kind == "slug" and (gone or pr.life <= 0.0):
+			born.append_array(_slug_burst(b, pr.v))
+			gone = true
 		if not gone and pr.life <= 0.0:
 			gone = true
-		if not gone and (pr.kind == "bullet" or pr.kind == "enemy_bullet" or pr.kind == "pellet") and b.y < world.ground_y(b):
+		if not gone and (pr.kind in ["bullet", "enemy_bullet", "pellet", "slug", "mag", "rocket"]) and b.y < world.ground_y(b):
 			if world.ground_y(b) <= 0.0:
 				fx.puff(Vector3(b.x, 0.5, b.z), Color(0.9, 0.97, 1, 0.8), 1.0, 2.0, 0.3)
 			gone = true
 		if not gone:
 			keep.append(pr)
+	keep.append_array(born)
 	projectiles = keep
 
 static func _seg_hit(a: Vector3, b: Vector3, c: Vector3, r: float) -> bool:

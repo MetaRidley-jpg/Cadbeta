@@ -1444,6 +1444,15 @@ func _draw_units() -> void:
 			# the slab the rules use (DfGame._queen_beam_hits): QUEEN_BEAM_W across, QUEEN_BEAM_H up
 			_queue_beam(list, "qbeam", a3, a3 + d3 * game.QUEEN_BEAM_LEN, 16, game.QUEEN_BEAM_W, game.QUEEN_BEAM_H,
 				d3.cross(Vector3.UP), chg)
+	if game.lance_t > 0.0:                                 # T's LANCE card: a huge straight beam off your nose
+		var lnl: Array = game.lance_line()
+		_queue_beam(list, "lance", lnl[0], lnl[1], 16, DfCards.LANCE_R, DfCards.LANCE_R, game.player.right(), game.lance_t / DfCards.LANCE_T)
+	if game.flare_t > 0.0:                                 # FLARES: a "?" over each fooled enemy
+		for fe in game.enemies:
+			if fe.alive and game.flared(fe):
+				var fq := project(fe.position + Vector3.UP * 12.0)
+				if fq.z > 2.0 and fq.z < light_end:
+					list.append([fq.z - 1.0, "qmark", fq])
 	# slice 16t: 4x map = 4x scenery. Only grid cells inside the fog and not behind the camera.
 	var cf := Vector2(cam_fwd.x, cam_fwd.z)
 	var reach := fog_end * 1.05 + DfWorld.CELL * 0.75
@@ -1707,6 +1716,13 @@ func _draw_units() -> void:
 				var fl := 0.85 + 0.15 * sin(_t * 9.0 + lc.x)
 				_halo(ci, Vector2(lc.x, lc.y), lr * 2.0, Color(1.0, 0.7, 0.3, fl))
 				ci.draw_rect(Rect2(Vector2(lc.x, lc.y).round() - Vector2(lr, lr) * 0.5, Vector2(lr, lr)), Color(1.0, 0.82, 0.45, fl))
+			"lance":
+				var lw := 0.85 + 0.15 * sin(_t * 50.0)
+				var la: float = minf(1.0, float(it[6]) * 2.5)        # fades in the last 40 %
+				_draw_beam_piece(ci, it[2], it[3], it[4] * lw, it[5] * lw, [[1.25, Color(1.0, 0.12, 0.3, 0.3)], [1.0, Color(1.0, 0.12, 0.3, 0.85)],
+					[0.55, Color(1.0, 0.55, 0.6, 0.95)], [0.22, Color(1.0, 0.93, 0.88, 1.0)]], la, false)
+			"qmark":
+				_draw_qmark(ci, it[2])
 			"sight":
 				var pulse := 0.65 + 0.35 * sin(_t * 18.0)
 				_draw_beam_piece(ci, it[2], it[3], it[4], it[5], [[1.0, Color(1.0, 0.12, 0.2, 0.55 * pulse)], [0.4, Color(1.0, 0.75, 0.75, 0.9)]], 1.0, false)
@@ -2028,6 +2044,22 @@ func _draw_zap(ci: CanvasItem, z: Dictionary) -> void:
 	ci.draw_polyline(br, Color(0.3, 0.95, 1.0, 0.7 * k), maxf(1.0, w * 0.5))
 	_halo(ci, b, clampf(focal / b3.z * 9.0, 6.0, 60.0) * k, Color(0.3, 0.9, 1.0, 0.6 * k))
 
+## FLARES: a pixel "?" over an enemy that lost you (amber, deep outline).
+const QMARK := [".##.", "#..#", "...#", "..#.", "....", "..#."]
+func _draw_qmark(ci: CanvasItem, q: Vector3) -> void:
+	var px := clampf(focal / q.z * 1.4, 1.0, 4.0)
+	var org := Vector2(q.x, q.y).round() - Vector2(2.0, 6.0) * px
+	for pass_i in 2:
+		for r in QMARK.size():
+			var row: String = QMARK[r]
+			for k in row.length():
+				if row[k] == "#":
+					var rr := Rect2(org + Vector2(k, r) * px, Vector2(px, px))
+					if pass_i == 0:
+						ci.draw_rect(rr.grow(1.0), Color("3a2410"))
+					else:
+						ci.draw_rect(rr, Color("ffcf6b"))
+
 func _draw_projectile(ci: CanvasItem, pr: Dictionary, a: Vector3) -> void:
 	var at := Vector2(a.x, a.y).round()
 	var size := clampf(focal / a.z * 1.2, 1.0, 4.0)
@@ -2045,7 +2077,36 @@ func _draw_projectile(ci: CanvasItem, pr: Dictionary, a: Vector3) -> void:
 			_halo(ci, at, clampf(focal / a.z * 5.0, 2.0, 28.0), Color(1.0, 0.45, 0.1, lf))
 		"pellet":
 			_halo(ci, at, maxf(3.0, focal / a.z * 4.0), Color(1.0, 0.3, 0.6, lf))
+		"slug", "mag":
+			_halo(ci, at, maxf(3.0, focal / a.z * (5.0 if pr.kind == "slug" else 2.5)), Color(0.36, 1.0, 0.55, lf))
+		"rocket":
+			_halo(ci, at, maxf(3.0, focal / a.z * 3.0), Color(1.0, 0.55, 0.2, lf))
 	match pr.kind:
+		"slug":     # MAG SLUG: a fat green shell
+			var sr := clampf(focal / a.z * 2.2, 2.0, 10.0)
+			ci.draw_circle(at, sr + 1.0, Color("0b3d22"))
+			ci.draw_circle(at, sr, Color("5df28a"))
+			ci.draw_circle(at - Vector2(sr, sr) * 0.3, sr * 0.4, Color("eaffd9"))
+		"mag":      # a magnet pellet
+			var mr := clampf(focal / a.z * 1.0, 1.0, 4.0)
+			ci.draw_circle(at, mr + 1.0, Color("0b3d22"))
+			ci.draw_circle(at, mr, Color("8dffb6"))
+		"rocket":   # SWARM ROCKET: smoke trail, a cream body, a flame
+			var tr: Array = pr.get("trail", [])
+			var prev := at
+			for k in tr.size():
+				var tq := project(tr[k])
+				if tq.z <= 1.0:
+					break
+				var t2 := Vector2(tq.x, tq.y)
+				ci.draw_line(prev, t2, Color(0.92, 0.9, 0.85, 0.55 * (1.0 - float(k) / tr.size())), clampf(focal / tq.z * 1.6, 1.0, 5.0))
+				prev = t2
+			var rb3 := project(pr.p - (pr.v as Vector3).normalized() * 3.0)
+			var rb := at if rb3.z <= 0.0 else Vector2(rb3.x, rb3.y)
+			var rw := clampf(focal / a.z * 1.2, 1.0, 4.0)
+			ci.draw_line(rb, at, Color("eaffd9"), rw + 1.0)
+			ci.draw_circle(at, rw * 0.7, Color("ff3b4f"))
+			ci.draw_circle(rb, rw * 0.9, Color(1.0, 0.6, 0.15, 0.9))
 		"pellet":   # the Queen's spinning pellet: a 4-point pink star that turns
 			var ps := clampf(focal / a.z * 3.0, 2.0, 9.0)
 			var sa: float = pr.get("spin", 0.0)

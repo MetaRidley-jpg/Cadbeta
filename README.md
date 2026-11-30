@@ -440,3 +440,7 @@ T: "Ask me questions to 4x the map and make this just one quadrant".
 ## Segment enemies: Star Fox paths (2026-11-30)
 T: "I struggled to get to the end due to things circling behind and hovering they should reset like starfox".
 Segment enemies now fly scripted lane paths (come, hold station, pincer, overtake, peel off) and leave once past you. Nothing chases you. `docs/linear-segments.md`. Tests: dogfight 433.
+
+## T's sparkling green cards (2026-11-30)
+T: "Cards in 1.0 continue work" + "I understand yes portal reward".
+Clear a portal: pick 1 of 2 green cards (PERFECT: 1 of 3). 4 slots, 7 cards (Burst Gatling, Mag Slug, Swarm Rockets, Lance, Slingshot, Flares, Overcharge), each with a cost; they last one run. `docs/green-cards.md`.

@@ -1547,6 +1547,125 @@ func _ready() -> void:
 	check(sf_held, "fighters hold station ahead of you, then peel off")
 	df.rail_s = df.rail_total() + 1.0
 	df._rail_tick(0.1)
+	df.card_offer = []
+	# T's SPARKLING GREEN CARDS (2026-11-30): "Cards in 1.0" + "yes portal reward"
+	var cd_rng := RandomNumberGenerator.new()
+	cd_rng.seed = 5
+	var cd_off: Array = DfCards.offer({}, 2, cd_rng)
+	check(cd_off.size() == 2 and DfCards.slot_of(cd_off[0]) != DfCards.slot_of(cd_off[1]), "a card offer: 2 cards from different slots")
+	var cd_off3: Array = DfCards.offer({"GUN": "gatling"}, 3, cd_rng)
+	check(cd_off3.size() == 3 and not cd_off3.has("gatling"), "a PERFECT offer: 3 cards, none you hold")
+	df.cards = {}
+	df._enter_rail()
+	df.rail_s = df.rail_total() + 1.0
+	df._rail_tick(0.1)
+	check(df.card_offer.size() >= 2, "a cleared portal offers green cards (%d)" % df.card_offer.size())
+	var cd_t0: float = df.sim_time
+	df._process(1.0 / 30.0)
+	check(df.sim_time == cd_t0, "the world waits while you pick a card")
+	var cd_id: String = df.card_offer[0]
+	df.pick_card(0)
+	check(df.has_card(cd_id) and df.card_offer.is_empty(), "a pick holds the card (%s)" % cd_id)
+	df.cards = {}
+	df.give_card("gatling")
+	df.give_card("slug")
+	check(df.cards.size() == 1 and df.has_card("slug") and not df.has_card("gatling"), "one card per slot: SLUG replaced GATLING")
+	df.give_card("sling")
+	df.give_card("flare")
+	check(df.has_card("flare") and not df.has_card("sling"), "spin cards never stack (one SPIN slot)")
+	# OVERCHARGE
+	df.cards = {}
+	var cd_ct: float = df.laser_charge_time()
+	df.give_card("overcharge")
+	check(df.laser_charge_time() < cd_ct * 0.7 and df.boost_cap() == DfCards.OVER_BOOST_CAP, "OVERCHARGE: a faster laser, a 65 boost meter")
+	# LANCE
+	df.cards = {}
+	df.give_card("lance")
+	check(df.laser_charge_time() > cd_ct * 1.4, "LANCE charges slower")
+	df.enemies.clear()
+	for cd_k in 3:
+		var cd_e := DfPlane.new()
+		cd_e.setup("fighter", df.visor_pos() + df.player.forward() * (200.0 + 150.0 * cd_k), 0.0)
+		df.enemies.append(cd_e)
+	var cd_kills: int = df.kills
+	df._fire_lance()
+	df._lance_step()
+	check(df.kills - cd_kills == 3 and df.lance_t > 0.0, "LANCE: one shot downs 3 jets in a line (%d)" % (df.kills - cd_kills))
+	# SWARM ROCKETS
+	df.cards = {}
+	df.give_card("rockets")
+	df.enemies.clear()
+	df.projectiles.clear()
+	for cd_j in 3:
+		var cd_e2 := DfPlane.new()
+		cd_e2.setup("fighter", df.visor_pos() + df.player.forward() * 320.0 + df.player.right() * (cd_j - 1) * 70.0, 0.0)
+		df.enemies.append(cd_e2)
+	df.laser_target = df._find_laser_target()
+	cd_kills = df.kills
+	df.fire_laser()
+	var cd_r := 0
+	for cd_p in df.projectiles:
+		if cd_p.kind == "rocket":
+			cd_r += 1
+	for cd_i in 120:
+		df._projectiles_step(1.0 / 30.0)
+	check(cd_r == 3 and df.kills - cd_kills == 3, "SWARM ROCKETS: the laser fires 3 rockets, they down 3 jets (%d rockets, %d down)" % [cd_r, df.kills - cd_kills])
+	# MAG SLUG
+	df.cards = {}
+	df.give_card("slug")
+	df.enemies.clear()
+	df.projectiles.clear()
+	var cd_s := DfPlane.new()
+	cd_s.setup("fighter", df.player.position + df.player.forward() * 150.0, 0.0)
+	df.enemies.append(cd_s)
+	df._fire_player({"pos": cd_s.position, "vel": Vector3.ZERO})
+	var cd_mag := 0
+	for cd_i2 in 30:
+		df._projectiles_step(1.0 / 30.0)
+		for cd_p2 in df.projectiles:
+			if cd_p2.kind == "mag":
+				cd_mag = maxi(cd_mag, 1)
+	check(cd_mag > 0 and not cd_s.alive, "MAG SLUG: the slug bursts into magnet pellets and downs the jet")
+	# BURST GATLING: bursts, then it cools
+	df.cards = {}
+	df.give_card("gatling")
+	df.enemies.clear()
+	df.projectiles.clear()
+	var cd_g := DfPlane.new()
+	cd_g.setup("drone", df.player.position + df.player.forward() * 200.0, 0.0)
+	cd_g.hp = 1e9
+	df.enemies.append(cd_g)
+	df._fire_cd = 0.0
+	var cd_shots := 0
+	var cd_cooled := false
+	for cd_i3 in 33:
+		var cd_n0: int = df.projectiles.size()
+		df._guns_step(1.0 / 30.0)
+		cd_shots += df.projectiles.size() - cd_n0
+		if df._gat_cool > 0.0:
+			cd_cooled = true
+	check(cd_shots >= 18 and cd_cooled, "BURST GATLING: a fast burst (%d rounds in 1.1 s), then it cools" % cd_shots)
+	df.projectiles.clear()
+	# SLINGSHOT + FLARES
+	df.cards = {}
+	df.give_card("sling")
+	df.player.drift_boost_t = 0.0
+	df._on_spin()
+	check(df.player.drift_boost_t > 0.0 and df.player.roll_cd == DfCards.SLING_CD, "SLINGSHOT: a spin gives a short boost (longer spin cooldown)")
+	df.cards = {}
+	df.give_card("flare")
+	df.enemies.clear()
+	var cd_f := DfPlane.new()
+	cd_f.setup("fighter", df.player.position + df.player.forward() * 300.0, 0.0)
+	var cd_a := DfPlane.new()
+	cd_a.setup("kamikaze", df.player.position + df.player.forward() * 300.0, 0.0)
+	cd_a.skin = "akami"
+	df._on_spin()
+	check(df._enemy_target(cd_f) != df.player and df._enemy_target(cd_a) == df.player, "FLARES: jets chase the flares, aliens do not")
+	df.flare_t = 0.0
+	check(df._enemy_target(cd_f) == df.player, "the flares burn out: they find you again")
+	df.start(3)
+	check(df.cards.is_empty() and df.card_offer.is_empty(), "cards last one run (a new match clears them)")
 	# T (2026-11-30): "when you respawn you respawn in the tunnel" + the 3 audit fixes
 	df._enter_rail()
 	check(df.rail_on, "(in a segment again)")
