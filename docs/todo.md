@@ -11,6 +11,7 @@ Order = what I do next, top first. **P0** blocks shipping or is T's direct ask. 
 - Save has a version field (`SAVE_VERSION = 1`), but no migration code yet.
 
 ## P0: now
+0. **Shorts (side project, `docs/shorts.md`)**: ✅ S1 pipeline + first short. Next: T reviews `higher_call`; more scene kits per story; YouTube Shorts auto-upload (needs a Google OAuth app); a daily scheduled run.
 1. ✅ **KO replay: big cinematic wide shots** (slice 16c). Detail: `docs/dogfight-cinematics.md`.
 2. ✅ **iPhone web build** (slice 16i). Detail: `docs/web-build.md`.
 3. ✅ **Touch scrolling + Play app icons** (slice 16j, T's first phone notes). Detail: `docs/play-home-and-touch.md`.

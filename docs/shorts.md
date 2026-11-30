@@ -1,0 +1,43 @@
+# Shorts pipeline (fully Claude-run vertical videos)
+
+T: "I want to break down what he's using to make generated videos cause a lot of short stories are very viral right now" / "no it needs to be fully claude run" / visuals: "Claude pixel art" / location: "Folder in Cadbeta" / voice: "george".
+
+## What it does
+One story JSON in, one finished 1080x1920 / 30 fps / -14 LUFS MP4 out. No human step and no paid API.
+
+| Stage | Tool | File |
+|---|---|---|
+| Script | Claude writes `stories/<name>.json` (formula below) | `tools/shorts/stories/` |
+| Voice | Kokoro 82M (ONNX, local), voice `bm_george`, speed 1.05 | `make_short.py tts()` |
+| Word timing | faster-whisper `small.en` word timestamps; fallback = spread by letters | `align()` |
+| Pictures | Pixel art drawn by code at 180x320, scaled 6x nearest | `scenes.py` |
+| Captions | One word at a time, own 5x7 bold pixel font, colour per keyword, pop on entry | `pixfont.py` |
+| Music | Generated pad + sub (tense Dm-Bb-Gm-A, then warm Bb-F-C-Dm from `warm_line`), 50 bpm heart pulse in the tense part, ducked under the voice | `audio.py` |
+| SFX | Generated: whoosh, thud, boom, ding, riser, tick, mg; prop-engine drone under flight shots | `audio.py` |
+| Mix / export | Two-pass ffmpeg loudnorm (-14 LUFS, TP -1.5), x264 CRF 16, AAC 192k, + `.srt` | `main()` |
+
+Run: `bash tools/shorts/setup.sh` once, then `python3 tools/shorts/make_short.py tools/shorts/stories/higher_call.json`. Output in `build/shorts/` (ignored). `--still=1,3.5` writes PNG stills only (fast art check). The voice clips and timeline are cached, so art-only changes re-render in about 1 min.
+
+## Story JSON knobs
+- Top: `voice`, `speed`, `warm_line` (music turns warm here), `music_vol` (0.16), `engine_vol`, `sfx_vol` per name, `lead`, `tail`.
+- Line: `text` (captions), `say` (what the voice reads, e.g. "B seventeen" for "B-17"), `hl` {word: red|yellow|cyan|green|white}, `pause` (extra seconds after).
+- Shot: `at` (caption word index where the cut lands), `scene`, `cam` [cx, cy, z0, z1] or 6 values (from/to), `ease`, `punch` (zoom kick on the cut, default on), `flash` (default on), `fx` (`ring:x:y:r`, `shake`, `lines`, `vignette`), `sfx` (`name` or `name:offset`), `pal` (day | dusk | memory | dark), `card`, `title`.
+- Scenes: `sky bomber fighter_in escort peel gunsight parachute duo portrait pair paper medal`. Portrait `who`: stigler, brown, commander, old_brown, old_stigler; `expr`: neutral stern sad wide smile; `salute` (start point 0..1); `bg: cockpit`; `talk`; `gaze`.
+
+## The viral formula (from T's reference video, 2026-11-29)
+1. Paradox hook in the first 4 s.
+2. Lines of 1-8 words, ~3 words/s, 0.3 s gaps.
+3. A callback (an image or phrase that comes back changed).
+4. A pattern break near 70% ("So he does the strangest thing...").
+5. **Loop ending:** the last line runs straight into the first line, and the last shot matches the first, so a replay feels seamless.
+6. A cut every ~1.1-2 s, a whoosh on cuts, a ring on the detail the voice names.
+
+## First short: `higher_call.json` (67.8 s, 36 shots)
+Franz Stigler escorts Charlie Brown's B-17 "Ye Olde Pub" out of Germany, 20 Dec 1943. Loop: "...neither man ever forgot the moment" -> "He had the bomber dead in his sights."
+Checked: the final mix transcribes word for word; -14.2 LUFS, true peak -1.3 dB; frames looked at every 2.5 s.
+Fact risk: "one more kill and he wins the Knight's Cross" is the popular telling. Some sources give a different count. Check before you post.
+
+## Limits
+- Posting is NOT automatic: TikTok / Instagram need an approved developer app for API upload. YouTube Shorts can be automated with a Google OAuth app (not built).
+- Art is code: each new story needs new scenes or reuse of these. The faces share one base, so young Brown and Stigler differ only by headset / goggles / collar.
+- Render: ~1 min for 68 s on this container (2 cores).

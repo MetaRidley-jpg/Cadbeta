@@ -1,0 +1,618 @@
+{
+ "title": "The ace who saluted",
+ "voice": "bm_george",
+ "speed": 1.05,
+ "warm_line": 9,
+ "lines": [
+  {
+   "text": "He had the bomber dead in his sights. And he saluted it.",
+   "hl": {
+    "sights.": "red",
+    "saluted": "yellow"
+   },
+   "shots": [
+    {
+     "scene": "gunsight",
+     "cam": [
+      0,
+      10,
+      1.0,
+      1.12
+     ],
+     "punch": false,
+     "flash": false
+    },
+    {
+     "at": 8,
+     "scene": "portrait",
+     "who": "stigler",
+     "bg": "cockpit",
+     "salute": 0.25,
+     "expr": "neutral",
+     "sfx": [
+      "whoosh"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "December 1943. A B-17 limps out of Germany.",
+   "say": "December, nineteen forty-three. A B seventeen limps out of Germany.",
+   "hl": {
+    "1943.": "yellow",
+    "B-17": "cyan"
+   },
+   "shots": [
+    {
+     "scene": "sky",
+     "title": "1943",
+     "cam": [
+      0,
+      0,
+      1.0,
+      1.0
+     ],
+     "sfx": [
+      "boom"
+     ]
+    },
+    {
+     "at": 2,
+     "scene": "bomber",
+     "cam": [
+      10,
+      20,
+      1.5,
+      1.0
+     ],
+     "sfx": [
+      "whoosh"
+     ],
+     "fx": [
+      "lines"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "The nose is shot away. One engine is dead. The tail gunner is gone.",
+   "hl": {
+    "nose": "red",
+    "dead.": "red",
+    "gone.": "red"
+   },
+   "shots": [
+    {
+     "scene": "bomber",
+     "cam": [
+      44,
+      2,
+      3.4,
+      3.0
+     ],
+     "fx": [
+      "ring:44:-1:6"
+     ],
+     "sfx": [
+      "whoosh"
+     ]
+    },
+    {
+     "at": 5,
+     "scene": "bomber",
+     "cam": [
+      22,
+      2,
+      3.4,
+      3.0
+     ],
+     "fx": [
+      "ring:24:1:7",
+      "shake"
+     ],
+     "sfx": [
+      "thud"
+     ]
+    },
+    {
+     "at": 9,
+     "scene": "bomber",
+     "cam": [
+      -42,
+      -4,
+      3.0,
+      3.4
+     ],
+     "fx": [
+      "ring:-48:0:5"
+     ],
+     "sfx": [
+      "whoosh"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "Half the crew is bleeding. The pilot is twenty-one.",
+   "hl": {
+    "bleeding.": "red",
+    "twenty-one.": "yellow"
+   },
+   "shots": [
+    {
+     "scene": "bomber",
+     "cam": [
+      -12,
+      0,
+      2.4,
+      2.8
+     ]
+    },
+    {
+     "at": 5,
+     "scene": "portrait",
+     "who": "brown",
+     "bg": "cockpit",
+     "expr": "wide",
+     "sfx": [
+      "whoosh"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "Then a German fighter slides up beside them.",
+   "hl": {
+    "fighter": "red"
+   },
+   "shots": [
+    {
+     "scene": "fighter_in",
+     "cam": [
+      -10,
+      14,
+      1.6,
+      1.76
+     ],
+     "ease": false,
+     "sfx": [
+      "whoosh:0.4"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "Franz Stigler. One more kill, and he wins the Knight's Cross.",
+   "hl": {
+    "Stigler.": "yellow",
+    "kill,": "red",
+    "Knight's": "yellow",
+    "Cross.": "yellow"
+   },
+   "shots": [
+    {
+     "scene": "portrait",
+     "who": "stigler",
+     "bg": "cockpit",
+     "expr": "stern",
+     "card": "FRANZ STIGLER",
+     "sfx": [
+      "thud"
+     ]
+    },
+    {
+     "at": 9,
+     "scene": "medal",
+     "sfx": [
+      "ding"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "He looks through the holes. He can see the crew. Wounded. Helpless.",
+   "hl": {
+    "holes.": "red",
+    "Helpless.": "red"
+   },
+   "shots": [
+    {
+     "scene": "escort",
+     "cam": [
+      -2,
+      18,
+      2.6,
+      2.9
+     ],
+     "fx": []
+    },
+    {
+     "at": 5,
+     "scene": "bomber",
+     "cam": [
+      -10,
+      -1,
+      3.2,
+      3.6
+     ],
+     "fx": [
+      "ring:-10:-1:16"
+     ],
+     "sfx": [
+      "whoosh"
+     ]
+    },
+    {
+     "at": 10,
+     "scene": "portrait",
+     "who": "brown",
+     "bg": "cockpit",
+     "expr": "sad",
+     "sfx": [
+      "thud"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "And he remembers his commander. Shoot a man in a parachute, and I will shoot you myself.",
+   "hl": {
+    "parachute,": "cyan",
+    "myself.": "red"
+   },
+   "shots": [
+    {
+     "scene": "portrait",
+     "who": "stigler",
+     "bg": "cockpit",
+     "expr": "neutral",
+     "gaze": [
+      2,
+      -2
+     ]
+    },
+    {
+     "at": 3,
+     "scene": "portrait",
+     "who": "commander",
+     "pal": "memory",
+     "expr": "stern",
+     "talk": true,
+     "sfx": [
+      "whoosh"
+     ],
+     "fx": [
+      "vignette"
+     ]
+    },
+    {
+     "at": 10,
+     "scene": "parachute",
+     "pal": "memory",
+     "fx": [
+      "vignette"
+     ]
+    },
+    {
+     "at": 11,
+     "scene": "portrait",
+     "who": "commander",
+     "pal": "memory",
+     "expr": "stern",
+     "talk": true,
+     "cam": [
+      0,
+      20,
+      1.5,
+      1.7
+     ],
+     "fx": [
+      "vignette",
+      "shake"
+     ],
+     "sfx": [
+      "boom"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "To Stigler, this bomber is a parachute.",
+   "hl": {
+    "parachute.": "cyan"
+   },
+   "shots": [
+    {
+     "scene": "bomber",
+     "cam": [
+      0,
+      20,
+      1.92,
+      1.6
+     ],
+     "sfx": [
+      "whoosh"
+     ]
+    },
+    {
+     "at": 5,
+     "scene": "parachute",
+     "sfx": [
+      "thud"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "So he does the strangest thing of the war.",
+   "hl": {
+    "strangest": "yellow"
+   },
+   "shots": [
+    {
+     "scene": "portrait",
+     "who": "stigler",
+     "bg": "cockpit",
+     "expr": "neutral",
+     "cam": [
+      0,
+      30,
+      1.0,
+      1.6
+     ],
+     "punch": false,
+     "ease": false,
+     "sfx": [
+      "riser"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "He tucks in close, so the guns on the coast won't fire. He becomes a shield.",
+   "hl": {
+    "guns": "red",
+    "shield.": "yellow"
+   },
+   "pause": 0.15,
+   "shots": [
+    {
+     "scene": "escort",
+     "cam": [
+      -4,
+      14,
+      1.6,
+      1.4
+     ],
+     "sfx": [
+      "whoosh"
+     ]
+    },
+    {
+     "at": 4,
+     "scene": "escort",
+     "coast": true,
+     "ground": 60,
+     "cam": [
+      0,
+      80,
+      1.0,
+      1.0
+     ],
+     "fx": [
+      "ring:-22:94:30"
+     ],
+     "sfx": [
+      "whoosh"
+     ]
+    },
+    {
+     "at": 12,
+     "scene": "escort",
+     "coast": true,
+     "ground": 80,
+     "cam": [
+      -4,
+      14,
+      1.3,
+      1.5
+     ],
+     "fx": [
+      "ring:-8:24:20"
+     ],
+     "sfx": [
+      "thud"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "All the way out to the sea. Then he salutes, and turns for home.",
+   "hl": {
+    "sea.": "cyan",
+    "salutes,": "yellow",
+    "home.": "yellow"
+   },
+   "shots": [
+    {
+     "scene": "escort",
+     "sea": true,
+     "ground": 70,
+     "pal": "dusk",
+     "cam": [
+      0,
+      30,
+      1.6,
+      1.44
+     ]
+    },
+    {
+     "at": 7,
+     "scene": "portrait",
+     "who": "stigler",
+     "bg": "cockpit",
+     "pal": "dusk",
+     "salute": 0.1,
+     "sfx": [
+      "whoosh"
+     ]
+    },
+    {
+     "at": 10,
+     "scene": "peel",
+     "sea": true,
+     "ground": 70,
+     "pal": "dusk",
+     "cam": [
+      0,
+      30,
+      1.6,
+      1.6
+     ],
+     "sfx": [
+      "whoosh:0.2"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "He tells no one. It could have got him shot.",
+   "hl": {
+    "shot.": "red"
+   },
+   "shots": [
+    {
+     "scene": "portrait",
+     "who": "stigler",
+     "pal": "dark",
+     "expr": "sad",
+     "fx": [
+      "vignette"
+     ],
+     "sfx": [
+      "thud"
+     ]
+    },
+    {
+     "at": 4,
+     "scene": "portrait",
+     "who": "commander",
+     "pal": "dark",
+     "expr": "stern",
+     "fx": [
+      "vignette"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "Decades later, the American pilot goes looking for him.",
+   "hl": {
+    "Decades": "yellow"
+   },
+   "shots": [
+    {
+     "scene": "portrait",
+     "who": "old_brown",
+     "pal": "dusk",
+     "expr": "neutral",
+     "gaze": [
+      -2,
+      0
+     ],
+     "sfx": [
+      "whoosh"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "He puts a notice in a newsletter for old German pilots. A letter comes back. I was the one.",
+   "hl": {
+    "newsletter": "cyan",
+    "one.": "yellow"
+   },
+   "shots": [
+    {
+     "scene": "paper",
+     "mode": "ad",
+     "lines": [
+      "LOOKING FOR THE",
+      "109 PILOT WHO",
+      "SAVED MY B-17.",
+      "20 DEC 1943"
+     ],
+     "sfx": [
+      "whoosh"
+     ]
+    },
+    {
+     "at": 11,
+     "scene": "paper",
+     "mode": "letter",
+     "type": "DEAR|CHARLIE,||I WAS|THE ONE.",
+     "type_time": 2.2,
+     "sfx": [
+      "tick",
+      "tick:0.15",
+      "tick:0.3",
+      "tick:0.45",
+      "tick:0.6",
+      "tick:0.75",
+      "tick:1.2",
+      "tick:1.35",
+      "tick:1.5",
+      "tick:1.65",
+      "tick:1.8",
+      "tick:1.95"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "They become close friends. They die the same year, months apart.",
+   "hl": {
+    "friends.": "yellow"
+   },
+   "shots": [
+    {
+     "scene": "pair",
+     "pal": "dusk",
+     "sfx": [
+      "ding"
+     ]
+    },
+    {
+     "at": 4,
+     "scene": "duo",
+     "pal": "dusk",
+     "cam": [
+      0,
+      10,
+      1.6,
+      1.4
+     ]
+    }
+   ]
+  },
+  {
+   "text": "And neither man ever forgot the moment...",
+   "hl": {
+    "moment...": "yellow"
+   },
+   "shots": [
+    {
+     "scene": "escort",
+     "pal": "dusk",
+     "cam": [
+      -4,
+      14,
+      1.5,
+      1.8
+     ],
+     "wave": 1
+    }
+   ]
+  }
+ ]
+}

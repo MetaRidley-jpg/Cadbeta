@@ -483,3 +483,10 @@ T: "Also I'm interested in a horizontal layout test" / "Landscape test".
 - The autopilot check now passes on "a wave cleared OR 6+ kills over 3 seeds" (random weather made it flaky; it gates every deploy).
 - Tests: dogfight 352.
 
+
+## Shorts S1: fully Claude-run pixel-art shorts (2026-11-30)
+T: "I want to break down what he's using to make generated videos cause a lot of short stories are very viral right now" / "no it needs to be fully claude run" / "george".
+- Side project in `tools/shorts/` (not part of the game, not in the web export). Story JSON -> Kokoro voice (`bm_george`) -> whisper word timing -> code pixel art (180x320 x6) -> generated music + SFX -> 1080x1920 MP4 at -14 LUFS. Detail: `docs/shorts.md`.
+- First short `higher_call.json` (Stigler / Brown, 1943): 67.8 s, 36 shots, loop ending. Final mix transcribes word for word.
+- Environment: added hosts `files.catbox.moe`, `huggingface.co`, `us.aws.cdn.hf.co` to the Default cloud environment.
+- Game tests not affected (no game file changed).
