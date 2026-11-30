@@ -1234,6 +1234,11 @@ func _debug_setup() -> void:
 			df.player.pitch = -0.35
 			df.player.vel = df.player.forward() * df.player.speed
 			df._update_camera(0.0)
+		if args.has("dfhex"):     # screenshots of T's hex completion panel: some progress + 2 allies
+			df.bases_down = [0, 1, 2]
+			df.portals_done = [2]
+			df._add_ally("IRON SHRIKE")
+			df._add_ally("ASH MANTIS")
 		if args.has("dfhurt"):    # screenshots of T's HUD states: --dfhurt=hp,shield
 			var hv: PackedStringArray = String(args.dfhurt).split(",")
 			df.player.max_hp = 100.0      # --dfgod sets 1e9: the bar would read empty

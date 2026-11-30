@@ -132,6 +132,10 @@ const BOOST_FOV := [70.0, 82.0, 90.0, 104.0]
 @onready var boost_bar: ProgressBar = %BoostBar
 var sheath_meter: DfSheathMeter    # T's katana laser meter (under the bars)
 var minimap: DfMinimap
+var hex_panel: DfHexPanel
+var _ace_beaten_run := false      # the hex panel's 2nd square
+var hard_done := false            # 1.0 item 5 (the hard section) sets it
+var final_done := false           # 1.0 item 6 (the final boss) sets it
 var progress_label: Label         # "BASES n/4 · PORTALS n/4" (1.0 run progress)
 const HUD_MAX_W := 760.0          # wide screens: the top HUD block stays this wide (top-left)
 var status_bars: DfStatusBars      # T's 3-row HUD (shield / hull / boost); the old bars are hidden
@@ -255,6 +259,9 @@ func _ready() -> void:
 	progress_label.size_flags_horizontal = Control.SIZE_SHRINK_END
 	progress_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sheath_meter.add_sibling(progress_label)
+	hex_panel = DfHexPanel.new()                     # T's hex panel = run completion (phone: right of the minimap)
+	hex_panel.game = self
+	hud.add_child(hex_panel)
 	minimap = DfMinimap.new()                        # T: "between buttons and top right on pc"
 	minimap.game = self
 	hud.add_child(minimap)
@@ -350,6 +357,9 @@ func start(seed_value := -1) -> void:
 	_aces_out.clear()
 	bases_down.clear()
 	portals_done.clear()
+	_ace_beaten_run = false
+	hard_done = false
+	final_done = false
 	killed_by_ace = {}
 	allies.clear()
 	_allies_joined.clear()
@@ -739,6 +749,7 @@ func _ace_down(e: DfPlane) -> void:
 		if a.name == ad.name:
 			Game.df_aces.erase(a)
 	Game.df_aces_beaten.append({"name": ad.name, "rank": int(ad.rank)})
+	_ace_beaten_run = true
 	score += 500.0 * int(ad.rank)
 	_pilot_kill_t = 1.5
 	_shake = maxf(_shake, 0.8)
@@ -3873,12 +3884,45 @@ func _update_hud(delta: float) -> void:
 	if top_box != null:
 		var wide: bool = hud.size.x > hud.size.y * 1.05
 		top_box.offset_right = -(hud.size.x - HUD_MAX_W) if wide and hud.size.x > HUD_MAX_W else -12.0   # -12 = the scene's margin
-	if minimap != null:                              # phone: above the buttons; PC: top right
+	if minimap != null:
 		var mz := DfMinimap.SIZE
-		if Game.is_phone():                          # T: "Map in bottom middle on mobile"
-			minimap.position = Vector2(roundf((hud.size.x - mz) * 0.5), hud.size.y - mz - 18.0)
+		if Game.is_phone():
+			# T (2026-11-30): "meters should be scaled to a quarter of the screen and placed in the
+			# center above the minimap. move mini map slightly to left and put the hex icon grid i
+			# designed on the right". A bottom-centre cluster: [katana] / [bars] / [map | hexes].
+			# narrow (portrait): the cluster fits the gap between the stick and the buttons
+			var wide2: bool = hud.size.x > hud.size.y * 1.05
+			var k := 1.0 if wide2 else 0.82
+			var ms := mz * k
+			var cx := roundf(hud.size.x * 0.5)
+			if not wide2:
+				cx = minf(cx, hud.size.x - 288.0 - 8.0 - ms - 5.0)       # the LASER / DRIFT buttons start ~288 from the right
+			var my := hud.size.y - ms - 18.0
+			minimap.scale = Vector2(k, k)
+			minimap.position = Vector2(cx - ms - 5.0, my)
+			if hex_panel != null:
+				hex_panel.visible = true
+				hex_panel.size = Vector2(ms * 1.05, ms)
+				hex_panel.position = Vector2(cx + 5.0, my)
+			var qw := roundf(hud.size.x * 0.25)
+			if status_bars != null:
+				if status_bars.get_parent() != hud:
+					status_bars.reparent(hud)
+				status_bars.size = Vector2(qw, status_bars.custom_minimum_size.y)
+				status_bars.position = Vector2(cx - qw * 0.5, my - status_bars.size.y - 12.0)
+			if sheath_meter != null:
+				if sheath_meter.get_parent() != hud:
+					sheath_meter.reparent(hud)
+				sheath_meter.size = Vector2(qw, 26.0)
+				sheath_meter.position = Vector2(cx - qw * 0.5, my - (status_bars.size.y if status_bars else 0.0) - 12.0 - 32.0)
+			if progress_label != null:
+				progress_label.visible = false               # the hex panel shows it
 		else:                                        # T: top right on PC (under ENEMIES LEFT)
 			minimap.position = Vector2(hud.size.x - mz - 14.0, 235.0)
+			if hex_panel != null:
+				hex_panel.visible = true
+				hex_panel.size = Vector2(mz * 1.05, mz)
+				hex_panel.position = Vector2(hud.size.x - mz * 2.2 - 24.0, 235.0)
 	if status_bars != null:
 		status_bars.set_values(player.shield / DfPlane.SHIELD_MAX, player.hp / player.max_hp, _hull_ghost / player.max_hp, player.boost / 100.0)
 	_msg_t -= real

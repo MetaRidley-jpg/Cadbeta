@@ -21,7 +21,7 @@ func _ready() -> void:
 		_tex = load(BLADE)
 	elif FileAccess.file_exists(ProjectSettings.globalize_path(BLADE)):
 		_tex = ImageTexture.create_from_image(Image.load_from_file(ProjectSettings.globalize_path(BLADE)))
-	custom_minimum_size = Vector2(366, 52)   # 2x pixels
+	custom_minimum_size = Vector2(183, 26)   # 1x pixels (it scales to its size)
 	size_flags_horizontal = Control.SIZE_SHRINK_END     # right side: clear of the ALT label
 
 func set_values(c: float, r: bool, cy: bool) -> void:
@@ -38,8 +38,9 @@ func _draw() -> void:
 		return
 	var tw := _tex.get_width()
 	var th := _tex.get_height()
-	var sc := floorf(size.y / th) if size.y >= th else size.y / th
-	sc = maxf(sc, 1.0)
+	var sc := minf(size.x / tw, size.y / th)     # fit the box (a quarter of the screen on phones)
+	if sc >= 1.0:
+		sc = floorf(sc)
 	var o := Vector2(0, roundf((size.y - th * sc) * 0.5))
 	var blade_w := tw - HILT_W
 	# the whole blade, dark (uncharged)
