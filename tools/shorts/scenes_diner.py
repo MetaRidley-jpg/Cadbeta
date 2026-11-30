@@ -211,7 +211,7 @@ def phone(img, a, t, u, cam, pal):
     c.rect(-80, -150, 80, 170, hexc("#121216"), INK)
     c.rect(-72, -136, 72, 156, hexc("#f4f4f2"))
     c.ell(-52, -112, 12, 12, YEL)
-    text_w(c, "D", -52, -118, 1, RED)
+    text_w(c, a.get("handle", "DENNYS")[0], -52, -118, 1, RED)
     text_w(c, a.get("handle", "DENNYS"), -34, -116, 1, hexc("#202024"), center=False)
     full = a.get("type", "")
     lt = a.get("_t", t)

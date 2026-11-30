@@ -1,0 +1,90 @@
+{
+ "title": "The game they called a lie",
+ "genre": "gaming",
+ "voice": "bm_george",
+ "speed": 1.1,
+ "warm_line": 6,
+ "sources": [
+  "https://gamesradar.com/advertising-standards-agency-concludes-that-no-mans-sky-did-not-mislead-gamers",
+  "https://www.engadget.com/2016/11/30/no-mans-sky-steam-asa-investigation/",
+  "https://pcgamer.com/no-mans-sky-planned-a-very-light-multiplayer-that-was-spiked-before-launch",
+  "https://www.nomanssky.com/2018/05/no-mans-sky-next-multiplayer-and-release-date/",
+  "https://www.nomanssky.com/2026/09/no-mans-sky-cosmos/",
+  "https://wccftech.com/hello-games-no-mans-sky-10th-anniversary-cosmos-update/",
+  "https://store.steampowered.com/app/275850/No_Mans_Sky/"
+ ],
+ "claims": [
+  "Launch Aug 2016; UK ASA investigated the Steam page after 23 complaints and ruled 30 Nov 2016 it was not misleading (GamesRadar, Engadget).",
+  "Death threats and bomb warnings at the studio (Murray, Guardian interview via PC Gamer). Murray admitted 'mistakes'.",
+  "Multiplayer was cut before launch; NEXT added it free on 24 July 2018 (PC Gamer, nomanssky.com).",
+  "Cosmos 7.0, 9 Sept 2026, 10th anniversary: own a space station; 40 major updates since launch, all free (nomanssky.com, Wccftech).",
+  "Steam recent reviews: Overwhelmingly Positive (97% at time of research). Number moves; the script says 'overwhelmingly positive'.",
+  "NOT used (unverified): Murray 'went silent'; the 2013 office flood."
+ ],
+ "lines": [
+  {"text": "In 2016, the internet called this game a lie. Ten years later, it's the comeback of the decade.",
+   "say": "In twenty sixteen, the internet called this game a lie. Ten years later, it's the comeback of the decade.",
+   "hl": {"lie.": "red", "comeback": "green"},
+   "shots": [
+    {"scene": "space", "punch": false, "flash": false},
+    {"at": 7, "scene": "stamp", "head": "NO MAN'S SKY", "text": "A LIE?", "delay": 0.05, "sfx": ["thud:0.05"]},
+    {"at": 9, "scene": "station", "sfx": ["whoosh"]}]},
+
+  {"text": "No Man's Sky promised eighteen quintillion planets.",
+   "hl": {"eighteen": "yellow", "quintillion": "yellow"},
+   "shots": [
+    {"scene": "planets", "punch": false, "sfx": ["riser"]}]},
+
+  {"text": "At launch, the worlds felt empty. And one thing was missing: playing together.",
+   "hl": {"empty.": "red", "together.": "cyan"},
+   "shots": [
+    {"scene": "surface", "tumbleweed": true, "sfx": ["whoosh"]},
+    {"at": 6, "scene": "surface", "pk": 1, "cam": [0, 60, 1.6, 2.0]}]},
+
+  {"text": "The backlash is brutal. The studio gets death threats, and bomb warnings.",
+   "hl": {"brutal.": "red", "threats,": "red", "bomb": "red"},
+   "shots": [
+    {"scene": "phone", "handle": "THE INTERNET", "type": "REFUND.|LIAR.|SCAM.", "type_time": 0.8, "roast": true, "fx": ["shake"], "sfx": ["thud"]},
+    {"at": 4, "scene": "news", "lines": ["DEATH THREATS", "BOMB WARNINGS"], "fx": ["shake"], "sfx": ["boom"]}]},
+
+  {"text": "A UK ad watchdog investigates. Verdict: the ads were not misleading.",
+   "hl": {"watchdog": "cyan", "not": "green"},
+   "shots": [
+    {"scene": "stamp", "head": "THE ADS", "text": "UNDER REVIEW", "delay": 0.4, "sfx": ["thud:0.4"]},
+    {"at": 5, "scene": "stamp", "head": "THE ADS", "text": "NOT MISLEADING", "delay": 0.3, "sfx": ["ding:0.3"]}]},
+
+  {"text": "Creator Sean Murray admits mistakes. Then the team just keeps working.",
+   "hl": {"mistakes.": "yellow", "working.": "green"},
+   "shots": [
+    {"scene": "portrait", "who": "sean", "pal": "dark", "expr": "sad", "card": "SEAN MURRAY", "sfx": ["whoosh"]},
+    {"at": 5, "scene": "studio", "sfx": ["whoosh"]}]},
+
+  {"text": "In 2018, a free update adds multiplayer.",
+   "say": "In twenty eighteen, a free update adds multiplayer.",
+   "hl": {"free": "green", "multiplayer.": "cyan"},
+   "shots": [
+    {"scene": "space", "ships": 4, "pk": 1, "sfx": ["whoosh"]}]},
+
+  {"text": "Then another. And another. Forty major updates. All free.",
+   "hl": {"Forty": "yellow", "free.": "green"},
+   "shots": [
+    {"scene": "counter", "to": 40, "count_time": 3.0, "punch": false,
+     "sfx": ["tick", "tick:0.3", "tick:0.6", "tick:0.9", "tick:1.2", "tick:1.5", "tick:1.8", "tick:2.1", "tick:2.4", "ding:3.0"]}]},
+
+  {"text": "For its tenth birthday, you can own a space station.",
+   "hl": {"tenth": "yellow", "station.": "cyan"},
+   "shots": [
+    {"scene": "station", "owned": true, "cam": [0, -10, 0.8, 1.1], "sfx": ["ding"]}]},
+
+  {"text": "Its recent Steam reviews? Overwhelmingly positive.",
+   "hl": {"Overwhelmingly": "green", "positive.": "green"},
+   "shots": [
+    {"scene": "reviews", "big": "LOVED", "labels": ["", "", "", "", ""], "sfx": ["riser"]}]},
+
+  {"text": "They didn't win the argument. They won by shipping.",
+   "hl": {"argument.": "red", "shipping.": "green"},
+   "shots": [
+    {"scene": "space", "ships": 1, "pk": 2},
+    {"at": 5, "scene": "card", "big": ["THE MORAL:", "DELIVER,", "DON'T DEFEND."], "scale": 2, "col": "#f2c94c", "sfx": ["ding"]}]}
+ ]
+}

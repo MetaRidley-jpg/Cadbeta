@@ -145,7 +145,7 @@ def stamp(img, a, t, u, cam, pal):
     text_w(c, a.get("head", "TETRIS"), 0, -86, 2, INK)
     for j in range(12):
         c.rect(-60, -60 + j * 10, -60 + 110 * (0.5 + 0.5 * hsh(j, 3)), -58 + j * 10, hexc("#a89a80"))
-    stamp_text(img, a.get("text", "PROPERTY OF THE STATE"), W // 2, H // 2 + 10, 1, 12, SOVRED,
+    stamp_text(img, a.get("text", "PROPERTY OF THE STATE"), W // 2, H // 2 + 10, a.get("sc", 2), 12, SOVRED,
                (lt(a, t) - a.get("delay", 0.4)) * 2)
 
 
