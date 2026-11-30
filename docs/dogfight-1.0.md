@@ -8,7 +8,7 @@ A stranger opens the link, learns the controls, plays a run with a beginning, mi
 
 ## The run (target)
 1. Free flight in the diamond. Waves follow you; aces and allies.
-2. T: "a full run to be all bosses all portals" (per run, nothing carries over). Beat the boss on each base: gunship (top) ✅, Queen (right) ✅, Sky Isles boss (left) ✅ THE MILLSTONE, zone 4 boss (bottom) ❌. AND clear each zone's portal (linear segment): Sky Isles ✅, islands ❌, hive ❌, zone 4 ❌.
+2. T: "a full run to be all bosses all portals" (per run, nothing carries over). Beat the boss on each base: gunship (top) ✅, Queen (right) ✅, Sky Isles boss (left) ✅ THE MILLSTONE, zone 4 boss (bottom) ✅ T's SNAKE DRAGON. AND clear each zone's portal (linear segment): Sky Isles ✅, islands ❌, hive ❌, zone 4 ❌.
 3. All 4 bases + all 4 portals -> the RAINBOW GATE opens (in the middle of the diamond).
 4. Through the gate: a SCRIPTED HARD linear section (fixed layout, hand-placed enemies, built on the rail system).
 5. FINAL BOSS -> victory, credits, a medal on your record.
