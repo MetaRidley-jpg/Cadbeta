@@ -526,3 +526,10 @@ T: "no tutorial for now but yes / fix the hex square / make buttons smaller mobi
 - **Wide radio box:** the same shape as the tall one (pilot left, tall text box right), 1180 x 214 UI units (~660 px wide on a 1280 screen).
 - Tutorial: still on the 1.0 list (item 8), not now.
 - Tests: dogfight 381 (+8: PC has no touch UI, hex ratio, wide order bars-under-map, bigger hexes, edge gap, 1.3 / 0.8 scale, tall hex clear of DRIFT).
+
+## Star Fox radio box (2026-11-30)
+T: "Text box smaller and centered look at star fox".
+- Landscape: the radio pop-up is the Star Fox 64 comm shape: a small pilot frame + a short text box, no dark panel behind, TOP centre (the bottom centre is the HUD cluster). `main.POPUP_SIZE` 720 x 124 UI units (~405 x 70 px on a 1280x720 screen), `POPUP_PILOT` 104 x 124, `POPUP_TOP` 20.
+- Bug found on the way: the box grew once at boot (before the small sizes applied) and a Control never shrinks by itself. `_radio_popup_tick` now holds it at `POPUP_SIZE`.
+- Cadavire's costume / equip lines are hidden while she is off (they added height under the radio text).
+- Tests: dogfight 382 (+1: small and centred). touch_test now reports 27 (the window is wide).

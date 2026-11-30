@@ -1649,6 +1649,8 @@ func _ready() -> void:
 	Game.radio_say("pop-up test")
 	main._radio_popup_tick(0.1)
 	check(ls_stage.visible and ls_stage.modulate.a > 0.9, "a radio line pops the box up")
+	var ls_vw: float = main.get_viewport_rect().size.x
+	check(ls_stage.size.y <= main.POPUP_SIZE.y + 0.5 and absf(ls_stage.position.x + ls_stage.size.x * 0.5 - ls_vw * 0.5) < 2.0, "landscape: the radio box is small and centred (Star Fox) (%s)" % str(ls_stage.size))
 	main.get_node("%DialogueBox").complete()
 	for k in 40:
 		main._radio_popup_tick(0.2)

@@ -413,3 +413,4 @@ T: "Ask me questions to 4x the map and make this just one quadrant".
 - Wide HUD: the minimap and T's hex panel sit bigger at the bottom centre, with the katana and the health bars under them.
 - Touch buttons: larger on a sideways phone, smaller on an upright one, gone on PC (keyboard: WASD / arrows, Shift boost, Space drift, Q/E roll, L laser).
 - T's hex panel redrawn to match his design. The wide radio box has the same shape as the tall one.
+- The radio box (landscape) is now small and top-centre, like the Star Fox 64 comm window.

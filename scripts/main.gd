@@ -96,9 +96,12 @@ func _ready() -> void:
 		pilot_portrait.custom_minimum_size = Vector2(150, 190)
 		pilot_portrait.game = %DogfightPage
 		%Portrait.add_sibling(pilot_portrait)
+		_popup_shape(landscape)
 	var fever_row := get_node_or_null("Root/Stage/HBox/StageRight/FeverRow") as Control
 	if fever_row:
 		fever_row.visible = Game.cadavire_on       # her Fever meter: off with her
+	%CostumeLabel.visible = Game.cadavire_on       # her costume lines too (they made the radio box tall)
+	%EquipLabel.visible = Game.cadavire_on
 	_debug_setup()
 	# T: focus on the dogfight. As the real start scene (not inside a test), boot straight
 	# into it; --tycoon skips this (screenshots of the old screens).
@@ -697,8 +700,8 @@ func set_minigame_mode(on: bool, which := "pool") -> void:
 	%TopBar.visible = not on
 	%NavBar.visible = not on
 	%Portrait.custom_minimum_size = Vector2(150, 190) if on else Vector2(250, 330)
-	%CostumeLabel.visible = not on
-	%EquipLabel.visible = not on
+	%CostumeLabel.visible = not on and Game.cadavire_on    # her labels: off with her (T)
+	%EquipLabel.visible = not on and Game.cadavire_on
 	for p in pages:
 		p.visible = false
 	%PoolPage.visible = on and which == "pool"
@@ -808,8 +811,8 @@ func _close_challenges_view() -> void:
 	%TopBar.visible = true
 	%NavBar.visible = true
 	%Portrait.custom_minimum_size = Vector2(250, 330)
-	%CostumeLabel.visible = true
-	%EquipLabel.visible = true
+	%CostumeLabel.visible = Game.cadavire_on
+	%EquipLabel.visible = Game.cadavire_on
 	_refresh_challenge_button()
 
 func close_challenges() -> void:
@@ -973,10 +976,13 @@ func _show_offline(amount: float, seconds: float) -> void:
 ## pop up box". Wider than tall: the game fills the whole screen; the pilot + RADIO box leaves the
 ## layout (top_level) and POPS UP over the game's top-left while a radio line plays, then fades
 ## out RADIO_HOLD s after it. Portrait: unchanged (the box sits at the top, always visible).
-## T (2026-11-30): "make wide text box the same ratio and shapes as the vertical one. wider =
-## better for that". Same shape as portrait (pilot left, tall text box right), stretched wide.
-## Units are UI units: a 1280x720 screen shows the UI at ~0.56, so 1180 wide = ~660 px.
-const POPUP_SIZE := Vector2(1180.0, 214.0)
+## T (2026-11-30): "make wide text box the same ratio and shapes as the vertical one", then
+## "Text box smaller and centered look at star fox". Star Fox 64 comms: a small framed portrait +
+## a short text box, no big panel behind, centred. The bottom centre is the HUD cluster, so it
+## sits TOP centre. UI units: a 1280x720 screen draws the UI at ~0.56 (720 wide = ~405 px).
+const POPUP_SIZE := Vector2(720.0, 124.0)
+const POPUP_PILOT := Vector2(104.0, 124.0)
+const POPUP_TOP := 20.0
 const RADIO_HOLD := 4.0
 var landscape := false
 var _radio_vis := 0.0
@@ -992,12 +998,15 @@ func _apply_orientation(force := 0) -> void:      # force: 1 landscape, -1 portr
 		stage.top_level = land
 		stage.custom_minimum_size = POPUP_SIZE if land else Vector2.ZERO
 		if land:
-			stage.position = Vector2(760.0 + 60.0, 24.0)   # right of the compact HUD block (DfGame.HUD_MAX_W = 760)
 			stage.size = POPUP_SIZE
+			stage.position = Vector2(roundf((sz.x - POPUP_SIZE.x) * 0.5), POPUP_TOP)   # top centre
+			stage.add_theme_stylebox_override("panel", StyleBoxEmpty.new())          # no dark panel behind
 			stage.modulate.a = 0.0
 		else:
+			stage.remove_theme_stylebox_override("panel")
 			stage.modulate.a = 1.0
 			stage.visible = true
+	_popup_shape(land)
 	if stage_box:
 		stage_box.vertical = false
 	var pages := get_node_or_null("Root/Pages") as Control
@@ -1038,6 +1047,19 @@ func _rotate_cover_update(land: bool) -> void:
 	if get_tree().paused != need and (need or _rotate_cover != null):
 		get_tree().paused = need
 
+## Landscape: the small Star Fox shape (short pilot frame + short text box). Portrait: as before.
+func _popup_shape(land: bool) -> void:
+	var dlg := get_node_or_null("Root/Stage/HBox/StageRight/DialogueBox") as Control
+	if dlg:
+		dlg.custom_minimum_size.y = POPUP_SIZE.y if land else 190.0
+	if pilot_portrait:
+		pilot_portrait.custom_minimum_size = POPUP_PILOT if land else Vector2(150, 190)
+	var stage := get_node_or_null("Root/Stage") as Control
+	if stage and land:
+		stage.reset_size()
+		stage.size = POPUP_SIZE
+		stage.position.x = roundf((get_viewport_rect().size.x - stage.size.x) * 0.5)
+
 func _on_radio_popup(_t: String) -> void:
 	_radio_vis = RADIO_HOLD
 
@@ -1048,6 +1070,9 @@ func _radio_popup_tick(delta: float) -> void:
 	var stage := get_node_or_null("Root/Stage") as Control
 	if stage == null:
 		return
+	if stage.size != POPUP_SIZE:      # a Control grows to its min size but never shrinks back by itself
+		stage.size = POPUP_SIZE
+		stage.position = Vector2(roundf((get_viewport_rect().size.x - stage.size.x) * 0.5), POPUP_TOP)
 	if %DialogueBox.is_busy():
 		_radio_vis = RADIO_HOLD
 	_radio_vis = maxf(0.0, _radio_vis - delta)
