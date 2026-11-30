@@ -430,3 +430,4 @@ T: "Ask me questions to 4x the map and make this just one quadrant".
 
 ## KO combo badge (2026-11-30)
 - Chain kills within 3 seconds: a big graffiti KO badge on the right counts them (x1, x2, ...), with a timer bar. Its colour climbs from red through yellow, green, cyan and purple as the chain grows. Each step adds a score bonus.
+- KO chains get harder (the timer shortens with each KO), the badge grows as the chain climbs, and from x10 the crowd cheers on every hit.

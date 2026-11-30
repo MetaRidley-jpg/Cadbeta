@@ -322,6 +322,7 @@ func start(seed_value := -1) -> void:
 	rail_on = false
 	seg = null
 	ko_combo = 0
+	ko_cheers = 0
 	_ko_last_t = -INF
 	rail_s = 0.0
 	rail_off = Vector2.ZERO
@@ -583,20 +584,34 @@ var _drg_beam_t := 0.2
 ## "KO x1, make it change color and escalate in gradient to higher counts". Every KO within
 ## KO_WINDOW s of the last adds 1 (DfKoBadge shows it, colours climb a stepped heat ramp).
 ## Each step past x1 adds KO_COMBO_BONUS of the kill's points.
+## T: "Meter timer shrinks as you go along": the window gets KO_WINDOW_STEP shorter per step
+## (KO_WINDOW_MIN floor). "cheers play if you hit rainbow and repeat for each hit": from x
+## KO_RAINBOW (the badge's rainbow tier) every KO plays the crowd cheer.
 const KO_WINDOW := 3.0
+const KO_WINDOW_STEP := 0.15
+const KO_WINDOW_MIN := 1.4
+const KO_RAINBOW := 10
 const KO_COMBO_BONUS := 0.1
 var ko_badge: DfKoBadge
 var ko_combo := 0
+var ko_cheers := 0                    # cheers played this match (tests)
 var _ko_last_t := -INF
 
+## The window for the NEXT KO when the chain stands at n.
+func ko_window(n: int) -> float:
+	return maxf(KO_WINDOW_MIN, KO_WINDOW - KO_WINDOW_STEP * maxi(0, n - 1))
+
 func _ko_hit(pts: float) -> void:
-	if sim_time - _ko_last_t > KO_WINDOW:
+	if sim_time - _ko_last_t > ko_window(ko_combo):
 		ko_combo = 0
 	ko_combo += 1
 	_ko_last_t = sim_time
 	score += pts * KO_COMBO_BONUS * (ko_combo - 1)
+	if ko_combo >= KO_RAINBOW:
+		ko_cheers += 1
+		Sfx.play("cheer", -3.0, 0.08)
 	if ko_badge != null:
-		ko_badge.pop(ko_combo, KO_WINDOW)
+		ko_badge.pop(ko_combo, ko_window(ko_combo))
 const DRAGON_ZONE := 3
 
 func dragon_lair() -> Vector3:

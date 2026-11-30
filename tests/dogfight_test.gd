@@ -1563,6 +1563,16 @@ func _ready() -> void:
 	df.enemies.append(ko_e2)
 	df._kill_enemy(ko_e2, "player")
 	check(df.ko_combo == 1, "a gap longer than the window starts again at x1")
+	check(df.ko_window(1) == df.KO_WINDOW and df.ko_window(6) < df.ko_window(2) and df.ko_window(40) == df.KO_WINDOW_MIN, "the window shrinks as the chain grows (%.2f s at x6), to a floor" % df.ko_window(6))
+	check(df.ko_badge.grow_k(1) < 0.75 and df.ko_badge.grow_k(10) == 1.0, "the badge starts 30% smaller and grows to full at the rainbow tier")
+	var ko_ch0: int = df.ko_cheers
+	for k in 11:
+		df.sim_time += 0.5
+		var ko_er := DfPlane.new()
+		ko_er.setup("drone", df.player.position + Vector3(10 * k, 0, -300), 0.0)
+		df.enemies.append(ko_er)
+		df._kill_enemy(ko_er, "player")
+	check(df.ko_combo == 12 and df.ko_cheers - ko_ch0 == 3, "the crowd cheers at x10 and on every hit after (%d cheers)" % (df.ko_cheers - ko_ch0))
 	df.stop()
 
 	# ---------------- 1.0 item 3: T's SNAKE DRAGON (zone 4)

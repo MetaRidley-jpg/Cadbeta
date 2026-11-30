@@ -69,3 +69,18 @@ print("wrote", len(os.listdir(OUT)), "sounds to", OUT)
 k = n(0.28); save("zap", crush(np.sign(np.sin(np.cumsum(np.linspace(2400, 700, k) + noise(k) * 900) / SR * 2 * np.pi)) * 0.6 + noise(k) * 0.4 * (np.sin(np.arange(k) / SR * 2 * np.pi * 45) > 0), 10) * env(k, 0.001, 0.28, 1.6), 0.55)   # electric chain hop
 k = n(1.6); crack = noise(k) * env(k, 0.0005, 0.12, 2.5); save("thunder", crush(crack * 1.6 + lp(noise(k), 0.03) * 5 * env(k, 0.02, 1.6, 1.2) + sq(np.linspace(60, 28, k), k, 0.5) * 0.35 * env(k, 0.01, 1.2, 1.5), 12), 0.95)   # lightning strike
 k = n(0.9); f = np.where(np.arange(k) < k // 4, 523, np.where(np.arange(k) < k // 2, 659, np.where(np.arange(k) < 3 * k // 4, 784, 1047))); save("power_up", crush(sq(f, k, 0.25) * 0.6 + sq(f * 2.01, k, 0.5) * 0.25) * env(k, 0.003, 0.9, 0.9), 0.45)   # course clear: laser supercharged
+# --- 2026-11-30: KO combo CHEER (T: "cheers play if you hit rainbow and repeat for each hit")
+# a small crowd: ~28 buzzy "yeah" voices with random pitch, onset and vibrato, a low roar, and claps
+k = n(1.5); t = np.arange(k) / SR; mix = np.zeros(k)
+for v in range(28):
+    f0 = rng.uniform(170, 420); on = rng.uniform(0.0, 0.25); vib = rng.uniform(4.0, 7.0)
+    f = f0 * (1.0 + 0.25 * np.clip((t - on) * 3.0, 0, 1)) * (1.0 + 0.02 * np.sin(2 * np.pi * vib * t))
+    saw = ((np.cumsum(f) / SR) % 1.0) * 2.0 - 1.0
+    e = np.clip((t - on) / 0.08, 0, 1) * np.clip(1.0 - (t - on) / 1.25, 0, 1) ** 1.4
+    mix += saw * e * rng.uniform(0.5, 1.0)
+mix = lp(mix, 0.22) * 0.9 + lp(noise(k), 0.06) * 2.5 * env(k, 0.05, 1.5, 1.3)
+for c in range(46):
+    at = int(rng.uniform(0.05, 1.3) * SR); m = n(0.012)
+    if at + m < k:
+        mix[at:at + m] += noise(m) * env(m, 0.0005, 0.012, 2.0) * 1.8
+save("cheer", crush(mix, 24), 0.7)

@@ -574,3 +574,7 @@ T (IMG_5770): "Too far to the right, fill box shrink vertically and stretch hori
 ## KO timer border + count font (2026-11-30)
 T: "Timer meter on ko can have a rounded colored border that is solid dark matching color" + "Also different font for x1".
 - The timer bar: a solid deep border in the tier's shade, pixel-rounded corners. The count: a new bold italic pixel font (`tools/ui/make_ko_font.py`, `art/ui/ko_font.png`).
+
+## KO combo: shrinking window, rainbow cheer, growing badge (2026-11-30)
+T: "Meter timer shrinks as you go along and cheers play if you hit rainbow and repeat for each hit" + "Also start 30% smaller and grow".
+- Window 3 s -> 0.15 s shorter per step (1.4 s floor). x10+: a crowd cheer on every KO (new synthesized sound `cheer`). The badge grows from 70 % at x1 to full at x10. Tests: dogfight 424 (+3).

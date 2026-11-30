@@ -10,5 +10,10 @@ T (2026-11-30, sketch IMG_5769): "KO x1, make it change color and escalate in gr
 ## The art (v3, in use)
 Pixel masks from `tools/ui/make_ko_logo_v3.py` -> `art/ui/ko3_*.png`, tinted per tier in code (one drawing serves every tier). Graffiti traits (Jet Set Radio-style, not a copy of any logo): fat bouncing letters, a 3D block shadow, a hard two-tone split, an inner COLOURED outline + a thin deep outer outline, thin stepped top bands, small shine ticks. **No pure black or white**: darks are deep shades of the tier colour, lights are tints. v1 (`make_ko_logo.py`, clean) and v2 (`make_ko_logo_v2.py`, closest to the sketch) stay on disk. Count font: `art/ui/ko_font.png` from `tools/ui/make_ko_font.py` (bold 2 px strokes, italic slant, a small x; 9x8 per glyph). The timer bar has a solid deep border in the tier's own shade, corners cut (pixel-rounded).
 
+## Pressure + payoff (2026-11-30)
+- The window SHRINKS as the chain grows: `ko_window(n)` = `KO_WINDOW` (3 s) - `KO_WINDOW_STEP` (0.15 s) per step, floor `KO_WINDOW_MIN` (1.4 s). The timer bar shows the current window.
+- From `KO_RAINBOW` (x10, the rainbow tier) every KO plays a crowd CHEER (`audio/sfx/cheer.wav`, synthesized in `tools/make_sfx.py`, appended at the end).
+- The badge starts at 70 % size (`GROW_FROM`) and grows to full at x10, in whole-pixel steps (crisp).
+
 ## Knobs
-`DfGame.KO_WINDOW, KO_COMBO_BONUS` · `DfKoBadge.TIERS, PUNCH_T, FLASH_T, HOLD_FADE, DIG, ROW_GAP`. Screenshot a tier: `--dfko=N`.
+`DfGame.KO_WINDOW, KO_WINDOW_STEP, KO_WINDOW_MIN, KO_RAINBOW, KO_COMBO_BONUS` · `DfKoBadge.TIERS, GROW_FROM, GROW_TO_COUNT, PUNCH_T, FLASH_T, HOLD_FADE, DIG, ROW_GAP`. Screenshot a tier: `--dfko=N`.
