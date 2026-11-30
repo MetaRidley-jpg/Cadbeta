@@ -16,7 +16,7 @@ A stranger opens the link, learns the controls, plays a run with a beginning, mi
 ## 1.0 list (build order)
 | # | Item | State |
 |---|---|---|
-| 1 | Run progress: bases + portals per run, HUD "BASES n/4 · PORTALS n/4", minimap base marks | ✅ |
+| 1 | Run progress: bases + portals per run, minimap base marks, T's HEX PANEL shows it (4 zones, gate, hard section, final boss, allies, aces) | ✅ |
 | 1b | A portal + linear segment in the islands, the hive and zone 4 (only the Sky Isles has one) | ❌ |
 | 2 | Sky Isles boss (left base): THE MILLSTONE | ✅ |
 | 3 | Zone 4: terrain + its boss (bottom base / home plate) | ❌ |

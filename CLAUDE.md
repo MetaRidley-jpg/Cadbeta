@@ -58,7 +58,7 @@ Frames come out 540x960. GIF: `bash tools/record_demo.sh NAME FRAMES ARGS` (pref
 
 Useful ARGS:
 - Dogfight: `--dfyaw=DEG` (heading), `--dfat=x,y,z`. `--dogfight --dfwave=N --dfgod --dfdemo=NAME`. Demos: `kami loop roll half immelmann fog beach rings[_slalom|_corkscrew|_loop|_stairs|_figure8|_bigloop|_helix] ringsreplay[_kind] queen queen_attack pilot sky rail ace allies mill boss bossko asteroid koi volcano ko`. Also `--dfcrashat=7`, `--dfsim=3`, `--dfhold`, `--dforbit=165`. Demos keep the fixed weather order; real play rolls weather per wave.
-- HUD: `--dfhurt=hp,shield` (T's bar states).
+- HUD: `--dfhurt=hp,shield` (T's bar states), `--dfhex` (hex panel with some progress). Phone HUD = a bottom-centre cluster: katana / bars (1/4 width) / [minimap | `DfHexPanel`].
 - UI: `--tab=N`, `--playopts`, `--fever`, `--marrow=N`, `--memlog` (MEM lines), `--phone`.
 - Cards: `--holdem --hebuy=5 --heauto --fast`, `--cards --bjauto`.
 - Full list: `grep -rhoE 'args\.has\("[a-z_]+"\)' scripts/`.

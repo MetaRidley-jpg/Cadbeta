@@ -510,3 +510,9 @@ T: "ui needs to be scaled much smaller than the whole screen".
 - Wide screens (landscape): the top HUD block (bars, katana, wave / score / QUIT, counters) keeps `DfGame.HUD_MAX_W` (760) width, top-left, instead of stretching across the screen. The radio pop-up is smaller (540 x 150) and sits right of that block. Portrait unchanged.
 - Tests: dogfight 373.
 
+## Phone HUD cluster + T's hex completion panel (2026-11-30)
+T: "meters should be scaled to a quarter of the screen and placed in the center above the minimap. move mini map slightly to left and put the hex icon grid i designed on the right. this can signal your completion requirements".
+- Phone (portrait + landscape): a bottom-centre cluster: the katana, then T's bars (a quarter of the screen wide), then [minimap | hex panel]. Portrait: the cluster shrinks (0.82) and centres in the gap between the stick and the LASER / DRIFT buttons. PC: the minimap stays top right, the hex panel beside it.
+- `DfHexPanel` (T's hex panel design) = run completion: 4 hexes = the 4 zones (filled = boss down, bright centre = portal cleared), 2 hexes = rainbow gate + hard section, the capsule = the final boss, its 3 dots = your allies, 2 squares = an ace hunting you / an ace beaten this run. On phone it replaces the "BASES / PORTALS" text.
+- Flag `--dfhex` (some progress + 2 allies, for screenshots).
+
