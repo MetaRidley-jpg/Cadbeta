@@ -12,13 +12,19 @@ T: "After you're done research for a shorts plan. I want to have a channel where
 | TikTok AI labels apply to **realistic** AI people and scenes. | Pixel art is not realistic, so no label is required. Still say "AI voice" in the bio. |
 | An 18,000-channel study: channels where Shorts are 25-40% of uploads grow best; Shorts bring views but little watch time. | The money and the loyal audience are in long-form. Shorts feed it. |
 
+## 1b. T's decision (2026-11-30): YouTube Shorts only
+T: "Only shorts". One platform: YouTube Shorts. No TikTok, no Reels.
+- **Length target: 35-50 s.** The TikTok 1-minute rule no longer applies, so cut for retention, not for payout. The 48 s Tetris cut is the model.
+- **Posting can be automated now.** With one platform, the YouTube Data API upload (one Google OAuth app, approved once by T) makes the pipeline fully Claude-run, end to end. This moves to the top of the build list.
+- Watch in YouTube Studio: "viewed vs swiped away" and average % viewed. A loop that works shows over 100%.
+
 ## 2. Recommended model
 **One format, many topics.** "Many topics" alone is a weak signal for the algorithm and for viewers. The format is the brand: *true stories that sound fake, in pixel art, about 65 s, ending on a loop*. The topic can change (war, business, science, crime, sport) as long as the format stays the same.
 
 **Flywheel:**
 1. T finds a story and drops a link or a sentence in chat.
 2. Claude checks the facts (at least 2 sources, listed in the story JSON), writes the script, builds or reuses a scene kit, renders, and checks the result (transcript, loudness, frames).
-3. T reviews it on his phone, then posts it to YouTube Shorts, TikTok and Reels. Posting stays manual until a YouTube upload app is approved.
+3. T reviews it on his phone. Claude uploads it to YouTube Shorts (after the upload app exists; until then T posts it).
 4. Every 10th short becomes a 6-10 min long-form "deep cut" made from the same kits. This is the real monetization route.
 
 **Cadence:** 3 shorts a week (Mon / Wed / Fri). This is about 1-2 hours of session time a week, plus T's review. Daily posting is possible, but quality and fact-checking get worse, and quality is what keeps the channel out of the "templated" bucket.
