@@ -141,7 +141,7 @@ const HUD_MAX_W := 760.0          # wide screens: the top HUD block stays this w
 ## Gap under the phone HUD cluster (map + hexes) and the screen bottom edge.
 const CLUSTER_LIFT := 64.0
 const CLUSTER_LIFT_WIDE := 72.0
-const WIDE_MAP_K := 1.45                 # wide screens: the map + hex panel scale (T: "bigger")
+const WIDE_MAP_K := 1.93                 # wide screens: the map + hex panel scale (T: "bigger", then "33% bigger")
 var status_bars: DfStatusBars      # T's 3-row HUD (shield / hull / boost); the old bars are hidden
 var _hull_ghost := 100.0
 var _ghost_hold := 0.0
@@ -4132,10 +4132,13 @@ func _update_hud(delta: float) -> void:
 	if top_box != null:
 		var wide: bool = hud.size.x > hud.size.y * 1.05
 		top_box.offset_right = -(hud.size.x - HUD_MAX_W) if wide and hud.size.x > HUD_MAX_W else -12.0   # -12 = the scene's margin
-	if ko_badge != null:                                # T's KO badge: BIG, on the right (T, 2026-11-30)
-		var kb_h := roundf(hud.size.y * 0.3)                # logo + the count / timer row under it
-		ko_badge.size = Vector2(roundf(kb_h * 1.3), kb_h)
-		ko_badge.position = Vector2(roundf(hud.size.x - ko_badge.size.x - hud.size.x * 0.03), roundf(hud.size.y * 0.14))
+	if ko_badge != null:                                # T's KO badge: in the box T drew (IMG_5770): right of
+		if hud.size.x > hud.size.y:                         # the jet, ~63-86 % across, 28-69 % down
+			ko_badge.size = Vector2(roundf(hud.size.x * 0.23), roundf(hud.size.y * 0.41))
+			ko_badge.position = Vector2(roundf(hud.size.x * 0.633), roundf(hud.size.y * 0.28))
+		else:                                               # tall: the upper right
+			ko_badge.size = Vector2(roundf(hud.size.x * 0.42), roundf(hud.size.y * 0.16))
+			ko_badge.position = Vector2(roundf(hud.size.x * 0.55), roundf(hud.size.y * 0.16))
 	hud.offset_left = Game.safe_lr.x                   # web: keep the HUD clear of the notch
 	hud.offset_right = -Game.safe_lr.y
 	if minimap != null:

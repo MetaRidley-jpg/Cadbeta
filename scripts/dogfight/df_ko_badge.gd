@@ -74,22 +74,30 @@ func _process(delta: float) -> void:
 	modulate.a = clampf(life / HOLD_FADE, 0.0, 1.0)
 	queue_redraw()
 
-const ROW_GAP := 3                    # logo px between the logo and the count row
-const DIG := 2                        # the count is drawn at 2x the logo pixel
-const FLASH_T := 0.3                  # s of white flash when the count goes up
+const ROW_GAP := 3                    # logo px between the logo and the timer row
+const BAR_H := 2                      # logo px: the timer bar is THIN (T: "shrink vertically")
+const FLASH_T := 0.3                  # s of light flash when the count goes up
 
+## T (2026-11-30): "fill box shrink vertically and stretch horizontally the bars. Make it different
+## from UI. One flat horizontal gradient bar. Text on right side of bar, smaller than bar by 30%".
+## The row under the logo: ONE flat bar (no outline, no segments, unlike the HUD bars) that runs
+## the logo's width and drains right to left, coloured in 1-pixel steps from a deep shade to a
+## light tint of the tier; the "xN" sits at its right end, ~30% smaller than before.
 func _draw() -> void:
 	if count <= 0:
 		return
-	var design_h := float(FILL.get_height() + ROW_GAP + 7 * DIG + 2)
-	var px := maxf(2.0, floorf(size.y / design_h))                   # whole-pixel scale
-	var logo := Vector2(FILL.get_width(), FILL.get_height()) * px
+	var lw := float(FILL.get_width())
+	var lh := float(FILL.get_height())
+	var px := maxf(2.0, floorf(minf(size.x / lw, size.y / (lh + ROW_GAP + 10.0))))   # whole-pixel scale
+	var logo := Vector2(lw, lh) * px
+	var dp := maxf(2.0, roundf(px * 1.4))                             # the count (was 2x: ~30% smaller)
+	var block_h := logo.y + ROW_GAP * px + 7.0 * dp
 	var k := 1.0 + 0.3 * (_punch / PUNCH_T)                           # the punch on each KO
 	var shake := Vector2.ZERO
 	if _punch > 0.0 or count >= 5:
 		var amp := minf(1.0 + count * 0.4, 6.0) * (1.0 if _punch > 0.0 else 0.35)
 		shake = Vector2(sin(_t * 61.0), cos(_t * 53.0)) * amp
-	var org := Vector2(size.x - logo.x, 0.0) + shake                 # right-aligned
+	var org := ((size - Vector2(logo.x, block_h)) * 0.5 + shake).round()   # centred in its box
 	var cols := tier_colors(count)
 	var fill: Color = cols[0]
 	var acc: Color = cols[1]
@@ -110,12 +118,24 @@ func _draw() -> void:
 	draw_texture_rect(TOP2, r, false, fill.lerp(Color.WHITE, 0.25))
 	draw_texture_rect(SHINE, r, false, hi)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
-	# the row under it: "xN" (tier colour, flashes white on a new count) + the TIMER bar
-	var dp := px * DIG
+	# the row: [ flat gradient bar ............ ] xN
 	var row_y := org.y + logo.y + ROW_GAP * px
 	var txt := "x%d" % count
 	var tw := (txt.length() * 6 - 1) * dp
-	var tx := org.x + 6.0 * px
+	var tx := org.x + logo.x - tw
+	var bx := org.x + 2.0 * px
+	var bw := tx - 3.0 * px - bx
+	var bh := BAR_H * px
+	var by := row_y + 7.0 * dp - bh - dp                              # level with the text's baseline
+	if bw > 8.0 * px:
+		var frac := clampf(life / maxf(window, 0.01), 0.0, 1.0)
+		draw_rect(Rect2(Vector2(bx, by), Vector2(bw, bh)), Color(deep, 0.45))        # the empty track
+		var fw := roundf(bw * frac / px) * px
+		var x := 0.0
+		while x < fw:                                                 # 1-pixel colour steps along the bar
+			var c := fill.lerp(Color.BLACK, 0.35).lerp(fill.lerp(Color.WHITE, 0.45), x / bw)
+			draw_rect(Rect2(Vector2(bx + x, by), Vector2(minf(px, fw - x), bh)), hi if flash else c)
+			x += px
 	var num_col := hi if flash else fill
 	for pass_i in 2:
 		for i in txt.length():
@@ -123,26 +143,10 @@ func _draw() -> void:
 			var src := Rect2(gi * 6, 0, 5, 7)
 			var dst := Rect2(Vector2(tx + i * 6 * dp, row_y).round(), Vector2(5, 7) * dp)
 			if pass_i == 0:
-				for o in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1), Vector2(1, 1), Vector2(2, 2)]:
+				for o in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1), Vector2(1, 1)]:
 					draw_texture_rect_region(DIGITS, Rect2(dst.position + o * px, dst.size), src, deep)
 			else:
 				draw_texture_rect_region(DIGITS, dst, src, num_col)
-	# timer: a chunky segmented bar from after the number to the logo's right edge
-	var bx := tx + tw + 4.0 * px
-	var bw := org.x + logo.x - 2.0 * px - bx
-	var bh := 4.0 * dp * 0.5 + 2.0 * px
-	var by := row_y + 7.0 * dp - bh - px
-	if bw > 8.0 * px:
-		var frac := clampf(life / maxf(window, 0.01), 0.0, 1.0)
-		draw_rect(Rect2(Vector2(bx - px, by - px), Vector2(bw + 2.0 * px, bh + 2.0 * px)).abs(), deep)
-		draw_rect(Rect2(Vector2(bx, by), Vector2(bw, bh)), fill.darkened(0.6))
-		var fw := roundf(bw * frac / (2.0 * px)) * 2.0 * px                # steps of 2 logo px (chunky)
-		draw_rect(Rect2(Vector2(bx, by), Vector2(fw, bh)), hi if flash else fill)
-		draw_rect(Rect2(Vector2(bx, by), Vector2(fw, px)), acc)            # a hard top band, not a gradient
-		var seg := bx + 6.0 * px
-		while seg < bx + bw:                                              # segment ticks
-			draw_rect(Rect2(Vector2(seg, by), Vector2(px, bh)), Color(deep, 0.5))
-			seg += 6.0 * px
 
 ## s since the last pop (for the flash)
 func _punch_age() -> float:

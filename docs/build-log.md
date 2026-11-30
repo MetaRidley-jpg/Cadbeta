@@ -566,3 +566,7 @@ T: "Yes all of the above and also note that when you respawn you respawn in the 
 T: "KO x1, make it change color and escalate in gradient to higher counts" (sketch), then 8 art notes (see `docs/ko-badge.md`).
 - KO combo (3 s window, +10% per step), `DfKoBadge`: big, on the right, xN + a timer bar under it, a stepped heat ramp per count, flash on each step. Graffiti pixel art v3 tinted per tier, no pure black / white. Flag `--dfko=N`.
 - Tests: dogfight 421 (+5).
+
+## KO badge placement + bar, bigger map (2026-11-30)
+T (IMG_5770): "Too far to the right, fill box shrink vertically and stretch horizontally the bars. Make it different from UI. One flat horizontal gradient bar. Text on right side of bar, smaller than bar by 30%" + "Also make the mini map and hex hud 33% bigger".
+- The badge fills T's box (right of the jet). One thin flat gradient timer bar across the logo, xN at its right end (~30% smaller). Wide map + hex panel x1.33 (`WIDE_MAP_K` 1.45 -> 1.93).
