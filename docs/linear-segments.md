@@ -20,6 +20,14 @@ T: "Make the mini map greyed out and a square on the hex panel begin blinking bl
 ## Knobs
 `DfSegment.SECONDS, ORIGIN_OFF, ALT, ARCH_EVERY, ROCK_EVERY, ARCH_PAD, THEMES` · `DfGame.GATE_R, GATE_IN, GATE_UP, RAIL_BOX, RAIL_SPEED, RAIL_SPAWN` · `DfHexPanel.SEG_BLUE, SEG_GREEN, SHINE_T`.
 
+## Spawn list (2026-11-30)
+T: "Create a spawn list".
+- `DfSegment.SCRIPTS[zone]`: rows of `[t, formation, kind, count, radio line]`. `t` = seconds into the segment. A group appears `AHEAD` (650 m, ~2.5 s) up the lane, or 260 m behind you for `tail`.
+- Formations: `line` (abreast across the lane), `v` (fighters, lead in the middle), `pincer` (both sides, angled in), `swarm` (a loose cluster to one side), `wall` (a HELD 5 x 4 fence with a random 2 x 2 gap: fly the gap or shoot a hole), `tail` (from behind, they overtake).
+- CLOUD RIVER (40 s): 2.5 line of drones · 6 V of 3 fighters · 9.5 swarm · 12.5 pincer fighters · 16 FENCE · (breather) · 22 two kamikazes on your six · 25 V of 5 · 28.5 big swarm · 31.5 kamikaze pincer · 35 FENCE + V of 3 ("Last push").
+- Enemies 450 m behind you leave the level. The end shows the tally: "n/total DOWN · +Marrow"; all down = PERFECT (+`PERFECT_MARROW` 10).
+- To write a new list: add a row, keep rows in time order, end before `SECONDS - 3`. The test checks both.
+
 ## Next
 - Themes + gates for the hive (zone 1) and zone 4 (1.0 item 1b). One theme exists: zone 2 CLOUD RIVER.
-- A scripted spawn list per segment (now: random groups every `RAIL_SPAWN` s).
+- Snipers on the side islands; a mid-segment set piece (a big ship to fly under).

@@ -1469,7 +1469,7 @@ func _ready() -> void:
 		df._hit_player(df.RAIL_ROCK_DMG, false)
 	check(df.state == "wave" and df.player.hp < rl_hp0, "rock on the rail costs hull, no crash")
 	# enemies spawn ahead; the end pays Marrow and frees you
-	df.rail_s = 100.0
+	df.rail_s = df.RAIL_SPEED * 3.0                  # past the first event of the spawn list
 	df._rail_spawn_t = 0.0
 	df._rail_tick(1.0 / 30.0)
 	check(df.enemies.size() >= 2, "enemies spawn ahead on the rail")
@@ -1480,6 +1480,41 @@ func _ready() -> void:
 	check(df.seg == null and df.player.position.distance_to(df.gate_center()) < 300.0, "the end teleports you back out through the gate")
 	check(not df.gate_open(), "a cleared gate closes (no Marrow farming)")
 	check(df.seg_clear_at == df.sim_time, "the clear time is kept (the hex panel square shines green)")
+	# T (2026-11-30): "Create a spawn list" - a timed Star Fox script per segment
+	df.enemies.clear()
+	df._enter_rail()
+	var sl_sc: Array = df.seg.script()
+	var sl_sorted := sl_sc.size() >= 8
+	for sl_i in range(1, sl_sc.size()):
+		if float(sl_sc[sl_i][0]) < float(sl_sc[sl_i - 1][0]):
+			sl_sorted = false
+	check(sl_sorted and float(sl_sc[sl_sc.size() - 1][0]) < DfSegment.SECONDS - 3.0, "the spawn list is in time order and ends before the exit (%d events)" % sl_sc.size())
+	var sl_rng := RandomNumberGenerator.new()
+	var sl_wall: Array = df.seg.formation([0.0, "wall", "drone", 20, ""], 500.0, df.RAIL_BOX, sl_rng)
+	var sl_held := 0
+	for sl_f in sl_wall:
+		if sl_f[3]:
+			sl_held += 1
+	check(sl_wall.size() == 16 and sl_held == 16, "the fence holds 16 drones with a 2 x 2 gap")
+	var sl_tail: Array = df.seg.formation([0.0, "tail", "kamikaze", 2, ""], 1000.0, df.RAIL_BOX, sl_rng)
+	var sl_fr: Array = df.seg.frame_at(1000.0)
+	check((sl_tail[0][1] - sl_fr[0]).dot(sl_fr[1]) < 0.0, "a tail group starts behind you")
+	var sl_line: Array = df.seg.formation([0.0, "line", "drone", 5, ""], 1000.0, df.RAIL_BOX, sl_rng)
+	var sl_fr2: Array = df.seg.frame_at(1000.0 + DfSegment.AHEAD)
+	var sl_in := true
+	for sl_l in sl_line:
+		if absf((sl_l[1] - sl_fr2[0]).dot(sl_fr2[2])) > df.RAIL_BOX.x + 1.0:
+			sl_in = false
+	check(sl_in, "a line spans the lane, ahead of you")
+	var sl_k0: int = df.kills
+	while df.rail_on and df.rail_s < df.rail_total() - 10.0:
+		df.rail_s = minf(df.rail_s + df.RAIL_SPEED * 0.25, df.rail_total() - 5.0)
+		df._rail_tick(0.25)
+	check(df.seg_spawned == df.seg.script_total(), "the whole list spawns (%d of %d)" % [df.seg_spawned, df.seg.script_total()])
+	df.kills = sl_k0 + df.seg_spawned
+	df.rail_s = df.rail_total() + 1.0
+	df._rail_tick(0.1)
+	check(not df.rail_on and df.rail_result.contains("PERFECT") and df.rail_result.contains("/%d DOWN" % df.seg_spawned), "every enemy down = PERFECT + the tally (%s)" % df.rail_result)
 	df.stop()
 
 	# ---------------- minimap + far enemies respawn (T, 2026-11-29)

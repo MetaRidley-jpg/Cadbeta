@@ -421,3 +421,4 @@ T: "Ask me questions to 4x the map and make this just one quadrant".
 - The floating islands no longer jump about when you fly past them.
 - In a segment the minimap greys out and a hex-panel square blinks blue; it shines green when you clear it.
 - iPhone: the game now fills the screen in landscape.
+- CLOUD RIVER now has a scripted attack plan: fighter V's, pincers, swarms, rammers on your tail and mine fences with one gap. The end shows how many you shot down; all of them = PERFECT.

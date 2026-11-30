@@ -792,6 +792,9 @@ var _rail_hit_cd := 0.0
 var rail_result := ""
 var seg: DfSegment = null                    # the level you are in (null = open sky)
 var seg_clear_at := -INF                     # sim_time of the last cleared segment (hex panel shine)
+var _seg_next := 0                           # next event in the segment's spawn list
+var seg_spawned := 0
+var seg_kills := 0
 var _seg_exit_dir := Vector3.FORWARD
 
 func gate_center() -> Vector3:
@@ -838,6 +841,9 @@ func _enter_rail() -> void:
 	rail_off = Vector2.ZERO
 	rail_kills0 = kills
 	_rail_spawn_t = 1.5
+	_seg_next = 0
+	seg_spawned = 0
+	seg_kills = 0
 	rail_result = ""
 	enemies.clear()
 	projectiles.clear()
@@ -882,6 +888,18 @@ func _rail_move(dt: float) -> void:
 		_shake = maxf(_shake, 0.6)
 
 func _rail_tick(dt: float) -> void:
+	if seg != null:                                   # the segment's own spawn list (Star Fox style)
+		var t_in := rail_s / RAIL_SPEED
+		var sc: Array = seg.script()
+		while _seg_next < sc.size() and t_in >= float(sc[_seg_next][0]):
+			_seg_spawn(sc[_seg_next])
+			_seg_next += 1
+		for e in enemies.duplicate():                  # passed and gone: out of the level
+			if e.alive and (e.position - player.position).dot(player.vel.normalized()) < -450.0:
+				enemies.erase(e)
+		if rail_s >= rail_total():
+			_exit_rail()
+		return
 	_rail_spawn_t -= dt
 	if _rail_spawn_t <= 0.0 and rail_s < rail_total() - 700.0:
 		_rail_spawn_t = RAIL_SPAWN
@@ -901,11 +919,27 @@ func _rail_tick(dt: float) -> void:
 	if rail_s >= rail_total():
 		_exit_rail()
 
+func _seg_spawn(ev: Array) -> void:
+	for f in seg.formation(ev, rail_s, RAIL_BOX, rng):
+		var e := DfPlane.new()
+		e.setup(String(f[0]), f[1], float(f[2]))
+		if f[3]:
+			e.set_meta2("hold", true)                  # a fence: holds its place
+		e.set_meta2("seg", true)
+		enemies.append(e)
+		seg_spawned += 1
+	if String(ev[4]) != "":
+		Game.radio_say(String(ev[4]))
+
 func _exit_rail() -> void:
 	rail_on = false
-	var got := RAIL_MARROW + RAIL_MARROW_KILL * maxi(0, kills - rail_kills0)
+	var down := maxi(0, kills - rail_kills0)
+	var got := RAIL_MARROW + RAIL_MARROW_KILL * down
+	var perfect := seg != null and seg_spawned > 0 and down >= seg_spawned
+	if perfect:
+		got += DfSegment.PERFECT_MARROW
 	Game.add_marrow(got)
-	rail_result = "+%d MARROW" % got
+	rail_result = ("%d/%d DOWN · " % [down, seg_spawned] if seg != null else "") + ("PERFECT! " if perfect else "") + "+%d MARROW" % got
 	seg_clear_at = sim_time
 	enemies.clear()
 	projectiles.clear()
@@ -2684,10 +2718,13 @@ func _enemies_step(dt: float) -> void:
 				_respawn_near(e)
 		else:
 			e.far_t = 0.0
-		if state != "crash":
-			e.ai_think(_enemy_target(e), world.ground_y, dt)
-		e.step(dt)
-		if e.position.y < world.ground_y(e.position) + 1.0 or world.sky_hit(e.position):
+		if e.get_meta2("hold", false):                # a segment fence: no AI, no motion
+			pass
+		else:
+			if state != "crash":
+				e.ai_think(_enemy_target(e), world.ground_y, dt)
+			e.step(dt)
+		if e.position.y < world.ground_y(e.position) + 1.0 or world.sky_hit(e.position) or (seg != null and rail_on and seg.hit(e.position)):
 			_kill_enemy(e, "terrain")
 			dead.append(e)
 			continue

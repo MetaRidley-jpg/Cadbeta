@@ -543,3 +543,9 @@ T: "Windmill is buddy and the islands bobble around. The portal is impossible to
 - In a segment: the minimap greys out, hex square 1 blinks blue; on the clear it shines green and stays green. Square 2 = aces.
 - Safari (T's iPhone shot, black bars round the game): the page now asks for the full screen (`viewport-fit=cover`); the HUD keeps clear of the notch with the browser's safe-area insets (`Game.safe_lr`). Landscape home-bar gap halved.
 - Tests: dogfight 390 (+8: gate, flat pool no longer enters, 40 s length, off the map, arches wider than the box, rocks, side isles, exit through the gate, gate closes, clear time).
+
+## Segment spawn list (2026-11-30)
+T: "Create a spawn list".
+- `DfSegment.SCRIPTS`: a timed Star Fox script per theme: line, V, pincer, swarm, a held FENCE with a gap, a TAIL group from behind; radio calls on cue. CLOUD RIVER has 11 events over 40 s with a breather at ~19-22 s. Detail: `docs/linear-segments.md`.
+- End tally "n/total DOWN"; all down = PERFECT (+10 Marrow). Passed enemies leave the level. Enemies that hit a segment rock die.
+- Tests: dogfight 396 (+6: time order, fence 16 held + gap, tail behind, line in the lane, the whole list spawns, PERFECT tally).
