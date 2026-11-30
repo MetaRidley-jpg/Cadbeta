@@ -52,9 +52,9 @@ Suites (name: scene, about how many checks). A pass prints `N passed, 0 failed` 
 
 ## Record screenshots / video
 ```
-xvfb-run -a -s "-screen 0 1280x1400x24" godot --path . --rendering-method gl_compatibility --resolution 720x1280 --write-movie /tmp/probe/NAME/f.png --fixed-fps 30 --quit-after FRAMES -- --fresh ARGS
+xvfb-run -a -s "-screen 0 1280x1400x24" godot --path . --rendering-method gl_compatibility --resolution 1280x720 --write-movie /tmp/probe/NAME/f.png --fixed-fps 30 --quit-after FRAMES -- --fresh ARGS
 ```
-Frames come out 1280x720 (the window is WIDE since 2026-11-30; for a tall frame use a temporary `override.cfg` with 540x960). GIF: `bash tools/record_demo.sh NAME FRAMES ARGS` (prefix `xvfb-run -a`). A `.avi` output records sound too. Add `--phone` to get the phone layout on desktop.
+Frames come out 1280x720 (the window is WIDE since 2026-11-30; `--resolution 720x1280` makes a tall window that the movie writer CROPS into a zoomed wrong-layout frame; for a tall frame use a temporary `override.cfg` with 540x960). GIF: `bash tools/record_demo.sh NAME FRAMES ARGS` (prefix `xvfb-run -a`). A `.avi` output records sound too. Add `--phone` to get the phone layout on desktop.
 
 Useful ARGS:
 - Dogfight: `--dfyaw=DEG` (heading), `--dfat=x,y,z`. `--dogfight --dfwave=N --dfgod --dfdemo=NAME`. Demos: `dragon kami loop roll half immelmann fog beach rings[_slalom|_corkscrew|_loop|_stairs|_figure8|_bigloop|_helix] ringsreplay[_kind] queen queen_attack pilot sky rail ace allies mill boss bossko asteroid koi volcano ko`. Also `--dfrailat=N` (start N s into the segment, with `--dfdemo=rail`), `--dfcrashat=7`, `--dfsim=3`, `--dfhold`, `--dforbit=165`. Demos keep the fixed weather order; real play rolls weather per wave.

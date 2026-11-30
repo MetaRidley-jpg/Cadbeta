@@ -11,7 +11,7 @@ name=$1; frames=$2; shift 2
 cd "$(dirname "$0")/.."
 out=tools/demos/frames_$name
 rm -rf "$out"; mkdir -p "$out"
-godot --path . --rendering-method gl_compatibility --resolution 720x1280 \
+godot --path . --rendering-method gl_compatibility --resolution 1280x720 \
   --write-movie "$out/f.png" --fixed-fps 30 --quit-after "$frames" -- --fresh "$@"
 python3 - "$out" "tools/demos/$name.gif" <<'PY'
 import sys, glob

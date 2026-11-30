@@ -1035,7 +1035,9 @@ func _hex_ring(c: Vector3, rgt: Vector3, r: float, spin: float) -> PackedVector2
 func _band(ci: CanvasItem, outer: PackedVector2Array, inner: PackedVector2Array, col: Color) -> void:
 	for k in 6:
 		var j := (k + 1) % 6
-		ci.draw_colored_polygon(PackedVector2Array([outer[k], outer[j], inner[j], inner[k]]), col)
+		# draw_primitive: a quad as 2 triangles, no triangulation (a far gate rounds to flat quads,
+		# and draw_colored_polygon then logs "triangulation failed" every frame)
+		ci.draw_primitive(PackedVector2Array([outer[k], outer[j], inner[j], inner[k]]), PackedColorArray([col, col, col, col]), PackedVector2Array())
 
 func _draw_gate(ci: CanvasItem, c: Vector3, n: Vector3, open: bool, label := "PORTAL", radius := 0.0) -> void:
 	var rgt := n.cross(Vector3.UP).normalized()
