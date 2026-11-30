@@ -549,3 +549,10 @@ T: "Create a spawn list".
 - `DfSegment.SCRIPTS`: a timed Star Fox script per theme: line, V, pincer, swarm, a held FENCE with a gap, a TAIL group from behind; radio calls on cue. CLOUD RIVER has 11 events over 40 s with a breather at ~19-22 s. Detail: `docs/linear-segments.md`.
 - End tally "n/total DOWN"; all down = PERFECT (+10 Marrow). Passed enemies leave the level. Enemies that hit a segment rock die.
 - Tests: dogfight 396 (+6: time order, fence 16 held + gap, tail behind, line in the lane, the whole list spawns, PERFECT tally).
+
+## 1.0 item 3: T's SNAKE DRAGON, zone 4 boss (2026-11-30)
+T: "my snake dragon boss for the islands" / "big green laser" (sketch) -> "Zone 4 boss" / "Build it now" / "MP4 dragon fight".
+- `DfDragon` (new class): 6 rainbow bands follow the head's trail; shoot them off, then the armoured head. Big green laser (charge with an aim line, then a slow sweeping beam), a 3-claw swipe with a red warning, body contact. Detail: `docs/snake-dragon.md`.
+- `BOSS_BUILT` is now all 4. Demo `--dfdemo=dragon`. MP4 for T (22 s with sound).
+- Fix: the Millstone core was drawn as a stray jet sprite and baked live mid-fight (freeze). Invisible bosses skip the sprite + trails.
+- Tests: dogfight 411 (+15).

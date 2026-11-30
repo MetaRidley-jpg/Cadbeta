@@ -1517,6 +1517,74 @@ func _ready() -> void:
 	check(not df.rail_on and df.rail_result.contains("PERFECT") and df.rail_result.contains("/%d DOWN" % df.seg_spawned), "every enemy down = PERFECT + the tally (%s)" % df.rail_result)
 	df.stop()
 
+	# ---------------- 1.0 item 3: T's SNAKE DRAGON (zone 4)
+	df.start(131)
+	df.set_process(false)
+	df.demo = ""
+	df.state = "wave"
+	df.enemies.clear()
+	check(df.BOSS_BUILT[3], "zone 4 has a boss now")
+	df.player.position = df.dragon_lair() + Vector3(0, 300, 3000)
+	df.sim_step(1.0 / 30.0)
+	check(df.dragon == null, "the dragon sleeps while you are far")
+	df.player.position = df.dragon_lair() + Vector3(0, 40, 800)
+	df.sim_step(1.0 / 30.0)
+	check(df.dragon != null and df.drg != null and df.drg.bands_up() == DfDragon.BANDS, "close to its lair it wakes, 6 bands up")
+	for k in 60:
+		df.drg.step(1.0 / 30.0, df.player.position + Vector3(0, 500, 0))
+	var dr_gap: float = df.drg.band_pos(0).distance_to(df.drg.band_pos(1))
+	check(absf(dr_gap - DfDragon.SEG_GAP) < 8.0 and df.drg.head.distance_to(df.drg.band_pos(DfDragon.BANDS - 1)) > DfDragon.SEG_GAP * 4.0, "the bands follow the head's trail (%.0f m apart)" % dr_gap)
+	var dr_hp0: float = df.dragon.hp
+	df._dragon_take(df.dragon, 50.0, df.drg.band_pos(2))
+	check(is_equal_approx(df.dragon.hp, dr_hp0) and float(df.drg.bands[2]) < DfDragon.BAND_HP, "the head is armoured: damage goes to the nearest band")
+	for k in DfDragon.BANDS:
+		df._dragon_hit_band(k, 9999.0)
+	check(df.drg.bands_up() == 0, "all 6 bands shot off")
+	df._dragon_take(df.dragon, 50.0, df.drg.head)
+	check(df.dragon.hp < dr_hp0, "then the head takes damage")
+	# the big green laser: charge -> fire; in its line hurts, out of it does not
+	df.drg.laser = "idle"
+	df.drg.laser_t = 0.0
+	var dr_far: Vector3 = df.drg.head + df.drg.fwd * 600.0
+	df.drg.step(0.01, dr_far)
+	check(df.drg.laser == "charge", "the laser charges first (a warning)")
+	df.drg.laser_t = 0.0
+	df.drg.step(0.01, dr_far)
+	check(df.drg.laser == "fire", "then fires")
+	var dr_in: Vector3 = df.drg.mouth() + df.drg.beam_dir * 500.0
+	var dr_out: Vector3 = dr_in + df.drg.beam_dir.cross(Vector3.UP).normalized() * (DfDragon.BEAM_W + 15.0)
+	check(df.drg.in_beam(dr_in) and not df.drg.in_beam(dr_out), "in the beam's line hurts, beside it does not")
+	df.player.position = dr_in
+	df.player.shield = 0.0
+	df.player.hp = df.player.max_hp
+	df.player.max_hp = 1e6
+	df.player.hp = 1e6
+	for k in 30:
+		df._dragon_step(df.dragon, 1.0 / 30.0)
+		df.drg.laser = "fire"
+		df.drg.laser_t = 1.0
+	check(df.player.hp < 1e6 - DfDragon.BEAM_DPS * 0.7 and df._red_flash <= 1.0, "1 s in the beam costs ~%d hull, in ticks (hp %.1f, state %s, in %s)" % [int(DfDragon.BEAM_DPS), df.player.hp, df.state, str(df.drg.in_beam(df.player.position))])
+	df.player.max_hp = 100.0
+	df.player.hp = 100.0
+	var dr_d0: Vector3 = df.drg.beam_dir
+	var dr_side: Vector3 = df.drg.mouth() + df.drg.beam_dir.cross(Vector3.UP).normalized() * 600.0
+	df.drg.step(0.5, dr_side)
+	var dr_turn: float = dr_d0.angle_to(df.drg.beam_dir)
+	check(dr_turn > 0.05 and dr_turn <= DfDragon.BEAM_SWEEP * 0.5 + 0.02, "the beam sweeps toward you, but slowly (%.2f rad in 0.5 s)" % dr_turn)
+	# the claw: a warning, then a swipe
+	df.drg.claw = "ready"
+	var dr_arm: Vector3 = df.drg.arm_pos()
+	df.drg.step(0.01, dr_arm)
+	check(df.drg.claw == "tell", "close to the arm: the claws open (a warning)")
+	df.drg.claw_t = 0.0
+	var dr_ev: Array = df.drg.step(0.01, df.drg.arm_pos())
+	check(dr_ev.size() > 0 and dr_ev.any(func(x): return x[0] == "claw_hit"), "then it swipes")
+	# down: zone 4's base
+	df.dragon.damage(99999.0)
+	df._kill_enemy(df.dragon, "player")
+	check(df.dragon_done and df.dragon == null and df.bases_down.has(3), "DRAGON DOWN takes zone 4's base")
+	df.stop()
+
 	# ---------------- minimap + far enemies respawn (T, 2026-11-29)
 	df.start(91)
 	df.set_process(false)

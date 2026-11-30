@@ -19,6 +19,8 @@ const KINDS := {
 	"queen":    {"speed": 0.0, "boost_speed": 0.0, "turn": 0.0, "hp": 900.0, "radius": 36.0},
 	# 1.0 item 2: THE MILLSTONE's core (hovers; DfGame._mill_step). Its 4 sails shield it.
 	"millstone": {"speed": 0.0, "boost_speed": 0.0, "turn": 0.0, "hp": 700.0, "radius": 24.0},
+	# 1.0 item 3: T's SNAKE DRAGON (zone 4). Its head; DfDragon moves it, its 6 bands shield it.
+	"dragon":   {"speed": 0.0, "boost_speed": 0.0, "turn": 0.0, "hp": 650.0, "radius": 20.0},
 	"drone":    {"speed": 165.0 * SPEED_K, "boost_speed": 165.0 * SPEED_K, "turn": 1.25 * SPEED_K, "hp": 6.0, "radius": 4.5},
 	# QUAD GUNSHIP boss: hovers; moved by DfGame._boss_step, not by step()/ai_think()
 	"boss":     {"speed": 0.0, "boost_speed": 0.0, "turn": 0.6, "hp": 1400.0, "radius": 40.0},   # covers the rotor hubs

@@ -357,6 +357,9 @@ func start(seed_value := -1) -> void:
 	mill = null
 	mill_done = false
 	mill_st = {}
+	dragon = null
+	dragon_done = false
+	drg = null
 	hive_kills = 0
 	_aces_out.clear()
 	bases_down.clear()
@@ -553,6 +556,90 @@ func _mill_down(e: DfPlane) -> void:
 	Sfx.play("explosion_big", -3.0, 0.0)
 	_takedown("MILLSTONE DOWN!", 600.0)
 	mill = null
+# ---------------------------------------------------------------- 1.0 item 3: T's SNAKE DRAGON
+## Zone 4's boss (T, 2026-11-30: "Zone 4 boss", "Build it now"). Rules + motion: DfDragon.
+## Here: wake-up, hit routing (bands first, then the armoured head), its attacks on you, the end.
+var dragon: DfPlane = null
+var dragon_done := false
+var drg: DfDragon = null
+var _drg_beam_t := 0.2
+const DRAGON_ZONE := 3
+
+func dragon_lair() -> Vector3:
+	var b := DfWorld.base_point(DRAGON_ZONE).lerp(DfWorld.zone_center(DRAGON_ZONE), 0.35)
+	return Vector3(b.x, DfDragon.ALT, b.z)
+
+func _dragon_spawn() -> void:
+	drg = DfDragon.new()
+	drg.setup(dragon_lair())
+	dragon = DfPlane.new()
+	dragon.setup("dragon", drg.head, 0.0)
+	enemies.append(dragon)
+	_show_msg("SNAKE DRAGON", 2.5, "Shoot off its bands, then the head")
+	Game.radio_say("Something huge in the clouds... a SNAKE DRAGON. Its bands armour the head: shoot them off. Stay out of that mouth.")
+	Sfx.play("warning", -4.0, 0.0)
+
+func _dragon_step(e: DfPlane, dt: float) -> void:
+	var ev: Array = drg.step(dt, player.position)
+	e.position = drg.head
+	e.yaw = atan2(-drg.fwd.x, -drg.fwd.z)
+	for x in ev:
+		match x[0]:
+			"charge":
+				Sfx.play("laser_charge", -2.0, 0.0)
+				Game.radio_say("Its mane's lighting up. Get off its line!")
+			"fire":
+				Sfx.play("laser_fire", -1.0, 0.0)
+				_shake = maxf(_shake, 0.5)
+			"claw_tell":
+				Sfx.play("warning", -6.0, 0.0)
+			"claw_hit":
+				if (state == "wave" or state == "break") and not player.rolling():
+					_hit_player(DfDragon.CLAW_DMG, false, drg.arm_pos())
+					player.position += (player.position - drg.arm_pos()).normalized() * 18.0
+					_shake = maxf(_shake, 0.7)
+	if state != "wave" and state != "break":               # it fights on between waves too
+		return
+	if drg.in_beam(player.position):                          # the big green laser: hits in 0.2 s ticks
+		_drg_beam_t += dt                                      # (one flash + sound per tick, not per frame)
+		if _drg_beam_t >= 0.2:
+			_drg_beam_t -= 0.2
+			_hit_player(DfDragon.BEAM_DPS * 0.2, false, drg.mouth())
+	else:
+		_drg_beam_t = 0.2                                      # the first frame in the beam hits at once
+	if drg.body_cd <= 0.0 and drg.touching(player.position, player.radius) >= -1:
+		drg.body_cd = 0.8
+		_hit_player(DfDragon.BODY_DMG, false, drg.head)
+		_shake = maxf(_shake, 0.4)
+
+func _dragon_hit_band(k: int, dmg: float) -> void:
+	if drg.hit_band(k, dmg):
+		fx.explosion(drg.band_pos(k), 2.0)
+		_shake = maxf(_shake, 0.5)
+		var up := drg.bands_up()
+		_show_msg("BAND DOWN!", 1.2, "%d left" % up if up > 0 else "THE HEAD IS OPEN")
+		if up == 0:
+			Game.radio_say("Every band's off. The head is open: finish it!")
+
+## Guns / laser / cyan on the dragon: a live band takes it, else the head (armoured while bands stand).
+func _dragon_take(e: DfPlane, dmg: float, near: Vector3) -> void:
+	if drg.bands_up() > 0:
+		_dragon_hit_band(drg.nearest_band(near), dmg * 0.6)
+	elif e.damage(dmg):
+		_kill_enemy(e, "player")
+
+func _dragon_down(e: DfPlane) -> void:
+	dragon_done = true
+	_take_base(DRAGON_ZONE)
+	score += DfDragon.SCORE
+	kills += 1
+	for k in DfDragon.BANDS:
+		fx.explosion(drg.band_pos(k), 2.2)
+	fx.explosion(e.position, 3.0)
+	_shake = maxf(_shake, 1.2)
+	Sfx.play("explosion_big", -3.0, 0.0)
+	_takedown("DRAGON DOWN!", 600.0)
+	dragon = null
 # ---------------------------------------------------------------- DOGFIGHT 1.0: RUN PROGRESS
 ## T: "a full run to be all bosses all portals". Per RUN (not saved): the 4 bases (boss down)
 ## and the 4 portals (linear segment cleared). All 8 -> the rainbow gate (1.0 item 4).
@@ -560,7 +647,7 @@ func _mill_down(e: DfPlane) -> void:
 const ZONES := 4
 var bases_down: Array = []         # zone ints, this run
 var portals_done: Array = []       # zone ints, this run
-const BOSS_BUILT := [true, true, true, false]
+const BOSS_BUILT := [true, true, true, true]
 const PORTAL_BUILT := [false, false, true, false]
 
 func _take_base(z: int) -> void:
@@ -1148,6 +1235,9 @@ func sim_step(dt: float) -> void:
 			_enter_rail()
 	if rail_on:
 		_rail_tick(dt)
+	if (demo == "" or demo == "dragon") and state in ["wave", "break"] and dragon == null and not dragon_done and not rail_on:
+		if player.position.distance_to(dragon_lair()) < DfDragon.SPOT:
+			_dragon_spawn()
 	if (demo == "" or demo == "mill") and state in ["wave", "break"] and mill == null and not mill_done and not world.fortress.is_empty():
 		var mb: Vector3 = world.fortress.pos
 		if DfWorld.zone_of(player.position) == DfWorld.SKY_ZONE and Vector2(player.position.x - mb.x, player.position.z - mb.z).length() < MILL_SPOT:
@@ -1203,7 +1293,7 @@ func sim_step(dt: float) -> void:
 	ast_glance_t = maxf(0.0, ast_glance_t - dt)
 	_shock_step(dt)
 	_debris_step(dt)
-	if state == "wave" and not rail_on and demo != "beach" and demo != "queen" and demo != "queen_attack" and demo != "pilot" and demo != "sky" and demo != "rail" and demo != "ace" and demo != "allies" and demo != "mill" and not (demo == "rings" and _demo_phase != "chain_done") and enemies.is_empty() and _ships_alive() == 0 and not weather.asteroid_active:
+	if state == "wave" and not rail_on and demo != "beach" and demo != "queen" and demo != "queen_attack" and demo != "pilot" and demo != "sky" and demo != "rail" and demo != "ace" and demo != "allies" and demo != "mill" and demo != "dragon" and not (demo == "rings" and _demo_phase != "chain_done") and enemies.is_empty() and _ships_alive() == 0 and not weather.asteroid_active:
 		_on_wave_clear()
 	_hit_say_cd = maxf(0.0, _hit_say_cd - dt)
 	_low_say_cd = maxf(0.0, _low_say_cd - dt)
@@ -1337,6 +1427,19 @@ func start_demo(name: String) -> void:
 		weather.set_preset("morning", true)
 		player.position = Vector3(-200, 160, 600)
 		player.yaw = 0.0
+		player.vel = player.forward() * player.speed
+		_update_camera(0.0)
+		return
+	if name == "dragon":                 # 1.0 item 3: T's SNAKE DRAGON: laser, bands break, the head goes
+		demo = "dragon"
+		_demo_t = 0.0
+		enemies.clear()
+		state = "wave"
+		weather.set_preset("morning", true)
+		var dl := dragon_lair()
+		player.position = dl + Vector3(0, 30, 900)
+		var tod := dl - player.position
+		player.yaw = atan2(-tod.x, -tod.z)
 		player.vel = player.forward() * player.speed
 		_update_camera(0.0)
 		return
@@ -2029,6 +2132,27 @@ func _demo_inputs(dt: float) -> void:
 				"hurt2": player.hp = 45.0
 				"hurt3": player.hp = 20.0
 		return
+	if demo == "dragon":
+		_demo_t += dt
+		player.boost_in = false
+		player.speed_cap = 75.0 * K
+		if drg != null and dragon != null:
+			var near := drg.band_pos(DfDragon.BANDS - 1) + Vector3.UP * 60.0      # shadow its tail, stay off the head's line
+			if drg.laser != "idle":                                   # the laser: break off its line
+				near = player.position + drg.beam_dir.cross(Vector3.UP).normalized() * 400.0 + Vector3.UP * 40.0
+			var std := player.steer_to(near, 1.6)
+			player.turn = std.x
+			player.pitch_in = std.y
+			if _demo_t > 1.0 and _demo_t < 1.05:
+				drg.laser_t = 0.0                                  # show the big green laser early
+			if _demo_t > 6.0 and int(_demo_t * 10.0) % 5 == 0:
+				var bk := drg.nearest_band(player.position)
+				if bk >= 0:
+					_dragon_hit_band(bk, 12.0)
+				elif _demo_t > 16.0:
+					dragon.damage(99999.0)
+					_kill_enemy(dragon, "player")
+		return
 	if demo == "mill":
 		_demo_t += dt
 		player.boost_in = false
@@ -2278,6 +2402,19 @@ func _gun_target() -> Variant:
 		var d: float = e.position.distance_to(player.position)
 		if d > GUN_RANGE:
 			continue
+		if e.kind == "dragon":        # aim at a live band, or the head once they are down
+			var dpts: Array = []
+			for k in DfDragon.BANDS:
+				if float(drg.bands[k]) > 0.0:
+					dpts.append(drg.band_pos(k))
+			if dpts.is_empty():
+				dpts.append(e.position)
+			for dp in dpts:
+				var da := player.angle_to_point(dp)
+				if da < best_a:
+					best_a = da
+					best = {"pos": dp, "vel": Vector3.ZERO}
+			continue
 		if e.kind == "millstone":     # aim at a live sail hub, or the core once they are down
 			var mpts: Array = []
 			for k in 4:
@@ -2418,6 +2555,8 @@ func _laser_step(dt: float) -> void:
 							_mill_hit_sail(_mill_nearest_sail(player.position), LASER_BOSS_DMG * 0.6)
 						elif e.damage(LASER_BOSS_DMG):
 							_kill_enemy(e, "player")
+					elif e.kind == "dragon":
+						_dragon_take(e, LASER_BOSS_DMG, player.position)
 					elif e.damage(LASER_BOSS_DMG if (e.kind == "boss" or e.kind == "queen") else 9999.0):
 						_kill_enemy(e, "player")
 					elif e.kind == "boss":
@@ -2659,6 +2798,8 @@ func _cyan_hit(t: Variant) -> void:
 				_mill_hit_sail(_mill_nearest_sail(player.position), CYAN_BOSS_DMG * 0.6)
 			elif e.damage(CYAN_BOSS_DMG):
 				_kill_enemy(e, "player")
+		elif e.kind == "dragon":
+			_dragon_take(e, CYAN_BOSS_DMG, player.position)
 		elif e.damage(CYAN_BOSS_DMG if e.kind == "queen" else 9999.0):
 			_kill_enemy(e, "player")
 	else:
@@ -2708,6 +2849,9 @@ func _enemies_step(dt: float) -> void:
 			continue
 		if e.kind == "millstone":
 			_mill_step(e, dt)
+			continue
+		if e.kind == "dragon":
+			_dragon_step(e, dt)
 			continue
 		if not e.ace.is_empty() and e.position.distance_to(player.position) < 700.0:
 			e.duel_t += dt                         # a close duel: counts toward "tenuous combat"
@@ -2774,6 +2918,9 @@ func _kill_enemy(e: DfPlane, how: String) -> void:
 		return
 	if e.kind == "millstone":
 		_mill_down(e)
+		return
+	if e.kind == "dragon":
+		_dragon_down(e)
 		return
 	fx.explosion(e.position, 1.0)
 	if e.position.y < 3.0:
@@ -2983,10 +3130,24 @@ func _projectiles_step(dt: float) -> void:
 							fx.puff(b, Color("ffd23f"), 1.0, 2.5, 0.12)
 							gone = true
 							break
+				if not gone and dragon != null and dragon.alive:       # the dragon's bands (dead ones = grey rock)
+					for k in DfDragon.BANDS:
+						if _seg_hit(a, b, drg.band_pos(k), DfDragon.BAND_R):
+							if float(drg.bands[k]) > 0.0:
+								_dragon_hit_band(k, pr.dmg)
+								fx.puff(b, Color("ffd23f"), 1.0, 2.5, 0.12)
+							else:
+								fx.puff(b, Color("9aa0a6"), 1.0, 2.5, 0.12)
+							gone = true
+							break
 				for e in enemies:
 					if gone:
 						break
 					if e.alive and _seg_hit(a, b, e.hit_center(), e.radius + 1.0):
+						if e.kind == "dragon" and drg.bands_up() > 0:
+							fx.puff(b, Color("9aa0a6"), 1.0, 2.5, 0.12)     # armoured head: the bands still stand
+							gone = true
+							break
 						if e.kind == "millstone" and mill_sails_up() > 0:
 							fx.puff(b, Color("b06cff"), 1.0, 2.5, 0.12)     # shielded: the sails still stand
 							gone = true

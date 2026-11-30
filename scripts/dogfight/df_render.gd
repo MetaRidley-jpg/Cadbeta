@@ -260,7 +260,7 @@ func _step_trails(dt: float) -> void:
 	if game.player.visible and game.player.alive and game.state != "crash":
 		planes.append(game.player)
 	for e in game.enemies:
-		if e.alive:
+		if e.alive and e.kind != "millstone" and e.kind != "dragon":
 			planes.append(e)
 	var live := {}
 	for pl in planes:
@@ -813,6 +813,129 @@ func _mill_idle_hub(k: int, c: Vector3, n: Vector3) -> Vector3:
 
 ## The purple swirling pool on the portal island: 3 spiral arms in 3 hard purple bands,
 ## turning; a bright core. Flat on the island's top (projected).
+# ------------------------------------------------------------------ T's SNAKE DRAGON (zone 4)
+## Placeholder drawn in code from T's sketch: spiky rainbow bands, a green mane, a grey head with
+## a yellow eye, one 3-claw arm, the big green laser. Hard colours, no gradients. T redraws it last.
+func _queue_dragon(list: Array) -> void:
+	var d: DfDragon = game.drg
+	if d == null:
+		return
+	for k in range(DfDragon.BANDS - 1, -1, -1):
+		var bp := project(d.band_pos(k))
+		if bp.z > 2.0 and bp.z < light_end:
+			list.append([bp.z, "dseg", k, bp])
+	var mp := project(d.head.lerp(d.band_pos(0), 0.45))
+	if mp.z > 2.0:
+		list.append([mp.z, "dseg", -2, mp])            # the mane
+	var hp := project(d.head)
+	if hp.z > 2.0:
+		list.append([hp.z, "dseg", -1, hp])            # the head
+	var ap := project(d.arm_pos())
+	if ap.z > 2.0:
+		list.append([ap.z, "darm"])
+	if d.laser != "idle":
+		var mo := project(d.mouth())
+		if mo.z > 2.0:
+			list.append([mo.z - 5.0, "dbeam"])
+
+func _spiky(c: Vector2, r: float, n: int, inner: float, phase: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in n * 2:
+		var a := phase + PI * i / n
+		pts.append((c + Vector2(cos(a), sin(a)) * (r if i % 2 == 0 else r * inner)).round())
+	return pts
+
+func _draw_dragon_seg(ci: CanvasItem, k: int, p: Vector3) -> void:
+	var d: DfDragon = game.drg
+	var c := Vector2(p.x, p.y)
+	var fa := _fade(p.z)
+	var dark := Color(DfPal.OUTLINE, fa)
+	if k >= 0:                                          # a band: a spiky ring of fur
+		var r := maxf(2.0, focal / p.z * DfDragon.BAND_R)
+		var alive: bool = float(d.bands[k]) > 0.0
+		var col: Color = DfDragon.BAND_COLS[k] if alive else Color("6b6f73")
+		var star := _spiky(c, r * 1.15, 7, 0.72, k * 0.7 + _t * 0.6)
+		ci.draw_colored_polygon(star, Color(col, fa))
+		star.append(star[0])
+		ci.draw_polyline(star, dark, maxf(1.0, r * 0.08))
+		ci.draw_circle(c, r * 0.5, Color(col.darkened(0.25), fa))
+	elif k == -2:                                       # the mane: big green spikes, glows when charging
+		var r2 := maxf(2.0, focal / p.z * 24.0)
+		var glow := d.laser == "charge" and fmod(_t, 0.2) < 0.1
+		var mcol: Color = DfDragon.MANE.lightened(0.5) if glow else DfDragon.MANE
+		var mane := _spiky(c, r2 * 1.3, 9, 0.55, -_t * 0.3)
+		ci.draw_colored_polygon(mane, Color(mcol, fa))
+		mane.append(mane[0])
+		ci.draw_polyline(mane, dark, maxf(1.0, r2 * 0.07))
+	else:                                               # the head: grey armour, a snout, a yellow eye
+		var r3 := maxf(2.0, focal / p.z * DfDragon.HEAD_R)
+		var mo := project(d.mouth())
+		var sn := Vector2(mo.x, mo.y) if mo.z > 1.0 else c
+		var dir := (sn - c).normalized() if sn.distance_to(c) > 0.5 else Vector2.RIGHT
+		var side := Vector2(-dir.y, dir.x)
+		var armour: bool = d.bands_up() > 0
+		var hcol: Color = DfDragon.HEAD if armour else DfDragon.HEAD.lerp(Color("ff4f4f"), 0.35)
+		var poly := PackedVector2Array()
+		for i in 8:
+			var a := TAU * i / 8.0 + PI / 8.0
+			poly.append((c + Vector2(cos(a), sin(a)) * r3).round())
+		ci.draw_colored_polygon(poly, Color(hcol, fa))
+		var jaw := PackedVector2Array([(c + side * r3 * 0.7).round(), (sn + dir * r3 * 0.6).round(), (c - side * r3 * 0.7).round()])
+		ci.draw_colored_polygon(jaw, Color(hcol.darkened(0.2), fa))
+		poly.append(poly[0])
+		ci.draw_polyline(poly, dark, maxf(1.0, r3 * 0.08))
+		var eye := (c + dir * r3 * 0.35 - side * r3 * 0.3 + Vector2(0, -r3 * 0.25)).round()
+		var es := maxf(1.0, roundf(r3 * 0.18))
+		ci.draw_rect(Rect2(eye - Vector2(es, es), Vector2(es, es) * 2.0), Color(DfDragon.EYE, fa))
+		if d.laser == "charge":                         # the mouth fills with green light
+			var g := 1.0 - d.laser_t / DfDragon.CHARGE_T
+			ci.draw_circle(sn, r3 * (0.3 + 0.6 * g), Color(DfDragon.BEAM, 0.8 * fa))
+			ci.draw_circle(sn, r3 * (0.15 + 0.3 * g), Color(1, 1, 1, 0.9 * fa))
+
+func _draw_dragon_arm(ci: CanvasItem) -> void:
+	var d: DfDragon = game.drg
+	var sh := project(d.head.lerp(d.band_pos(0), 0.5))
+	var hand := project(d.arm_pos())
+	if sh.z <= 1.0 or hand.z <= 1.0:
+		return
+	var fa := _fade(hand.z)
+	var w := maxf(1.0, focal / hand.z * 4.0)
+	var a := Vector2(sh.x, sh.y)
+	var b := Vector2(hand.x, hand.y)
+	var tell := d.claw == "tell"
+	ci.draw_line(a, b, Color(DfDragon.HEAD.darkened(0.3), fa), w * 1.6)
+	var dir := (b - a).normalized() if b.distance_to(a) > 0.5 else Vector2.DOWN
+	var spread := 0.9 if tell else 0.4                   # the claws open before the swipe
+	for i in 3:
+		var ang := (i - 1) * spread
+		var tip := b + dir.rotated(ang) * w * 4.5
+		ci.draw_line(b, tip, Color(Color("ff4f4f") if tell else Color("f3efe6"), fa), maxf(1.0, w * 0.7))
+
+func _draw_dragon_beam(ci: CanvasItem) -> void:
+	var d: DfDragon = game.drg
+	var m := d.mouth()
+	var dir := d.beam_dir if d.laser == "fire" else d.fwd
+	var far := DfDragon.BEAM_RANGE
+	var e := project(m + dir * far)
+	var tries := 0
+	while e.z <= 2.0 and tries < 12:                     # clip the far end in front of the camera
+		far *= 0.6
+		e = project(m + dir * far)
+		tries += 1
+	var s0 := project(m)
+	if s0.z <= 2.0 or e.z <= 2.0:
+		return
+	var a := Vector2(s0.x, s0.y)
+	var b := Vector2(e.x, e.y)
+	if d.laser == "charge":                              # a thin aim line: this is where it will fire
+		ci.draw_line(a, b, Color(DfDragon.BEAM, 0.35), 2.0)
+		return
+	var n := (b - a).normalized().orthogonal() if b.distance_to(a) > 0.5 else Vector2.UP
+	var wa := maxf(3.0, focal / s0.z * DfDragon.BEAM_W)
+	var wb := maxf(2.0, focal / e.z * DfDragon.BEAM_W)
+	ci.draw_colored_polygon(PackedVector2Array([a + n * wa, b + n * wb, b - n * wb, a - n * wa]), Color(DfDragon.BEAM, 0.75))
+	ci.draw_colored_polygon(PackedVector2Array([a + n * wa * 0.4, b + n * wb * 0.4, b - n * wb * 0.4, a - n * wa * 0.4]), Color(1, 1, 1, 0.85))
+
 ## One floating island (open world or a segment), pinned at its top surface.
 func _queue_isle(list: Array, isl: Dictionary, amb: Color) -> void:
 	var ik: String = "isle_" + (String(isl.kind) if isl.kind != "plain" else "plain")
@@ -1332,6 +1455,11 @@ func _draw_units() -> void:
 			var gp := project(j.position)
 			if gp.z > 0.0:
 				list.append([gp.z + 0.5, "glow", gp, false])
+		if j.kind == "millstone":             # drawn as sails + core (an invisible plane: no jet sprite, no live bake)
+			continue
+		if j.kind == "dragon":                # T's snake dragon: drawn in parts
+			_queue_dragon(list)
+			continue
 		_queue_sprite(list, j.sprites(), j.position, j.yaw, 1.0, 0.0, mod, j.vis_basis())
 		if j.kind == "boss":
 			_queue_boss(list, j)
@@ -1458,6 +1586,12 @@ func _draw_units() -> void:
 				_draw_queen_beam(ci, it[2], it[3], it[4])
 			"pool":
 				_draw_pool(ci, it[2])
+			"dseg":
+				_draw_dragon_seg(ci, it[2], it[3])
+			"dbeam":
+				_draw_dragon_beam(ci)
+			"darm":
+				_draw_dragon_arm(ci)
 			"gate":
 				_draw_gate(ci, it[2], it[3], it[4])
 			"arch":

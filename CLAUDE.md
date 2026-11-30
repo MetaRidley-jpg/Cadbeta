@@ -22,7 +22,7 @@ Read this first. Then `docs/build-log.md` (what was built, slice by slice) and `
 - Details: `docs/minigames.md`, `docs/managers-and-loyalty.md`, `docs/challenges.md`, `docs/holdem.md`, `docs/card-room.md`.
 
 ## Current mode (T, 2026-11-29): FINISH THE DOGFIGHT (1.0)
-- The goal is Dogfight 1.0: `docs/dogfight-1.0.md` (the finish line, build order, SOFT FREEZE, parking lot). Build the 1.0 list in order. Small ideas (< ~1 h) may go in; big new ideas go to the parking lot unless T says they replace a 1.0 item. Every report says which 1.0 item it moved. Bosses: gunship (0), Queen (1), THE MILLSTONE (2), zone 4 (3) not built. A RUN = all 4 bases + all 4 portals (`DfGame.bases_down / portals_done / run_complete`), nothing carries over. T's art comes LAST.
+- The goal is Dogfight 1.0: `docs/dogfight-1.0.md` (the finish line, build order, SOFT FREEZE, parking lot). Build the 1.0 list in order. Small ideas (< ~1 h) may go in; big new ideas go to the parking lot unless T says they replace a 1.0 item. Every report says which 1.0 item it moved. Bosses: gunship (0), Queen (1), THE MILLSTONE (2), T's SNAKE DRAGON (3, `DfDragon`, `docs/snake-dragon.md`). All 4 built. A RUN = all 4 bases + all 4 portals (`DfGame.bases_down / portals_done / run_complete`), nothing carries over. T's art comes LAST.
 
 ## Mode details (T, 2026-11-28)
 - **Cadavire is disconnected** (`Game.cadavire_on = false`) and the app **boots into the dogfight** (`Game.dogfight_focus`). The text box is RADIO (`Game.radio_say`). The portrait slot shows T's mute pilot (`DfPilotPortrait`, art slots in `art/pilot/`); the laser meter is T's katana under the bars (`DfSheathMeter`: no plate, dark blade lights up as it charges, thin glint when ready). Do not delete her code. `--tycoon` opens the old screens.
@@ -32,7 +32,7 @@ Read this first. Then `docs/build-log.md` (what was built, slice by slice) and `
 - `scripts/main.gd` — main UI, tabs, Play home (`_build_play`), debug command-line flags (`args.has(...)`), touch-scroll fix.
 - `scripts/sfx.gd` — autoload `Sfx`. Sounds in `audio/sfx/` (from `tools/make_sfx.py`; append new sounds at the END).
 - `scripts/cards/` — blackjack, hold'em, the 3D card room (`card_room_view.gd`, batched drawing).
-- `scripts/dogfight/` — `df_game.gd` (rules, waves, boss, rings, cyan laser, demos), `df_plane.gd`, `df_render.gd` (software Mode-7 + sprite stacks, 1/3 res), `df_replay.gd` (KO replay + director), `df_rings.gd`, `df_segment.gd` (40 s linear segment LEVELS, built off the map; `docs/linear-segments.md`), `df_weather.gd`, `df_world.gd`, `df_fx.gd`, `df_koi.gd`, `df_controls.gd`, `df_super.gdshader`, `df_prof.gd` (profiler: `--dfprof` or `?prof` on web).
+- `scripts/dogfight/` — `df_game.gd` (rules, waves, boss, rings, cyan laser, demos), `df_plane.gd`, `df_render.gd` (software Mode-7 + sprite stacks, 1/3 res), `df_replay.gd` (KO replay + director), `df_rings.gd`, `df_dragon.gd` (zone 4 boss), `df_segment.gd` (40 s linear segment LEVELS, built off the map; `docs/linear-segments.md`), `df_weather.gd`, `df_world.gd`, `df_fx.gd`, `df_koi.gd`, `df_controls.gd`, `df_super.gdshader`, `df_prof.gd` (profiler: `--dfprof` or `?prof` on web).
 - `art/baked/*` — pre-baked sprite atlases (PNG + JSON). Rebuild with `bash tools/bake_sprites.sh` after any change to `art/stacks/*` or a code sprite model. Detail: `docs/dogfight-performance.md`.
 - `data/*.json` — dialogue, buildings, costumes, managers, card_table lines. `art/stacks/*` — pixel-stack sprites. `art/fx/*` — explosion sheets.
 - `tools/` — art generators, carver (`carve_all.sh`, `ONLY=<name>`), vector import (`import_vector.py`), redraw kit (`tools/redraw/`), `record_demo.sh`, `setup_godot.sh`.
@@ -44,7 +44,7 @@ Read this first. Then `docs/build-log.md` (what was built, slice by slice) and `
 **One command: `bash tools/run_tests.sh`** — runs all 8 suites in parallel (~20 s), prints a PASS/FAIL table, exits 1 on any failure. Logs: `build/test-logs/<name>.log`. Pick suites: `bash tools/run_tests.sh rules df`. CI gate only: `CI=1 bash tools/run_tests.sh`. Timings: `SERIAL=1`. A broken suite is killed after 120 s.
 
 Suites (name: scene, about how many checks). A pass prints `N passed, 0 failed` (ui: `ALL PASSED`).
-`rules` test_runner 366 · `df` dogfight_test 396 · `touch` touch_test 27 · `ui` ui_smoke · `cards` cards_test 57 · `pool` pool_test 19 · `chal` challenges_test 116 · `holdem` holdem_test 54 (seeded: the same hands every run).
+`rules` test_runner 366 · `df` dogfight_test 411 · `touch` touch_test 27 · `ui` ui_smoke · `cards` cards_test 57 · `pool` pool_test 19 · `chal` challenges_test 116 · `holdem` holdem_test 54 (seeded: the same hands every run).
 - To add a suite: add one line to `SUITES` in `tools/run_tests.sh`.
 - cards_test prints one harmless "Drawing is only allowed inside _draw" error: the test times `_draw_room()` directly.
 - One suite by hand: `godot --headless --path . res://tests/<scene>.tscn --quit-after 30000 -- --fresh`.
@@ -57,7 +57,7 @@ xvfb-run -a -s "-screen 0 1280x1400x24" godot --path . --rendering-method gl_com
 Frames come out 1280x720 (the window is WIDE since 2026-11-30; for a tall frame use a temporary `override.cfg` with 540x960). GIF: `bash tools/record_demo.sh NAME FRAMES ARGS` (prefix `xvfb-run -a`). A `.avi` output records sound too. Add `--phone` to get the phone layout on desktop.
 
 Useful ARGS:
-- Dogfight: `--dfyaw=DEG` (heading), `--dfat=x,y,z`. `--dogfight --dfwave=N --dfgod --dfdemo=NAME`. Demos: `kami loop roll half immelmann fog beach rings[_slalom|_corkscrew|_loop|_stairs|_figure8|_bigloop|_helix] ringsreplay[_kind] queen queen_attack pilot sky rail ace allies mill boss bossko asteroid koi volcano ko`. Also `--dfcrashat=7`, `--dfsim=3`, `--dfhold`, `--dforbit=165`. Demos keep the fixed weather order; real play rolls weather per wave.
+- Dogfight: `--dfyaw=DEG` (heading), `--dfat=x,y,z`. `--dogfight --dfwave=N --dfgod --dfdemo=NAME`. Demos: `dragon kami loop roll half immelmann fog beach rings[_slalom|_corkscrew|_loop|_stairs|_figure8|_bigloop|_helix] ringsreplay[_kind] queen queen_attack pilot sky rail ace allies mill boss bossko asteroid koi volcano ko`. Also `--dfcrashat=7`, `--dfsim=3`, `--dfhold`, `--dforbit=165`. Demos keep the fixed weather order; real play rolls weather per wave.
 - HUD: `--dfhurt=hp,shield` (T's bar states), `--dfhex` (hex panel with some progress). WIDE HUD (PC + phone, T 2026-11-30: widescreen first, no vertical) = bottom centre [minimap | `DfHexPanel`] (`WIDE_MAP_K`) / katana / bars (1/4 width). Tall phone fallback: katana / bars / [map | hex]. Touch buttons `DfControls.ui_scale` 1.3 wide / 0.8 tall, none on PC (`touch_ui()`). Upright real phone = TURN YOUR PHONE cover + pause.
 - UI: `--tab=N`, `--playopts`, `--fever`, `--marrow=N`, `--memlog` (MEM lines), `--phone`.
 - Cards: `--holdem --hebuy=5 --heauto --fast`, `--cards --bjauto`.

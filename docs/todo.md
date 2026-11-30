@@ -14,7 +14,7 @@ Order = what I do next, top first. **P0** blocks shipping or is T's direct ask. 
 0a. ✅ **Widescreen first + HUD pass** (2026-11-30): PC wide, rotate cover on upright phones, wide cluster (map + hexes above, bars below), touch buttons 1.3 / 0.8 / none on PC, hex panel on T's design. T: phone-test sideways.
 0c. ✅ **Hex gate + 40 s segment levels + island bobble fix** (2026-11-30, `docs/linear-segments.md`). T: phone-test the gate, CLOUD RIVER, and the full-screen fix (or Add to Home Screen).
 0d. ✅ **Segment spawn list** (2026-11-30): `DfSegment.SCRIPTS`. T: phone-test the fence and the tail rammers.
-0b. **T's snake dragon** (sketch 2026-11-30, big green laser): T decides where it goes (see `docs/dogfight-1.0.md` parking lot).
+0b. ✅ **T's snake dragon** = the zone 4 boss (`docs/snake-dragon.md`). T: phone-test the laser sweep and the claw.
 0. **DOGFIGHT 1.0** is the goal (T, 2026-11-29): `docs/dogfight-1.0.md`. Its build order replaces the list below where they differ.
 
 1. ✅ **KO replay: big cinematic wide shots** (slice 16c). Detail: `docs/dogfight-cinematics.md`.

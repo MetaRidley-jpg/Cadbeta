@@ -19,7 +19,7 @@ A stranger opens the link, learns the controls, plays a run with a beginning, mi
 | 1 | Run progress: bases + portals per run, minimap base marks, T's HEX PANEL shows it (4 zones, gate, hard section, final boss, allies, aces) | ✅ |
 | 1b | A portal + linear segment in the islands, the hive and zone 4: Sky Isles DONE as a hex gate + a 40 s level off the map (`docs/linear-segments.md`); hive + zone 4 need a theme + gate | 🟡 |
 | 2 | Sky Isles boss (left base): THE MILLSTONE | ✅ |
-| 3 | Zone 4: terrain + its boss (bottom base / home plate) | ❌ |
+| 3 | Zone 4 boss: T's SNAKE DRAGON (`docs/snake-dragon.md`). Zone 4 terrain theme still open | 🟡 boss done |
 | 4 | Rainbow gate (opens at 4/4) | ❌ |
 | 5 | Scripted hard linear section | ❌ (rail system exists) |
 | 6 | Final boss | ❌ |
@@ -35,7 +35,7 @@ A stranger opens the link, learns the controls, plays a run with a beginning, mi
 Small ideas (under about an hour) can still go in. Big ones go to the parking lot below until 1.0, unless they replace a 1.0 item.
 
 ## Parking lot (after 1.0)
-**T's SNAKE DRAGON boss for the islands** (2026-11-30 sketch: a long serpent body in rainbow bands red / orange / yellow / lime, a green spiky mane, a grey armoured head with a yellow eye, one arm with 3 claws, a BIG GREEN LASER from the mouth). It is drawn for the islands, where THE MILLSTONE is built: T decides replace / phase 2 / zone 4. Water hands (zone 3), the landing saucer with the flat stairway, seeds + portals in other zones, the hex hangar / Marrow sink, Cadavire + tycoon + cards + pool, Pinball.
+~~**T's SNAKE DRAGON boss for the islands**~~ BUILT as the zone 4 boss (T's choice) (2026-11-30 sketch: a long serpent body in rainbow bands red / orange / yellow / lime, a green spiky mane, a grey armoured head with a yellow eye, one arm with 3 claws, a BIG GREEN LASER from the mouth). It is drawn for the islands, where THE MILLSTONE is built: T decides replace / phase 2 / zone 4. Water hands (zone 3), the landing saucer with the flat stairway, seeds + portals in other zones, the hex hangar / Marrow sink, Cadavire + tycoon + cards + pool, Pinball.
 
 ## Risks (hostile audit)
 - Widescreen first (2026-11-30): a phone held upright now shows a cover, not the game. If a player never turns the phone, the run never starts. The cover must stay obvious.

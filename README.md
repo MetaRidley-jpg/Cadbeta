@@ -422,3 +422,7 @@ T: "Ask me questions to 4x the map and make this just one quadrant".
 - In a segment the minimap greys out and a hex-panel square blinks blue; it shines green when you clear it.
 - iPhone: the game now fills the screen in landscape.
 - CLOUD RIVER now has a scripted attack plan: fighter V's, pincers, swarms, rammers on your tail and mine fences with one gap. The end shows how many you shot down; all of them = PERFECT.
+
+## THE SNAKE DRAGON (2026-11-30)
+- Zone 4 now has its boss: T's snake dragon. Shoot off its 6 rainbow bands, then its armoured head. Get off its line when the mane lights up: the big green laser sweeps after you. Keep away from its claw.
+- The Millstone no longer freezes the game for a moment when it wakes up.
