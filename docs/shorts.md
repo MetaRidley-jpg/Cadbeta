@@ -59,3 +59,7 @@ Pajitnov builds Tetris (1984) -> the state owns it -> rights war (Atari, Nintend
 - Checked: transcript, -14.2 LUFS, peak -1.4 dB, frames every 2.5 s. Note: the voice says "Henk" so that whisper hears "Hank"; T to judge by ear.
 - **Tightened (T: "Tighten it"):** 73.4 s -> 48.4 s, 11 lines. The movie hook moved to the first line ("The Tetris movie made things up. The real story is worse."). Cut: the screenwriter line, the "Soviet Academy" detail, the Game Boy bundle line. "Pajitnov" now transcribes right; "Henk" (spoken as "Henck") still transcribes as "Hank".
 - Trade-off: 48 s is under TikTok's 1-minute payout rule. Fine for YouTube Shorts and Reels.
+
+## Channel icon (2026-11-30)
+T: "Also make a detective character icon In the style with a mask and a magnifying glass".
+`tools/shorts/brand/make_icon.py` -> `icon_800.png` (YouTube profile size, 8x nearest from 100x100), `icon_100.png`, `icon_circle_preview.png`. Fedora with a red band, domino mask, trench coat, brass magnifying glass, dusk bands + noir skyline. Reads at 48 px.
