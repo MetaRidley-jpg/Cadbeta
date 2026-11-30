@@ -30,12 +30,13 @@ def tts(lines, voice, speed):
     outs = []
     for ln in lines:
         say = ln.get("say", ln["text"])
-        key = hashlib.md5(f"{voice}|{speed}|{say}".encode()).hexdigest()[:16]
+        sp = ln.get("speed", speed)
+        key = hashlib.md5(f"{voice}|{sp}|{say}".encode()).hexdigest()[:16]
         p = os.path.join(OUT, "cache", key + ".npy")
         if not os.path.exists(p):
             if k is None:
                 k = Kokoro(os.path.join(CACHE, "model_q8f16.onnx"), os.path.join(CACHE, "voices.npz"))
-            a, sr = k.create(say, voice=voice, speed=speed, lang="en-gb" if voice.startswith("b") else "en-us")
+            a, sr = k.create(say, voice=voice, speed=sp, lang="en-gb" if voice.startswith("b") else "en-us")
             assert sr == SR, sr
             np.save(p, a.astype(np.float32))
         a = np.load(p)
@@ -213,19 +214,119 @@ def frame(story, tl, f):
         pixfont.draw_centered(img, a["title"], W // 2, 96, 5, max_w=W - 10, color=COL["yellow"])
     if a.get("flash", True) and tl_ < 2 / FPS and sh is not tl["shots"][0]:
         img = Image_blend_white(img, 0.35)
-    # caption
-    w = next((w for w in tl["words"] if w["t0"] <= t < w["t1"]), None)
-    if w:
-        s = w["w"].upper()
-        pop = (t - w["t0"]) < 2 / FPS
-        pixfont.draw_centered(img, s, W // 2, 214 - (3 if pop else 0), 3 if pop else 2, max_w=W - 12,
-                              color=COL[w["col"]])
+    # hook headline: readable on mute from frame 0, pops in (motion in the first 0.2 s)
+    hook = story.get("hook")
+    if hook and t < story.get("hook_time", 2.6):
+        k = min(1.0, t / 0.2)
+        rows = hook.split("|")
+        s_ = 3 if k >= 1 else 4
+        while s_ > 1 and max(pixfont.text_width(r, s_) for r in rows) > W - 12:
+            s_ -= 1
+        y = 18
+        for r in rows:
+            img.paste(INK_RGB, (0, y - 4, W, y + 7 * s_ + 5))
+            pixfont.draw_centered(img, r, W // 2, y, s_, max_w=W - 10, color=COL["yellow"])
+            y += 7 * s_ + 9
+    # phrase captions: the whole chunk, spoken words white, current word coloured + bigger, next words grey
+    ch = chunk_at(tl, t)
+    if ch:
+        draw_chunk(img, tl, ch, t)
     return img
+
+
+INK_RGB = (20, 18, 24)
+
+
+def chunks(tl):
+    if "_chunks" not in tl:
+        out, cur = [], []
+        for i, w in enumerate(tl["words"]):
+            cur.append(i)
+            nxt = tl["words"][i + 1] if i + 1 < len(tl["words"]) else None
+            text = " ".join(tl["words"][j]["w"] for j in cur)
+            end = (w["w"][-1] in ".,?!:;" or nxt is None or nxt["line"] != w["line"] or len(cur) >= 3
+                   or pixfont.text_width((text + " " + nxt["w"]).upper(), 2) > W - 14)
+            if end:
+                out.append(cur)
+                cur = []
+        tl["_chunks"] = out
+    return tl["_chunks"]
+
+
+def chunk_at(tl, t):
+    for c in chunks(tl):
+        ws = tl["words"]
+        if ws[c[0]]["t0"] <= t < ws[c[-1]]["t1"]:
+            return c
+    return None
+
+
+def draw_chunk(img, tl, ch, t):
+    ws = tl["words"]
+    parts = []
+    for j in ch:
+        w = ws[j]
+        cur = w["t0"] <= t < w["t1"]
+        done = t >= w["t1"]
+        pop = cur and (t - w["t0"]) < 2 / FPS
+        col = COL[w["col"]] if cur or (done and w["col"] != "white") else (255, 255, 255) if done else (150, 150, 160)
+        parts.append((w["w"].upper(), col, pop))
+    gap = 6
+    tw = sum(pixfont.text_width(p[0], 2) for p in parts) + gap * (len(parts) - 1)
+    x = W // 2 - tw // 2
+    for s, col, pop in parts:
+        wdt = pixfont.text_width(s, 2)
+        pixfont.draw_text(img, s, x, 214 - (2 if pop else 0), 2, color=col)
+        x += wdt + gap
 
 
 def Image_blend_white(img, k):
     from PIL import Image
     return Image.blend(img, Image.new("RGB", img.size, (255, 255, 255)), k)
+
+
+TURN_WORDS = {"but", "so", "then", "until", "yet", "instead", "now"}
+
+
+def lint(story, tl):
+    """Script checks from the research (docs/shorts-method.md). Warnings only."""
+    warn = []
+    tot = tl["total"]
+    if not 35 <= tot <= 50:
+        warn.append(f"length {tot:.1f} s (target 35-50)")
+    first = [w for w in tl["words"] if w["line"] == 0]
+    if first and first[-1]["t1"] > 4.5:
+        warn.append(f"hook line runs {first[-1]['t1']:.1f} s (keep the hook under ~4 s)")
+    if not story.get("hook"):
+        warn.append("no 'hook' headline (the first frame says nothing on mute)")
+    last_turn, gap = 0.0, 0.0
+    for w in tl["words"]:
+        if w["w"].lower().strip(".,?!:;") in TURN_WORDS:
+            gap = max(gap, w["t0"] - last_turn)
+            last_turn = w["t0"]
+    gap = max(gap, tot - last_turn)
+    if gap > 12:
+        warn.append(f"{gap:.0f} s without a turn word (but / so / then): add a twist")
+    wps = len(tl["words"]) / max(1.0, tot)
+    if not 2.2 <= wps <= 3.6:
+        warn.append(f"{wps:.1f} words/s (target 2.2-3.6)")
+    for s in warn:
+        print(f"[lint] {s}")
+    if not warn:
+        print("[lint] ok")
+
+
+def write_meta(story, name):
+    """YouTube metadata for the upload step: title adds context, short description, sources, 3 hashtags."""
+    yt = story.get("yt", {})
+    tags = yt.get("hashtags", ["#shorts"])
+    desc = yt.get("description", story.get("title", ""))
+    if story.get("sources"):
+        desc += "\n\nSources:\n" + "\n".join(story["sources"])
+    desc += "\n\n" + " ".join(tags[:3])
+    meta = {"title": yt.get("title", story.get("title", name))[:100], "description": desc,
+            "tags": [t.lstrip("#") for t in tags], "categoryId": yt.get("categoryId", "27")}
+    json.dump(meta, open(os.path.join(OUT, name + ".yt.json"), "w"), indent=1)
 
 
 def main():
@@ -248,6 +349,8 @@ def main():
         tl["key"] = key
         json.dump(tl, open(tlp, "w"), indent=1)
     print(f"[shorts] {name}: {tl['total']:.1f} s, {len(tl['shots'])} shots, {len(tl['words'])} words")
+    lint(story, tl)
+    write_meta(story, name)
     if "--still" in opts:  # one frame per given second(s) -> png
         for sec in opts["--still"].split(","):
             f = int(float(sec) * FPS)

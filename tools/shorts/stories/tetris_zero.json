@@ -23,32 +23,38 @@
  ],
  "lines": [
   {
-   "text": "The Tetris movie made things up. The real story is worse. Its creator got nothing.",
+   "text": "The Tetris movie made things up.",
    "hl": {
-    "up.": "red",
-    "worse.": "red",
-    "nothing.": "red"
+    "up.": "red"
    },
    "shots": [
     {
      "scene": "cinema",
      "show": "chase",
-     "delay": 0.5,
+     "delay": 0.4,
      "punch": false,
      "flash": false,
      "sfx": [
-      "thud:0.5"
+      "thud:0.4"
      ]
-    },
+    }
+   ]
+  },
+  {
+   "text": "But the real story is worse. Its creator got nothing.",
+   "hl": {
+    "worse.": "red",
+    "nothing.": "red"
+   },
+   "shots": [
     {
-     "at": 6,
      "scene": "handheld",
      "sfx": [
       "whoosh"
      ]
     },
     {
-     "at": 11,
+     "at": 6,
      "scene": "card",
      "big": [
       "$0"
@@ -177,8 +183,8 @@
    ]
   },
   {
-   "text": "Pajitnov's share? Zero.",
-   "say": "Pazhitnov's share? Zero.",
+   "text": "But Pajitnov's share? Zero.",
+   "say": "But Pazhitnov's share? Zero.",
    "hl": {
     "Zero.": "red"
    },
@@ -195,7 +201,7 @@
      "punch": false
     },
     {
-     "at": 2,
+     "at": 3,
      "scene": "card",
      "big": [
       "$0"
@@ -208,7 +214,7 @@
    ]
   },
   {
-   "text": "The Soviet Union falls. He moves to America. In the mid-nineties, the rights come back to him.",
+   "text": "Then the Soviet Union falls. He moves to America. In the mid-nineties, the rights come back to him.",
    "hl": {
     "falls.": "red",
     "America.": "cyan",
@@ -223,14 +229,14 @@
      ]
     },
     {
-     "at": 4,
+     "at": 5,
      "scene": "plane",
      "sfx": [
       "whoosh"
      ]
     },
     {
-     "at": 8,
+     "at": 9,
      "scene": "portrait",
      "who": "alexey_old",
      "expr": "smile",
@@ -341,5 +347,16 @@
     }
    ]
   }
- ]
+ ],
+ "hook": "TETRIS PAID|ITS MAKER $0",
+ "yt": {
+  "title": "Tetris made billions. Its creator got nothing for 10 years.",
+  "description": "Alexey Pajitnov built Tetris in Moscow in 1984. The Soviet state owned it. And the 2023 movie made parts up.",
+  "hashtags": [
+   "#shorts",
+   "#tetris",
+   "#gaming"
+  ],
+  "categoryId": "20"
+ }
 }

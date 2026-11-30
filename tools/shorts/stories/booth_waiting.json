@@ -1,8 +1,8 @@
 {
  "title": "Your booth is waiting",
  "voice": "bm_george",
- "speed": 1.05,
- "warm_line": 11,
+ "speed": 1.1,
+ "warm_line": 10,
  "sources": [
   "https://nvidianews.nvidia.com/news/nvidia-board-reinstates-jensen-huang-as-president-ceo-and-board-director",
   "https://www.cnbc.com/2026/11/23/trump-nvidia-jensen-huang.html",
@@ -15,21 +15,27 @@
  ],
  "lines": [
   {
-   "text": "He started out washing dishes at Denny's. Decades later, Denny's took his plaque down. Then they put it right back up.",
+   "text": "He started out washing dishes at Denny's.",
    "hl": {
-    "dishes": "cyan",
-    "plaque": "yellow",
-    "down.": "red",
-    "up.": "green"
+    "dishes": "cyan"
    },
    "shots": [
     {
      "scene": "sink",
      "punch": false,
      "flash": false
-    },
+    }
+   ]
+  },
+  {
+   "text": "Decades later, Denny's took his plaque down. Then they put it right back up.",
+   "hl": {
+    "plaque": "yellow",
+    "down.": "red",
+    "up.": "green"
+   },
+   "shots": [
     {
-     "at": 7,
      "scene": "plaque",
      "mode": "gone",
      "sfx": [
@@ -37,7 +43,7 @@
      ]
     },
     {
-     "at": 14,
+     "at": 7,
      "scene": "plaque",
      "mode": "on",
      "sfx": [
@@ -47,7 +53,7 @@
    ]
   },
   {
-   "text": "Jensen Huang. Age fifteen. Dishwasher, busboy, waiter.",
+   "text": "Jensen Huang. Age fifteen.",
    "hl": {
     "Huang.": "yellow",
     "fifteen.": "yellow"
@@ -61,73 +67,12 @@
      "sfx": [
       "whoosh"
      ]
-    },
-    {
-     "at": 4,
-     "scene": "sink",
-     "cam": [
-      0,
-      70,
-      1.5,
-      1.6
-     ],
-     "sfx": [
-      "whoosh"
-     ]
-    },
-    {
-     "at": 5,
-     "scene": "cups",
-     "n": 5,
-     "sfx": [
-      "whoosh"
-     ]
-    },
-    {
-     "at": 6,
-     "scene": "portrait",
-     "who": "teen_jensen",
-     "bg": "diner",
-     "expr": "smile",
-     "sfx": [
-      "whoosh"
-     ]
     }
    ]
   },
   {
-   "text": "He says nobody could carry more coffee cups than him.",
-   "hl": {
-    "cups": "yellow"
-   },
-   "shots": [
-    {
-     "scene": "cups",
-     "n": 11,
-     "cam": [
-      0,
-      60,
-      1.2,
-      0.75
-     ],
-     "punch": false,
-     "sfx": [
-      "tick",
-      "tick:0.25",
-      "tick:0.5",
-      "tick:0.75",
-      "tick:1.0",
-      "tick:1.25",
-      "tick:1.5",
-      "tick:1.75",
-      "tick:2.0"
-     ]
-    }
-   ]
-  },
-  {
-   "text": "In 1993, he sits in a Denny's booth in San Jose with two friends.",
-   "say": "In nineteen ninety-three, he sits in a Denny's booth in San Jose with two friends.",
+   "text": "Then, in 1993, he sits in a Denny's booth in San Jose with two friends.",
+   "say": "Then, in nineteen ninety-three, he sits in a Denny's booth in San Jose with two friends.",
    "hl": {
     "1993,": "yellow",
     "booth": "cyan"
@@ -141,7 +86,7 @@
      ]
     },
     {
-     "at": 7,
+     "at": 8,
      "scene": "booth",
      "who": [
       "friend1",
@@ -156,7 +101,7 @@
    ]
   },
   {
-   "text": "They sketch a chip company right there at the table. They call it Nvidia.",
+   "text": "They sketch a chip company. They call it Nvidia.",
    "hl": {
     "chip": "cyan",
     "Nvidia.": "green"
@@ -181,7 +126,7 @@
      ]
     },
     {
-     "at": 10,
+     "at": 5,
      "scene": "booth",
      "who": [
       "friend1",
@@ -250,7 +195,7 @@
    ]
   },
   {
-   "text": "Then, this November, it all falls apart.",
+   "text": "But this November, it all falls apart.",
    "hl": {
     "November,": "red",
     "apart.": "red"
@@ -320,36 +265,7 @@
    ]
   },
   {
-   "text": "Denny's never says who took it down.",
-   "hl": {
-    "never": "red"
-   },
-   "shots": [
-    {
-     "scene": "booth",
-     "who": [
-      null
-     ],
-     "plaque": "gone",
-     "cam": [
-      0,
-      40,
-      0.5,
-      150,
-      -30,
-      2.4
-     ],
-     "fx": [
-      "ring:150:-30:26"
-     ],
-     "sfx": [
-      "whoosh"
-     ]
-    }
-   ]
-  },
-  {
-   "text": "Eleven days later, after the President weighs in, the board brings him back.",
+   "text": "Then, eleven days later, after the President weighs in, the board brings him back.",
    "hl": {
     "Eleven": "yellow",
     "President": "cyan",
@@ -363,7 +279,7 @@
      ]
     },
     {
-     "at": 10,
+     "at": 11,
      "scene": "portrait",
      "who": "jensen",
      "expr": "smile",
@@ -425,26 +341,6 @@
    ]
   },
   {
-   "text": "The internet roasts them for it.",
-   "hl": {
-    "roasts": "red"
-   },
-   "shots": [
-    {
-     "scene": "phone",
-     "type": "JENSEN,|YOUR|BOOTH IS|WAITING.",
-     "type_time": 0.01,
-     "roast": true,
-     "fx": [
-      "shake"
-     ],
-     "sfx": [
-      "whoosh"
-     ]
-    }
-   ]
-  },
-  {
    "text": "But to Denny's, he's not a trillion-dollar CEO.",
    "hl": {
     "not": "red",
@@ -483,5 +379,16 @@
     }
    ]
   }
- ]
+ ],
+ "hook": "DENNY'S TOOK|HIS PLAQUE",
+ "yt": {
+  "title": "Denny's took down Jensen Huang's plaque. Then put it back.",
+  "description": "Nvidia was planned in a Denny's booth in 1993. In November 2026 the plaque came down, and went back up.",
+  "hashtags": [
+   "#shorts",
+   "#nvidia",
+   "#business"
+  ],
+  "categoryId": "27"
+ }
 }
