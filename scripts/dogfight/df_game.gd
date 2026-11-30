@@ -1056,16 +1056,150 @@ func _rail_tick(dt: float) -> void:
 		_exit_rail()
 
 func _seg_spawn(ev: Array) -> void:
+	var form := String(ev[1])
+	var s0 := clampf(rail_s + (-260.0 if form == "tail" else DfSegment.AHEAD), 0.0, seg.total())
+	var fr0: Array = seg.frame_at(s0)
 	for f in seg.formation(ev, rail_s, RAIL_BOX, rng):
 		var e := DfPlane.new()
 		e.setup(String(f[0]), f[1], float(f[2]))
 		if f[3]:
 			e.set_meta2("hold", true)                  # a fence: holds its place
 		e.set_meta2("seg", true)
+		# STAR FOX PATH: the start point in LANE coords (rs along the rail, lx right, ly up)
+		var d: Vector3 = f[1] - fr0[0]
+		var lx := d.dot(fr0[2])
+		var ly := d.y
+		e.set_meta2("rs", s0 + d.dot(fr0[1]))
+		e.set_meta2("lx", lx)
+		e.set_meta2("ly", ly)
+		e.set_meta2("mt", 0.0)
+		e.set_meta2("age", 0.0)
+		e.set_meta2("ph", rng.randf() * TAU)
+		var mode := "come"
+		if f[3]:
+			mode = "hold"
+		elif form == "tail":
+			mode = "tail"
+		elif form == "pincer":
+			mode = "pincer"
+			e.set_meta2("tx", signf(lx) * rng.randf_range(0.25, 0.8) * RAIL_BOX.x)
+			e.set_meta2("ty", clampf(ly, -RAIL_BOX.y, RAIL_BOX.y) * 0.6)
+		elif e.kind == "fighter":
+			mode = "station"
+			e.set_meta2("st_off", d.dot(fr0[1]))       # keeps the V's shape while it holds station
+		e.set_meta2("mode", mode)
+		e.fire_cd = 0.6
 		enemies.append(e)
 		seg_spawned += 1
 	if String(ev[4]) != "":
 		Game.radio_say(String(ev[4]))
+
+## STAR FOX FLIGHT PATHS (T, 2026-11-30: "I struggled to get to the end due to things circling
+## behind and hovering they should reset like starfox"). Segment enemies do NOT use the dogfight
+## AI (it turned them round to chase you, so they circled you to the exit). Each one flies a short
+## path in LANE coords (rs = m along the rail, lx / ly = right / up of the lane centre), then
+## LEAVES: it passes you, or it peels off out of the lane. Gone = gone (no KO credit, no PERFECT).
+## Nothing ever turns round to chase you.
+##   come     straight down the lane at you (drones weave; a kamikaze steers at your spot in the
+##            lane, but once it is past you it is gone)
+##   station  fighters: fly in to SEG_STATION m ahead, hold there at your speed and shoot for
+##            SEG_STATION_T s, then leave
+##   pincer   slide in from outside the lane, then come
+##   tail     from behind: overtake you to SEG_TAIL_TURN m ahead, then turn and come
+##   hold     the mine fence: fixed in the lane (you fly past it)
+##   leave    peel off: out and up, gone after SEG_LEAVE_T
+const SEG_CLOSE := 45.0              # m/s an enemy flies AT you (you close at this + RAIL_SPEED)
+const SEG_STATION := 230.0
+const SEG_STATION_T := 2.6
+const SEG_TAIL_FAST := 120.0         # m/s faster than you while it overtakes (~4 s on your six)
+const SEG_TAIL_TURN := 260.0
+const SEG_LEAVE_T := 1.4
+const SEG_PASSED := 40.0             # m behind you: gone
+const SEG_LIFE := 12.0               # s: anything still here this long leaves
+const SEG_FIRE := 0.85               # s between a fighter's shots (the AI gun is 0.24: a held aim is lethal)
+const SEG_HOME := 28.0               # m/s a kamikaze slides toward your spot in the lane
+
+## One scripted step. True = it left the level (remove it, no credit).
+func _seg_enemy_step(e: DfPlane, dt: float) -> bool:
+	var rs: float = e.get_meta2("rs", rail_s)
+	var lx: float = e.get_meta2("lx", 0.0)
+	var ly: float = e.get_meta2("ly", 0.0)
+	var mode: String = e.get_meta2("mode", "come")
+	var mt: float = float(e.get_meta2("mt", 0.0)) + dt
+	var age: float = float(e.get_meta2("age", 0.0)) + dt
+	var ph: float = e.get_meta2("ph", 0.0)
+	if age > SEG_LIFE and mode != "hold" and mode != "leave":
+		mode = "leave"
+		mt = 0.0
+	match mode:
+		"hold":
+			pass
+		"come":
+			rs -= SEG_CLOSE * dt
+			if e.kind == "kamikaze":
+				lx = move_toward(lx, rail_off.x, SEG_HOME * dt)
+				ly = move_toward(ly, rail_off.y, SEG_HOME * dt)
+			elif e.kind == "drone":
+				lx += sin(age * 2.2 + ph) * 9.0 * dt
+		"station":
+			var want := rail_s + SEG_STATION + float(e.get_meta2("st_off", 0.0))
+			if e.get_meta2("held", false):
+				rs = want                                  # flies with you, facing you
+				lx += sin(age * 1.6 + ph) * 14.0 * dt
+				ly += cos(age * 1.3 + ph) * 8.0 * dt
+				if mt > SEG_STATION_T:
+					mode = "leave"
+					mt = 0.0
+			else:
+				rs -= SEG_CLOSE * dt
+				if rs <= want:
+					rs = want
+					e.set_meta2("held", true)
+					mt = 0.0
+		"pincer":
+			rs -= SEG_CLOSE * dt
+			lx = move_toward(lx, float(e.get_meta2("tx", 0.0)), 95.0 * dt)
+			ly = move_toward(ly, float(e.get_meta2("ty", 0.0)), 40.0 * dt)
+			if absf(lx - float(e.get_meta2("tx", 0.0))) < 1.0:
+				mode = "come"
+				mt = 0.0
+		"tail":
+			rs += (RAIL_SPEED + SEG_TAIL_FAST) * dt
+			if rs > rail_s + SEG_TAIL_TURN:
+				mode = "come"
+				mt = 0.0
+		"leave":
+			rs += RAIL_SPEED * dt                          # keeps pace while it peels away
+			lx += (1.0 if lx >= 0.0 else -1.0) * 110.0 * dt
+			ly += 60.0 * dt
+			if mt > SEG_LEAVE_T:
+				return true
+	if mode != "tail" and mode != "hold" and rs < rail_s - SEG_PASSED:
+		return true                                        # past you: out of the level
+	if mode == "hold" and rs < rail_s - SEG_PASSED:
+		return true
+	e.set_meta2("rs", rs)
+	e.set_meta2("lx", lx)
+	e.set_meta2("ly", ly)
+	e.set_meta2("mode", mode)
+	e.set_meta2("mt", mt)
+	e.set_meta2("age", age)
+	var fr: Array = seg.frame_at(clampf(rs, 0.0, seg.total()))
+	var np: Vector3 = fr[0] + fr[2] * lx + Vector3.UP * ly
+	e.vel = (np - e.position) / maxf(dt, 0.001)
+	e.position = np
+	e.speed = e.vel.length()
+	var look := e.vel
+	if e.kind == "fighter" and (mode == "station" or mode == "come" or mode == "pincer"):
+		look = player.position - np                        # guns on you
+	if look.length() > 0.5:
+		var ln := look.normalized()
+		e.basis = Basis.looking_at(ln, Vector3.UP if absf(ln.y) < 0.98 else Vector3.FORWARD)
+	e.fire_cd = maxf(0.0, e.fire_cd - dt)
+	if mode == "leave" or mode == "tail" or (mode == "station" and not e.get_meta2("held", false) and rs - rail_s > SEG_STATION + 200.0):
+		e.fire_cd = maxf(e.fire_cd, 0.2)                    # no shots while leaving / overtaking
+	e.last_hit_by_player += dt
+	return false
 
 func _exit_rail() -> void:
 	rail_on = false
@@ -2911,13 +3045,16 @@ func _enemies_step(dt: float) -> void:
 				_respawn_near(e)
 		else:
 			e.far_t = 0.0
-		if e.get_meta2("hold", false):                # a segment fence: no AI, no motion
-			pass
+		if e.has_meta2("rs"):                         # a segment enemy: a Star Fox path, not the AI
+			if seg == null or not rail_on or _seg_enemy_step(e, dt):
+				e.alive = false                           # left the level (no credit, no boom)
+				dead.append(e)
+				continue
 		else:
 			if state != "crash":
 				e.ai_think(_enemy_target(e), world.ground_y, dt)
 			e.step(dt)
-		if e.position.y < world.ground_y(e.position) + 1.0 or world.sky_hit(e.position) or (seg != null and rail_on and seg.hit(e.position)):
+		if e.position.y < world.ground_y(e.position) + 1.0 or world.sky_hit(e.position) or (seg != null and rail_on and not e.has_meta2("rs") and seg.hit(e.position)):
 			_kill_enemy(e, "terrain")
 			dead.append(e)
 			continue
@@ -2947,6 +3084,8 @@ func _enemies_step(dt: float) -> void:
 			var dir := (aim - muzzle).normalized().rotated(Vector3.UP, deg_to_rad(rng.randf_range(-1.8, 1.8)))
 			dir = dir.rotated(Vector3.RIGHT, deg_to_rad(rng.randf_range(-1.2, 1.2)))
 			projectiles.append({"p": muzzle, "v": dir * ENEMY_BULLET_SPEED, "life": 0.9, "kind": "enemy_bullet", "dmg": ENEMY_BULLET_DMG, "src": e})
+			if e.has_meta2("rs"):
+				e.fire_cd = SEG_FIRE
 			if e.position.distance_to(player.position) < 500.0:
 				Sfx.play("enemy_gun", -14.0, 0.1)
 		if not e.alive:

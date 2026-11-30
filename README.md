@@ -436,3 +436,7 @@ T: "Ask me questions to 4x the map and make this just one quadrant".
 - Reticles and brackets sit on their targets again on iPhone.
 - Beams no longer vanish or turn into flat strips: the Queen's slabs, the dragon's beam and the sniper lines keep their real thickness from every angle, and fade a little when they pass right beside you.
 - No more giant flat squares from explosions, lava or flak next to the camera.
+
+## Segment enemies: Star Fox paths (2026-11-30)
+T: "I struggled to get to the end due to things circling behind and hovering they should reset like starfox".
+Segment enemies now fly scripted lane paths (come, hold station, pincer, overtake, peel off) and leave once past you. Nothing chases you. `docs/linear-segments.md`. Tests: dogfight 433.

@@ -586,3 +586,10 @@ T: "I meant 60% size -> 100% not 30". `DfKoBadge.GROW_FROM` 0.7 -> 0.6.
 T (IMG_5777): "A lot of reticles are drawn in the incorrect spots and lasers are whole, they are flat planes that rotate and aren't visible a lot of the time. We need to rework beams" / "Visually".
 - Reticles: my notch fix had moved the whole HUD layer; markers sat ~110 px beside targets on iPhone. The layer stays put now; only edge items move in. `--safel=N`.
 - Beams: one clipped, cross-section-aware, min-width drawer (Queen, dragon, sniper lines). Flat squares: smoke puffs capped + round; lava / flak round. Detail: `docs/beams-and-markers.md`. Tests: dogfight 429 (+5).
+
+## Segment enemies fly Star Fox paths (2026-11-30)
+T: "I struggled to get to the end due to things circling behind and hovering they should reset like starfox".
+- Cause: segment enemies ran the open-world dogfight AI. It turned them round to chase you, and they only left at 450 m behind, so they circled you to the exit.
+- Now each segment enemy flies a short scripted path in lane coords (`DfGame._seg_enemy_step`): come / station (fighters hold 230 m ahead, shoot, peel off) / pincer / tail (overtake, then come) / hold (the fence) / leave. Past you = gone. Nothing turns round. A fighter in a segment shoots every 0.85 s (the AI gun is 0.24 s).
+- Also: the hex gate's far ring logged "triangulation failed" every frame (fixed: `draw_primitive`). The record command used a tall window, which cropped the video (now `--resolution 1280x720`).
+- Tests: dogfight 433 (+4).

@@ -1515,6 +1515,38 @@ func _ready() -> void:
 	df.rail_s = df.rail_total() + 1.0
 	df._rail_tick(0.1)
 	check(not df.rail_on and df.rail_result.contains("PERFECT") and df.rail_result.contains("/%d DOWN" % df.seg_spawned), "every enemy down = PERFECT + the tally (%s)" % df.rail_result)
+	# T (2026-11-30): "things circling behind and hovering they should reset like starfox"
+	df._enter_rail()
+	df.enemies.clear()
+	df.rail_s = 600.0
+	df._seg_spawn([0.0, "v", "fighter", 3, ""])
+	df._seg_spawn([0.0, "line", "drone", 5, ""])
+	df._seg_spawn([0.0, "tail", "kamikaze", 2, ""])
+	df._seg_spawn([0.0, "pincer", "fighter", 4, ""])
+	var sf_n0: int = df.enemies.size()
+	var sf_behind := false
+	var sf_tail_ahead := false
+	var sf_held := false
+	var sf_ai := false
+	for sf_i in 30 * 14:
+		df.rail_s += df.RAIL_SPEED / 30.0
+		df._enemies_step(1.0 / 30.0)
+		for sf_e in df.enemies:
+			var sf_rel: float = float(sf_e.get_meta2("rs", 0.0)) - df.rail_s
+			if sf_rel < -df.SEG_PASSED - 1.0 and sf_e.get_meta2("mode", "") != "tail":
+				sf_behind = true
+			if sf_e.kind == "kamikaze" and sf_rel > 100.0:
+				sf_tail_ahead = true
+			if sf_e.get_meta2("held", false):
+				sf_held = true
+			if not sf_e.has_meta2("rs"):
+				sf_ai = true
+	check(sf_n0 == 14 and df.enemies.is_empty() and not sf_ai, "Star Fox paths: every segment enemy leaves the level by itself (%d spawned, %d left after 14 s)" % [sf_n0, df.enemies.size()])
+	check(not sf_behind, "nothing circles behind you: gone once it is past")
+	check(sf_tail_ahead, "a tail group overtakes you, then comes at you")
+	check(sf_held, "fighters hold station ahead of you, then peel off")
+	df.rail_s = df.rail_total() + 1.0
+	df._rail_tick(0.1)
 	# T (2026-11-30): "when you respawn you respawn in the tunnel" + the 3 audit fixes
 	df._enter_rail()
 	check(df.rail_on, "(in a segment again)")

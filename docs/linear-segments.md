@@ -25,7 +25,7 @@ T: "Create a spawn list".
 - `DfSegment.SCRIPTS[zone]`: rows of `[t, formation, kind, count, radio line]`. `t` = seconds into the segment. A group appears `AHEAD` (650 m, ~2.5 s) up the lane, or 260 m behind you for `tail`.
 - Formations: `line` (abreast across the lane), `v` (fighters, lead in the middle), `pincer` (both sides, angled in), `swarm` (a loose cluster to one side), `wall` (a HELD 5 x 4 fence with a random 2 x 2 gap: fly the gap or shoot a hole), `tail` (from behind, they overtake).
 - CLOUD RIVER (40 s): 2.5 line of drones · 6 V of 3 fighters · 9.5 swarm · 12.5 pincer fighters · 16 FENCE · (breather) · 22 two kamikazes on your six · 25 V of 5 · 28.5 big swarm · 31.5 kamikaze pincer · 35 FENCE + V of 3 ("Last push").
-- Enemies 450 m behind you leave the level. The end shows the tally: "n/total DOWN · +Marrow"; all down = PERFECT (+`PERFECT_MARROW` 10).
+- Enemies fly STAR FOX PATHS (see below); once past you they leave the level. The end shows the tally: "n/total DOWN · +Marrow"; all down = PERFECT (+`PERFECT_MARROW` 10).
 - To write a new list: add a row, keep rows in time order, end before `SECONDS - 3`. The test checks both.
 
 ## Fixes after T's tunnel MP4 (2026-11-30)
@@ -35,6 +35,14 @@ T: "Yes all of the above and also note that when you respawn you respawn in the 
 - **A finish line:** an EXIT hex gate (`DfSegment.exit_gate()`, as wide as the lane, light column, EXIT label) ends the lane; the arches run up to it.
 - **The counter** shows "CLOUD RIVER 63%" (progress) inside a segment, not ENEMIES LEFT (it counted the fence drones you had passed).
 - Debug: `--dfrailat=N` starts N s into the portal's segment (use with `--dfdemo=rail`).
+
+## Star Fox flight paths (2026-11-30)
+T: "I struggled to get to the end due to things circling behind and hovering they should reset like starfox".
+- Segment enemies do NOT use the dogfight AI (it chased you, so enemies circled behind you to the exit). `DfGame._seg_enemy_step` moves each one in LANE coords: `rs` (m along the rail), `lx` / `ly` (right / up of the lane centre).
+- Modes: `come` (down the lane at you; drones weave; a kamikaze slides toward your spot but cannot turn back), `station` (fighters: hold `SEG_STATION` 230 m ahead at your speed for `SEG_STATION_T` 2.6 s, guns on you, then leave), `pincer` (slide in from outside the lane, then come), `tail` (overtake at +`SEG_TAIL_FAST` 120 m/s to 260 m ahead, then come), `hold` (the fence), `leave` (peel out and up, gone after 1.4 s).
+- The reset rule: `SEG_PASSED` 40 m behind you = gone; anything alive after `SEG_LIFE` 12 s leaves. Gone = no KO credit, so PERFECT still needs every kill.
+- Knobs: `SEG_CLOSE` 45 m/s (closing speed = this + RAIL_SPEED), `SEG_FIRE` 0.85 s between a fighter's shots, `SEG_HOME` 28 m/s kamikaze steer.
+- Enemies on a path ignore rocks and arches (no free terrain KOs).
 
 ## Next
 - Themes + gates for the hive (zone 1) and zone 4 (1.0 item 1b). One theme exists: zone 2 CLOUD RIVER.
