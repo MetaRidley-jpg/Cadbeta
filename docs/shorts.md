@@ -41,3 +41,11 @@ Fact risk: "one more kill and he wins the Knight's Cross" is the popular telling
 - Posting is NOT automatic: TikTok / Instagram need an approved developer app for API upload. YouTube Shorts can be automated with a Google OAuth app (not built).
 - Art is code: each new story needs new scenes or reuse of these. The faces share one base, so young Brown and Stigler differ only by headset / goggles / collar.
 - Render: ~1 min for 68 s on this container (2 cores).
+
+## Second short: `booth_waiting.json` (64.6 s, 28 shots)
+T: "do a short about nvidia ceo getting his job back and dennys honoring him".
+Jensen Huang: Denny's dishwasher at 15 -> Nvidia planned in a San Jose Denny's booth (1993) -> plaque (2023) -> resigns and the plaque comes down (Nov 12 2026) -> reinstated after the President weighs in (Nov 23) -> plaque back up, Denny's posts "Jensen, your booth is waiting" and gets roasted. Loop: "He's still the kid who..." -> "He started out washing dishes at Denny's."
+- Scene kit `scenes_diner.py` (registers into `scenes.EXTRA`; every `scenes_*.py` loads by itself): `diner_ext booth plaque sink cups chart phone news board`. Kits get shot-local time in `a["_t"]`.
+- New people: `jensen` (leather jacket, glasses), `teen_jensen` (apron), `friend1`, `friend2`. `person()` now has `hair`, `apron`, `leather`.
+- Sources are listed in the story JSON (`sources`). The allegations are said only as "reports about his personal life". No details, no names.
+- Checked: transcript word for word, -14.2 LUFS, peak -1.5 dB, frames every 2.5 s.

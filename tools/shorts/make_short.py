@@ -8,6 +8,9 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import audio, scenes, pixfont  # noqa: E402
+import glob as _glob, importlib  # noqa: E402
+for _k in sorted(_glob.glob(os.path.join(HERE, "scenes_*.py"))):  # scene kits register into scenes.EXTRA
+    importlib.import_module(os.path.basename(_k)[:-3])
 from scenes import W, H, PAL, hexc  # noqa: E402
 
 FPS = 30
@@ -137,7 +140,10 @@ def ease_out(x):
     return 1 - (1 - min(1.0, max(0.0, x))) ** 3
 
 
-DEFAULT_CAM = {"portrait": [0, 40, 1.0, 1.08], "pair": [0, 40, 0.56, 0.6], "paper": [0, 10, 1.0, 1.05],
+DEFAULT_CAM = {"booth": [0, 60, 0.46, 0.5], "diner_ext": [0, -20, 0.9, 1.0], "plaque": [0, 0, 1.15, 1.3],
+               "sink": [0, 50, 1.0, 1.12], "cups": [0, 0, 1.0, 1.1], "chart": [0, 0, 1.0, 1.0], "phone": [0, 0, 1.0, 1.06],
+               "news": [0, 0, 1.0, 1.08], "board": [0, 20, 1.0, 1.08],
+               "portrait": [0, 40, 1.0, 1.08], "pair": [0, 40, 0.56, 0.6], "paper": [0, 10, 1.0, 1.05],
                "medal": [0, 20, 1.0, 1.15], "gunsight": [0, 10, 1.0, 1.0], "parachute": [0, 20, 1.0, 1.1]}
 
 
@@ -161,6 +167,7 @@ def frame(story, tl, f):
         cx += amp * math.sin(t * 61)
         cy += amp * math.cos(t * 47)
     pal = PAL[a.get("pal", "day")]
+    a["_t"] = tl_  # shot-local time for scene kits
     img = scenes.draw_scene(a["scene"], a, t, u, (cx, cy, z), pal)
     c = scenes.Cam(img, cx, cy, z)
     # paper text in world coords

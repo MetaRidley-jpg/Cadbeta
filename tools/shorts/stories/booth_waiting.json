@@ -1,0 +1,487 @@
+{
+ "title": "Your booth is waiting",
+ "voice": "bm_george",
+ "speed": 1.05,
+ "warm_line": 11,
+ "sources": [
+  "https://nvidianews.nvidia.com/news/nvidia-board-reinstates-jensen-huang-as-president-ceo-and-board-director",
+  "https://www.cnbc.com/2026/11/23/trump-nvidia-jensen-huang.html",
+  "https://www.cnbc.com/2026/11/26/dennys-jensen-huang-nvidia.html",
+  "https://www.yahoo.com/news/us/articles/dennys-reinstates-nvidia-plaque-jensen-080827643.html",
+  "https://www.foxbusiness.com/lifestyle/dennys-faces-backlash-over-heartfelt-tribute-reinstated-nvidia-ceo-jensen-huang",
+  "https://www.ibtimes.co.uk/nvidia-founding-booth-plaque-disappears-san-jose-dennys-1832172",
+  "https://blogs.nvidia.com/blog/2023/09/26/nvidia-dennys-trillion",
+  "https://fortune.com/2024/03/12/billionaire-nvidia-ceo-first-job-dennys/"
+ ],
+ "lines": [
+  {
+   "text": "He started out washing dishes at Denny's. Decades later, Denny's took his plaque down. Then they put it right back up.",
+   "hl": {
+    "dishes": "cyan",
+    "plaque": "yellow",
+    "down.": "red",
+    "up.": "green"
+   },
+   "shots": [
+    {
+     "scene": "sink",
+     "punch": false,
+     "flash": false
+    },
+    {
+     "at": 7,
+     "scene": "plaque",
+     "mode": "gone",
+     "sfx": [
+      "thud"
+     ]
+    },
+    {
+     "at": 14,
+     "scene": "plaque",
+     "mode": "on",
+     "sfx": [
+      "ding"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "Jensen Huang. Age fifteen. Dishwasher, busboy, waiter.",
+   "hl": {
+    "Huang.": "yellow",
+    "fifteen.": "yellow"
+   },
+   "shots": [
+    {
+     "scene": "portrait",
+     "who": "teen_jensen",
+     "bg": "diner",
+     "card": "JENSEN HUANG",
+     "sfx": [
+      "whoosh"
+     ]
+    },
+    {
+     "at": 4,
+     "scene": "sink",
+     "cam": [
+      0,
+      70,
+      1.5,
+      1.6
+     ],
+     "sfx": [
+      "whoosh"
+     ]
+    },
+    {
+     "at": 5,
+     "scene": "cups",
+     "n": 5,
+     "sfx": [
+      "whoosh"
+     ]
+    },
+    {
+     "at": 6,
+     "scene": "portrait",
+     "who": "teen_jensen",
+     "bg": "diner",
+     "expr": "smile",
+     "sfx": [
+      "whoosh"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "He says nobody could carry more coffee cups than him.",
+   "hl": {
+    "cups": "yellow"
+   },
+   "shots": [
+    {
+     "scene": "cups",
+     "n": 11,
+     "cam": [
+      0,
+      60,
+      1.2,
+      0.75
+     ],
+     "punch": false,
+     "sfx": [
+      "tick",
+      "tick:0.25",
+      "tick:0.5",
+      "tick:0.75",
+      "tick:1.0",
+      "tick:1.25",
+      "tick:1.5",
+      "tick:1.75",
+      "tick:2.0"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "In 1993, he sits in a Denny's booth in San Jose with two friends.",
+   "say": "In nineteen ninety-three, he sits in a Denny's booth in San Jose with two friends.",
+   "hl": {
+    "1993,": "yellow",
+    "booth": "cyan"
+   },
+   "shots": [
+    {
+     "scene": "diner_ext",
+     "title": "1993",
+     "sfx": [
+      "boom"
+     ]
+    },
+    {
+     "at": 7,
+     "scene": "booth",
+     "who": [
+      "friend1",
+      "teen_jensen",
+      "friend2"
+     ],
+     "talk": 1,
+     "sfx": [
+      "whoosh"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "They sketch a chip company right there at the table. They call it Nvidia.",
+   "hl": {
+    "chip": "cyan",
+    "Nvidia.": "green"
+   },
+   "shots": [
+    {
+     "scene": "booth",
+     "who": [
+      "friend1",
+      "teen_jensen",
+      "friend2"
+     ],
+     "sketch": 1,
+     "cam": [
+      -30,
+      196,
+      1.3,
+      1.6
+     ],
+     "sfx": [
+      "whoosh"
+     ]
+    },
+    {
+     "at": 10,
+     "scene": "booth",
+     "who": [
+      "friend1",
+      "teen_jensen",
+      "friend2"
+     ],
+     "sketch": 1,
+     "expr": "smile",
+     "card": "NVIDIA",
+     "sfx": [
+      "ding"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "Thirty years later, it's worth a trillion dollars.",
+   "hl": {
+    "trillion": "yellow"
+   },
+   "shots": [
+    {
+     "scene": "chart",
+     "punch": false,
+     "sfx": [
+      "riser"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "So Denny's bolts a plaque to the booth. The booth that launched a trillion-dollar company.",
+   "hl": {
+    "plaque": "yellow",
+    "trillion-dollar": "yellow"
+   },
+   "shots": [
+    {
+     "scene": "booth",
+     "who": [
+      null,
+      "jensen",
+      null
+     ],
+     "expr": "smile",
+     "cam": [
+      0,
+      60,
+      0.5,
+      150,
+      -30,
+      2.4
+     ],
+     "sfx": [
+      "whoosh"
+     ]
+    },
+    {
+     "at": 8,
+     "scene": "plaque",
+     "mode": "on",
+     "sfx": [
+      "ding"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "Then, this November, it all falls apart.",
+   "hl": {
+    "November,": "red",
+    "apart.": "red"
+   },
+   "shots": [
+    {
+     "scene": "diner_ext",
+     "dark": true,
+     "flicker": true,
+     "fx": [
+      "shake"
+     ],
+     "sfx": [
+      "boom"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "Reports about his personal life. He resigns as CEO.",
+   "hl": {
+    "Reports": "red",
+    "resigns": "red"
+   },
+   "shots": [
+    {
+     "scene": "news",
+     "lines": [
+      "NVIDIA CEO",
+      "RESIGNS"
+     ],
+     "sfx": [
+      "thud"
+     ]
+    },
+    {
+     "at": 5,
+     "scene": "portrait",
+     "who": "jensen",
+     "pal": "dark",
+     "expr": "sad",
+     "fx": [
+      "vignette"
+     ],
+     "sfx": [
+      "whoosh"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "That same day, the plaque disappears.",
+   "hl": {
+    "disappears.": "red"
+   },
+   "shots": [
+    {
+     "scene": "plaque",
+     "mode": "gone",
+     "fx": [
+      "ring:0:0:40"
+     ],
+     "sfx": [
+      "thud"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "Denny's never says who took it down.",
+   "hl": {
+    "never": "red"
+   },
+   "shots": [
+    {
+     "scene": "booth",
+     "who": [
+      null
+     ],
+     "plaque": "gone",
+     "cam": [
+      0,
+      40,
+      0.5,
+      150,
+      -30,
+      2.4
+     ],
+     "fx": [
+      "ring:150:-30:26"
+     ],
+     "sfx": [
+      "whoosh"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "Eleven days later, after the President weighs in, the board brings him back.",
+   "hl": {
+    "Eleven": "yellow",
+    "President": "cyan",
+    "back.": "green"
+   },
+   "shots": [
+    {
+     "scene": "board",
+     "sfx": [
+      "whoosh"
+     ]
+    },
+    {
+     "at": 10,
+     "scene": "portrait",
+     "who": "jensen",
+     "expr": "smile",
+     "sfx": [
+      "ding"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "The plaque goes back up. And Denny's posts one line.",
+   "hl": {
+    "up.": "green",
+    "one": "yellow"
+   },
+   "shots": [
+    {
+     "scene": "plaque",
+     "mode": "on",
+     "sfx": [
+      "ding"
+     ]
+    },
+    {
+     "at": 5,
+     "scene": "phone",
+     "type": "",
+     "sfx": [
+      "whoosh"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "Jensen, your booth is waiting.",
+   "hl": {
+    "booth": "cyan",
+    "waiting.": "yellow"
+   },
+   "pause": 0.3,
+   "shots": [
+    {
+     "scene": "phone",
+     "type": "JENSEN,|YOUR|BOOTH IS|WAITING.",
+     "type_time": 1.4,
+     "punch": false,
+     "sfx": [
+      "tick",
+      "tick:0.15",
+      "tick:0.3",
+      "tick:0.45",
+      "tick:0.6",
+      "tick:0.75",
+      "tick:0.9",
+      "tick:1.05",
+      "tick:1.2"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "The internet roasts them for it.",
+   "hl": {
+    "roasts": "red"
+   },
+   "shots": [
+    {
+     "scene": "phone",
+     "type": "JENSEN,|YOUR|BOOTH IS|WAITING.",
+     "type_time": 0.01,
+     "roast": true,
+     "fx": [
+      "shake"
+     ],
+     "sfx": [
+      "whoosh"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "But to Denny's, he's not a trillion-dollar CEO.",
+   "hl": {
+    "not": "red",
+    "trillion-dollar": "yellow"
+   },
+   "shots": [
+    {
+     "scene": "booth",
+     "who": [
+      null,
+      "jensen",
+      null
+     ],
+     "expr": "smile",
+     "cam": [
+      0,
+      60,
+      0.6,
+      0.75
+     ],
+     "sfx": [
+      "whoosh"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "He's still the kid who...",
+   "hl": {
+    "kid": "yellow"
+   },
+   "shots": [
+    {
+     "scene": "sink",
+     "punch": false
+    }
+   ]
+  }
+ ]
+}

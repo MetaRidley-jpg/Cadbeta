@@ -262,6 +262,10 @@ PEOPLE = {
                         young=True),
     "commander":   dict(skin="#d9a580", cap="#4b5056", jacket="#5c6268", collar="#d8b84a", stern=True),
     "old_brown":   dict(skin="#e8b896", hair="#c9c9c9", glasses=True, jacket="#2d3a55", tie="#a83232", old=True),
+    "jensen":      dict(skin="#e8b48c", hair="#3a3a3e", glasses=True, jacket="#1e1c20", collar="#2e2b30",
+                        leather=True),
+    "teen_jensen": dict(skin="#efc29c", hair="#141216", jacket="#ece8de", collar="#c9c2b2", apron="#3c6e9a",
+                        young=True),
     "old_stigler": dict(skin="#e2ab88", hair="#ececec", jacket="#5b5048", tie="#2f4f6a", old=True),
 }
 
@@ -286,12 +290,25 @@ def person(c, who, t, ox=0.0, oy=0.0, expr="neutral", salute=0.0, gaze=(0, 0), t
     else:
         for s in (-1, 1):
             c.poly([(ox + s * 10, oy + 42), (ox + s * 40, oy + 52), (ox + s * 22, oy + 76)], P["collar"])
+    if P.get("apron"):
+        c.poly([(ox - 40, oy + 120), (ox + 40, oy + 120), (ox + 44, oy + 320), (ox - 44, oy + 320)], P["apron"])
+        c.rect(ox - 62, oy + 116, ox + 62, oy + 122, P["apron"])
+    if P.get("leather"):
+        c.line([(ox - 50, oy + 80), (ox - 58, oy + 200)], hexc("#5a5660"), 2)
+        c.line([(ox + 22, oy + 70), (ox + 26, oy + 200)], hexc("#3a373e"), 2)
     # head
     c.ell(ox, oy, 35, 41, shade)
     c.ell(ox - 3, oy - 3, 32, 38, skin, None)
     c.ell(ox - 35, oy + 4, 6, 9, shade)
     c.ell(ox + 35, oy + 4, 6, 9, shade)
-    if P.get("old"):
+    if P.get("hair") and not P.get("old"):
+        hc = P["hair"]
+        c.poly([(ox - 36, oy + 2), (ox - 34, oy - 30), (ox - 14, oy - 46), (ox + 16, oy - 46), (ox + 34, oy - 32),
+                (ox + 37, oy + 0), (ox + 30, oy - 16), (ox + 10, oy - 24), (ox - 4, oy - 20), (ox - 24, oy - 26),
+                (ox - 30, oy - 12)], hc)
+        c.poly([(ox - 14, oy - 46), (ox + 16, oy - 46), (ox + 4, oy - 40), (ox - 10, oy - 38)],
+               tuple(min(255, int(v * 1.6) + 20) for v in hc), None)
+    elif P.get("old"):
         c.poly([(ox - 34, oy - 6), (ox - 30, oy - 32), (ox - 10, oy - 44), (ox + 14, oy - 44), (ox + 32, oy - 30),
                 (ox + 35, oy - 4), (ox + 28, oy - 22), (ox + 6, oy - 30), (ox - 22, oy - 24)], P["hair"])
         for s in (-1, 1):
@@ -495,7 +512,10 @@ def draw_scene(name, a, t, u, cam, pal):
         medal(c, 0, 0, 1.6, t)
     if name == "portrait":
         bg = a.get("bg", "sky")
-        clouds(c, pal, t, speed=25, layer=0, y0=-180, y1=40, count=5, scale=0.9)
+        if bg == "diner":
+            diner_bg(c, t)
+        else:
+            clouds(c, pal, t, speed=25, layer=0, y0=-180, y1=40, count=5, scale=0.9)
         if bg == "cockpit":
             cockpit_frame(c, pal)
         sal = 0.0
@@ -510,7 +530,28 @@ def draw_scene(name, a, t, u, cam, pal):
         img.paste(sky(PAL["memory"]))
         c = Cam(img, *cam)
         paper(c, 0, 0, t, a.get("mode", "ad"))
+    if name in EXTRA:
+        img = EXTRA[name](img, a, t, u, cam, pal) or img
     return img
+
+
+EXTRA = {}   # name -> fn(img, a, t, u, cam, pal); story kits register here (scenes_diner.py)
+
+
+def diner_bg(c, t):
+    """Warm booth back + night window strip, for portraits in the diner."""
+    c.rect(c.cx - 400, -400, c.cx + 400, 400, hexc("#6e2a24"))
+    for i in range(-6, 7):
+        c.rect(i * 40 - 4, -400, i * 40 - 1, 400, hexc("#5c221e"))
+    c.rect(c.cx - 400, -170, c.cx + 400, -70, hexc("#141a33"))
+    for i in range(-6, 7):
+        c.rect(i * 60 - 2, -170, i * 60 + 2, -70, hexc("#2a2a30"))
+    for i in range(10):
+        x = -180 + 360 * hsh(i, 71)
+        c.rect(x, -150 + 60 * hsh(i, 72), x + 3, -147 + 60 * hsh(i, 72), hexc("#f2c94c"))
+    c.rect(c.cx - 400, -72, c.cx + 400, -64, hexc("#c9a64a"))
+    c.rect(c.cx - 400, 40, c.cx + 400, 400, hexc("#a83a2e"))
+    c.rect(c.cx - 400, 40, c.cx + 400, 48, hexc("#c94f3a"))
 
 
 def draw_card(img, text, y=34, scale=2, color=(255, 214, 90)):

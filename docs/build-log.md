@@ -490,3 +490,7 @@ T: "I want to break down what he's using to make generated videos cause a lot of
 - First short `higher_call.json` (Stigler / Brown, 1943): 67.8 s, 36 shots, loop ending. Final mix transcribes word for word.
 - Environment: added hosts `files.catbox.moe`, `huggingface.co`, `us.aws.cdn.hf.co` to the Default cloud environment.
 - Game tests not affected (no game file changed).
+
+## Shorts S2: "Your booth is waiting" (2026-11-30)
+T: "do a short about nvidia ceo getting his job back and dennys honoring him".
+- Facts checked on the web first (Nvidia release, CNBC, Fox Business, IBTimes, Fortune; links in the story JSON). New scene kit `tools/shorts/scenes_diner.py` + plug-in hook `scenes.EXTRA`. 64.6 s, 28 shots. Detail: `docs/shorts.md`.
