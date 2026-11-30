@@ -1,0 +1,417 @@
+{
+ "title": "The game that paid him nothing",
+ "genre": "gaming",
+ "voice": "bm_george",
+ "speed": 1.1,
+ "warm_line": 10,
+ "sources": [
+  "https://en.wikipedia.org/wiki/Alexey_Pajitnov",
+  "https://www.biography.com/movies-tv/a43498846/tetris-creator-alexey-pajitnov-received-no-royalties-initially",
+  "https://en.wikipedia.org/wiki/The_Tetris_Company",
+  "https://en.wikipedia.org/wiki/Henk_Rogers",
+  "https://en.wikipedia.org/wiki/Tetris_(film)",
+  "https://www.pbs.org/newshour/show/tetris-screenwriter-on-translating-dramatic-history-of-soviet-game-to-film",
+  "https://www.historyvshollywood.com/reelfaces/tetris-movie/",
+  "https://readysteadycut.com/2023/04/26/valentin-trifonov-tetris-movie-real"
+ ],
+ "claims": [
+  "No royalties at first: he was a Soviet state employee; ELORG held the rights (Biography, Wikipedia).",
+  "Rights reverted in 1995-96; The Tetris Company founded 1996, owned by Pajitnov and Rogers (Wikipedia x2). Exact split not public.",
+  "Airport car chase never happened; KGB villain Trifonov invented (History vs Hollywood, Ready Steady Cut, Wikipedia).",
+  "Screenwriter Noah Pink: some of the antagonism is 'a little bit of a fabrication' (PBS)."
+ ],
+ "lines": [
+  {
+   "text": "He made the most famous puzzle game on Earth. For over ten years, it paid him nothing.",
+   "hl": {
+    "famous": "yellow",
+    "nothing.": "red"
+   },
+   "shots": [
+    {
+     "scene": "handheld",
+     "punch": false,
+     "flash": false
+    },
+    {
+     "at": 8,
+     "scene": "card",
+     "big": [
+      "$0"
+     ],
+     "col": "#ff5448",
+     "sfx": [
+      "thud"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "Moscow, 1984. Alexey Pajitnov is a programmer at the Soviet Academy of Sciences.",
+   "say": "Moscow, nineteen eighty-four. Alexey Pazhitnov is a programmer at the Soviet Academy of Sciences.",
+   "hl": {
+    "1984.": "yellow",
+    "Pajitnov": "yellow"
+   },
+   "shots": [
+    {
+     "scene": "moscow",
+     "title": "1984",
+     "sfx": [
+      "boom"
+     ]
+    },
+    {
+     "at": 2,
+     "scene": "lab",
+     "card": "ALEXEY PAJITNOV",
+     "sfx": [
+      "whoosh"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "On a computer with no graphics, he builds a puzzle out of falling blocks.",
+   "hl": {
+    "graphics,": "red",
+    "blocks.": "green"
+   },
+   "shots": [
+    {
+     "scene": "crt",
+     "cam": [
+      0,
+      -30,
+      1.0,
+      1.25
+     ],
+     "sfx": [
+      "whoosh"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "He calls it Tetris. His coworkers can't stop playing.",
+   "hl": {
+    "Tetris.": "green"
+   },
+   "shots": [
+    {
+     "scene": "crt",
+     "cam": [
+      0,
+      -30,
+      1.6,
+      1.8
+     ],
+     "card": "TETRIS",
+     "sfx": [
+      "ding"
+     ]
+    },
+    {
+     "at": 3,
+     "scene": "lab",
+     "crowd": 3,
+     "hooked": true,
+     "sfx": [
+      "whoosh"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "But in the Soviet Union, the game isn't his. It belongs to the state.",
+   "hl": {
+    "isn't": "red",
+    "state.": "red"
+   },
+   "shots": [
+    {
+     "scene": "lab",
+     "expr": "sad"
+    },
+    {
+     "at": 8,
+     "scene": "stamp",
+     "delay": 0.25,
+     "sfx": [
+      "thud:0.25"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "The West goes to war for the rights. Atari, Nintendo, and a media baron named Robert Maxwell.",
+   "hl": {
+    "war": "red",
+    "Maxwell.": "cyan"
+   },
+   "shots": [
+    {
+     "scene": "tug",
+     "names": [
+      "ATARI",
+      "NINTENDO",
+      "MAXWELL"
+     ],
+     "fx": [
+      "shake"
+     ],
+     "sfx": [
+      "whoosh",
+      "thud:0.5",
+      "thud:1.0"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "Henk Rogers flies to Moscow, and wins the handheld deal for Nintendo.",
+   "hl": {
+    "Rogers": "yellow",
+    "handheld": "cyan"
+   },
+   "shots": [
+    {
+     "scene": "plane",
+     "pal": "dusk",
+     "card": "HENK ROGERS",
+     "sfx": [
+      "whoosh"
+     ]
+    },
+    {
+     "at": 6,
+     "scene": "handheld",
+     "sfx": [
+      "ding"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "Tetris ships with the Game Boy. It sells in the millions.",
+   "hl": {
+    "millions.": "yellow"
+   },
+   "shots": [
+    {
+     "scene": "handheld",
+     "n": 1,
+     "cam": [
+      0,
+      -40,
+      1.6,
+      1.3
+     ]
+    },
+    {
+     "at": 6,
+     "scene": "handheld",
+     "n": 40,
+     "sfx": [
+      "riser"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "Pajitnov's share? Zero.",
+   "say": "Pazhitnov's share? Zero.",
+   "hl": {
+    "Zero.": "red"
+   },
+   "pause": 0.2,
+   "shots": [
+    {
+     "scene": "lab",
+     "expr": "neutral",
+     "cam": [
+      0,
+      20,
+      1.4,
+      1.6
+     ],
+     "punch": false
+    },
+    {
+     "at": 2,
+     "scene": "card",
+     "big": [
+      "$0"
+     ],
+     "col": "#ff5448",
+     "sfx": [
+      "thud"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "Then the Soviet Union falls apart. He moves to America.",
+   "hl": {
+    "apart.": "red",
+    "America.": "cyan"
+   },
+   "shots": [
+    {
+     "scene": "flag",
+     "punch": false,
+     "sfx": [
+      "boom"
+     ]
+    },
+    {
+     "at": 6,
+     "scene": "plane",
+     "sfx": [
+      "whoosh"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "In the mid-nineties, the rights finally come back to him.",
+   "hl": {
+    "finally": "green"
+   },
+   "shots": [
+    {
+     "scene": "portrait",
+     "who": "alexey_old",
+     "expr": "smile",
+     "sfx": [
+      "ding"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "He and Rogers start The Tetris Company, and own it together.",
+   "hl": {
+    "Company,": "yellow",
+    "together.": "green"
+   },
+   "shots": [
+    {
+     "scene": "duo_people",
+     "shake_hands": true,
+     "sfx": [
+      "whoosh"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "In 2023, the movie adds a car chase to the airport, with the KGB close behind. It never happened.",
+   "say": "In twenty twenty-three, the movie adds a car chase to the airport, with the KGB close behind. It never happened.",
+   "hl": {
+    "movie": "yellow",
+    "KGB": "red",
+    "never": "red"
+   },
+   "shots": [
+    {
+     "scene": "cinema",
+     "show": "chase",
+     "delay": 99,
+     "sfx": [
+      "whoosh"
+     ]
+    },
+    {
+     "at": 4,
+     "scene": "cinema",
+     "show": "chase",
+     "delay": 99,
+     "cam": [
+      0,
+      -60,
+      1.2,
+      1.4
+     ]
+    },
+    {
+     "at": 16,
+     "scene": "cinema",
+     "show": "chase",
+     "delay": 0.1,
+     "sfx": [
+      "thud:0.1"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "Its scariest KGB villain? Invented for the film.",
+   "hl": {
+    "Invented": "red"
+   },
+   "shots": [
+    {
+     "scene": "cinema",
+     "show": "villain",
+     "text": "INVENTED",
+     "delay": 1.2,
+     "sfx": [
+      "thud:1.2"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "Even the screenwriter admits some of the danger was a fabrication.",
+   "hl": {
+    "screenwriter": "yellow",
+    "fabrication.": "red"
+   },
+   "shots": [
+    {
+     "scene": "stamp",
+     "head": "SCRIPT",
+     "text": "FABRICATION",
+     "delay": 1.6,
+     "sfx": [
+      "thud:1.6"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "He gave the world its favorite puzzle, and waited over ten years to own it.",
+   "hl": {
+    "favorite": "green",
+    "own": "yellow"
+   },
+   "shots": [
+    {
+     "scene": "portrait",
+     "who": "alexey_old",
+     "expr": "smile",
+     "pal": "dusk"
+    },
+    {
+     "at": 4,
+     "scene": "crt"
+    },
+    {
+     "at": 9,
+     "scene": "card",
+     "big": [
+      "THE MORAL:",
+      "OWN WHAT",
+      "YOU MAKE."
+     ],
+     "scale": 3,
+     "col": "#f2c94c",
+     "sfx": [
+      "ding"
+     ]
+    }
+   ]
+  }
+ ]
+}

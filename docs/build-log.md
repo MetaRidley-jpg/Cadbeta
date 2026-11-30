@@ -494,3 +494,7 @@ T: "I want to break down what he's using to make generated videos cause a lot of
 ## Shorts S2: "Your booth is waiting" (2026-11-30)
 T: "do a short about nvidia ceo getting his job back and dennys honoring him".
 - Facts checked on the web first (Nvidia release, CNBC, Fox Business, IBTimes, Fortune; links in the story JSON). New scene kit `tools/shorts/scenes_diner.py` + plug-in hook `scenes.EXTRA`. 64.6 s, 28 shots. Detail: `docs/shorts.md`.
+
+## Shorts S3: gaming kit + Tetris short (2026-11-30)
+T: "Yes do Tetris creator and follow his shares and his story and mention how the movie falsifies some thing".
+- `tools/shorts/scenes_gaming.py` (11 scenes), `stories/tetris_zero.json` (73.4 s). Plan update: four genres framed as fables (`docs/shorts-plan.md`). Detail: `docs/shorts.md`.

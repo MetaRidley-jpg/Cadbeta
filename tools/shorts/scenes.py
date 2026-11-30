@@ -357,6 +357,11 @@ def person(c, who, t, ox=0.0, oy=0.0, expr="neutral", salute=0.0, gaze=(0, 0), t
         if P.get("glasses"):
             c.ring(exx, ey, 9, hexc("#3a3a3a"), 1.4)
     c.poly([(ox - 2, oy + 6), (ox + 4, oy + 16), (ox - 2, oy + 17)], shade, None)            # nose
+    if P.get("beard"):
+        c.poly([(ox - 30, oy + 8), (ox - 24, oy + 34), (ox - 8, oy + 44), (ox + 8, oy + 44), (ox + 24, oy + 34),
+                (ox + 30, oy + 8), (ox + 20, oy + 22), (ox - 20, oy + 22)], P["beard"])
+    if P.get("mustache"):
+        c.poly([(ox - 14, oy + 19), (ox + 12, oy + 19), (ox + 15, oy + 24), (ox - 17, oy + 24)], P["mustache"])
     for s in (-1, 1):
         c.rect(ox + s * 20 - 4, oy + 14, ox + s * 20 + 3, oy + 17, hexc("#e8907a"))       # blush
     my = oy + 26

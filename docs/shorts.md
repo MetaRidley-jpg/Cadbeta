@@ -49,3 +49,11 @@ Jensen Huang: Denny's dishwasher at 15 -> Nvidia planned in a San Jose Denny's b
 - New people: `jensen` (leather jacket, glasses), `teen_jensen` (apron), `friend1`, `friend2`. `person()` now has `hair`, `apron`, `leather`.
 - Sources are listed in the story JSON (`sources`). The allegations are said only as "reports about his personal life". No details, no names.
 - Checked: transcript word for word, -14.2 LUFS, peak -1.5 dB, frames every 2.5 s.
+
+## Third short: `tetris_zero.json` (73.4 s, 28 shots, genre: gaming)
+T: "Yes do Tetris creator and follow his shares and his story and mention how the movie falsifies some thing".
+Pajitnov builds Tetris (1984) -> the state owns it -> rights war (Atari, Nintendo, Maxwell) -> Rogers wins the handheld deal -> Pajitnov's share: zero -> USSR falls, he moves to the US -> rights return mid-90s, he and Rogers own The Tetris Company -> the 2023 film: the airport car chase never happened, the KGB villain was invented, the screenwriter calls some of it "a fabrication" -> moral card "OWN WHAT YOU MAKE."
+- Scene kit `scenes_gaming.py`: `crt` (text-mode blocks), `lab`, `moscow`, `stamp` (slam stamp), `tug`, `handheld` (generic, no logo; `n` = many), `card` (big text / moral card), `flag`, `plane`, `cinema` (chase / villain + stamp), `duo_people`. People: alexey, alexey_old, henk, coworker1-3. `person()` has `beard`, `mustache`. Font: `[ ] < >`.
+- Story JSON now carries `genre`, `sources` and `claims` (each claim with its sources).
+- Not claimed: Pajitnov's exact share percentage (not public). Release years given as "mid-nineties" (sources say 1995 or 1996).
+- Checked: transcript, -14.2 LUFS, peak -1.4 dB, frames every 2.5 s. Note: the voice says "Henk" so that whisper hears "Hank"; T to judge by ear.
