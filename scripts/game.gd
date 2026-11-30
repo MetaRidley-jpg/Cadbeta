@@ -88,6 +88,9 @@ var autosave_enabled := true   # tests switch this off
 ## Phone check (2026-11-26): native mobile export OR the web build on an iPhone / Android
 ## browser. `--phone` (debug) forces it on a PC for screenshots and tests.
 static var force_phone := false
+## Web on a phone: the notch / rounded corners in landscape (UI units, left / right). The page
+## fills the screen (viewport-fit=cover); the dogfight HUD keeps clear of these (main._apply_safe_area).
+static var safe_lr := Vector2.ZERO
 static func is_phone() -> bool:
 	return force_phone or OS.has_feature("mobile") or OS.has_feature("web_ios") or OS.has_feature("web_android")
 

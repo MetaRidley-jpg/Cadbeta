@@ -17,7 +17,7 @@ A stranger opens the link, learns the controls, plays a run with a beginning, mi
 | # | Item | State |
 |---|---|---|
 | 1 | Run progress: bases + portals per run, minimap base marks, T's HEX PANEL shows it (4 zones, gate, hard section, final boss, allies, aces) | ✅ |
-| 1b | A portal + linear segment in the islands, the hive and zone 4 (only the Sky Isles has one) | ❌ |
+| 1b | A portal + linear segment in the islands, the hive and zone 4: Sky Isles DONE as a hex gate + a 40 s level off the map (`docs/linear-segments.md`); hive + zone 4 need a theme + gate | 🟡 |
 | 2 | Sky Isles boss (left base): THE MILLSTONE | ✅ |
 | 3 | Zone 4: terrain + its boss (bottom base / home plate) | ❌ |
 | 4 | Rainbow gate (opens at 4/4) | ❌ |

@@ -1089,8 +1089,22 @@ func _apply_safe_area() -> void:
 	var s := get_viewport_rect().size.y / float(win.y)
 	var top := maxf(0.0, safe.position.y) * s
 	var bottom := maxf(0.0, win.y - safe.end.y) * s
+	var land := get_viewport_rect().size.x > get_viewport_rect().size.y
 	if not OS.has_feature("mobile"):        # web on a phone (or --phone on PC)
-		bottom = maxf(bottom, get_viewport_rect().size.y * Game.WEB_HOME_BAR)
+		bottom = maxf(bottom, get_viewport_rect().size.y * (Game.WEB_HOME_BAR * 0.5 if land else Game.WEB_HOME_BAR))
+	if OS.has_feature("web"):
+		# T's iPhone (2026-11-30): black bars round the game in landscape. The page now fills the
+		# screen (viewport-fit=cover in the export's head include); read the notch insets (CSS
+		# env()) so the HUD, not the game view, keeps clear of them.
+		var js := "(function(){var d=document.createElement('div');d.style.cssText='position:fixed;left:env(safe-area-inset-left);right:env(safe-area-inset-right);top:env(safe-area-inset-top);bottom:env(safe-area-inset-bottom)';document.body.appendChild(d);var c=getComputedStyle(d);var r=[parseFloat(c.left)||0,parseFloat(c.right)||0,parseFloat(c.top)||0,parseFloat(c.bottom)||0,window.innerWidth||1].join(',');d.remove();return r;})()"
+		var v: Variant = JavaScriptBridge.eval(js, true)
+		if v is String:
+			var a: PackedStringArray = String(v).split(",")
+			if a.size() == 5:
+				var k := get_viewport_rect().size.x / maxf(1.0, float(a[4]))
+				Game.safe_lr = Vector2(float(a[0]), float(a[1])) * k
+				top = maxf(top, float(a[2]) * k)
+				bottom = maxf(bottom, float(a[3]) * k)
 	%Root.offset_top = top
 	%Root.offset_bottom = -bottom
 

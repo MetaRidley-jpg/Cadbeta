@@ -284,6 +284,16 @@ static func _outline(img: Image) -> void:
 					img.set_pixel(x, y, DfPal.OUTLINE)
 					break
 
+## The baked elevation (radians) that frame_for picks for this view elevation.
+func elev_for(elev: float) -> float:
+	var best := INF
+	var out := 0.0
+	for e in elevs:
+		if absf(e - elev) < best:
+			best = absf(e - elev)
+			out = e
+	return out
+
 ## rel_yaw: heading of the camera around the object, in the object's frame (0 = from behind).
 func frame_for(rel_yaw: float, elev: float) -> Dictionary:
 	var yi := posmod(int(roundf(rel_yaw / TAU * yaw_count)), yaw_count)

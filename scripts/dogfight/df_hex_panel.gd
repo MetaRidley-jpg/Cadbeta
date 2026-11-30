@@ -7,7 +7,10 @@ extends Control
 ##       outline = nothing yet, FILLED = boss down, + a bright centre = portal cleared too
 ##   2 more hexes = the RAINBOW GATE and the HARD SECTION (1.0 items 4-5)
 ##   the capsule = the FINAL BOSS; its 3 dots = your allies (cyan)
-##   2 squares = NEMESIS ACES: an ace hunts you this run (gold), you beat one this run (green)
+##   square 1 = the LINEAR SEGMENT (T, 2026-11-30: "a square on the hex panel begin blinking blue
+##       if you enter and haven't completed yet, it shines green and then settles on completion"):
+##       blinks blue inside a segment, shines green when you clear it, then stays green
+##   square 2 = NEMESIS ACES: an ace hunts you this run (gold), you beat one this run (green)
 ## T (2026-11-30): "fix the hex square". Redrawn on his measured layout (559x491 reference):
 ## frame aspect 1.17, HOLLOW squares each with its own divider bar, hollow hex = not done,
 ## a 3-part capsule (small dot / big dot / small dot). All numbers are in a 100-tall box.
@@ -16,6 +19,9 @@ const PLATE := Color("8fb4c8")
 const DARK := Color("3d474e")
 const LIT := Color("f3e6ff")
 const ZONE_C := [Color("5bba90"), Color("b06cff"), Color("52b4f8"), Color("e68c3c")]
+const SEG_BLUE := Color("39a0ff")
+const SEG_GREEN := Color("5df29a")
+const SHINE_T := 1.6                                      # s of green shine after a cleared segment
 const ASPECT := 1.168                                     # width / height of T's frame
 const LINE := 2.1                                         # T's outline weight
 ## hex centres (100-tall box). 0 top, 1 right, 2 left, 3 bottom = zones; 4 gate, 5 hard section
@@ -57,12 +63,27 @@ func _draw() -> void:
 	# 2 hollow squares (aces), each with its own divider bar
 	var ace_out: bool = game != null and not game._aces_out.is_empty()
 	var ace_beat: bool = game != null and game.get("_ace_beaten_run") == true
+	var seg_fill := Color(0, 0, 0, 0)
+	var seg_glow := 0.0
+	if game != null:
+		var since: float = float(game.sim_time) - float(game.seg_clear_at)
+		if game.rail_on:
+			if fmod(float(game.sim_time), 0.6) < 0.36:           # blink blue
+				seg_fill = SEG_BLUE
+		elif since >= 0.0 and since < SHINE_T:                    # shine green, then settle
+			var f := 1.0 - since / SHINE_T
+			seg_fill = SEG_GREEN.lerp(Color.WHITE, 0.6 * f if fmod(since, 0.2) < 0.1 else 0.0)
+			seg_glow = f
+		elif not portals.is_empty():
+			seg_fill = SEG_GREEN
 	for k in 2:
 		var r := Rect2(o + Vector2(9.1, 20.0 + k * 34.9) * u, Vector2(23.6, 23.6) * u)
 		r = Rect2(r.position.round(), r.size.round())
-		var on: bool = ace_out if k == 0 else ace_beat
-		if on:
-			draw_rect(r.grow(-lw), Color("ffc83d") if k == 0 else Color("5bba90"))
+		var fill := seg_fill if k == 0 else (Color("5bba90") if ace_beat else (Color("ffc83d") if ace_out else Color(0, 0, 0, 0)))
+		if k == 0 and seg_glow > 0.0:                             # the shine: a halo round the square
+			draw_rect(r.grow(lw * 2.0), Color(SEG_GREEN, 0.5 * seg_glow), false, lw * 2.0)
+		if fill.a > 0.0:
+			draw_rect(r.grow(-lw), fill)
 		draw_rect(r.grow(-lw * 0.5), FRAME, false, lw)
 		draw_rect(Rect2((o + Vector2(36.3, 16.6 + k * 34.9) * u).round(), Vector2(maxf(lw, roundf(1.4 * u)), roundf(30.2 * u))), FRAME)
 	# the ring of 6 hexes round the capsule: hollow = not done, filled = done

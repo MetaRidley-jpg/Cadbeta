@@ -32,7 +32,7 @@ Read this first. Then `docs/build-log.md` (what was built, slice by slice) and `
 - `scripts/main.gd` — main UI, tabs, Play home (`_build_play`), debug command-line flags (`args.has(...)`), touch-scroll fix.
 - `scripts/sfx.gd` — autoload `Sfx`. Sounds in `audio/sfx/` (from `tools/make_sfx.py`; append new sounds at the END).
 - `scripts/cards/` — blackjack, hold'em, the 3D card room (`card_room_view.gd`, batched drawing).
-- `scripts/dogfight/` — `df_game.gd` (rules, waves, boss, rings, cyan laser, demos), `df_plane.gd`, `df_render.gd` (software Mode-7 + sprite stacks, 1/3 res), `df_replay.gd` (KO replay + director), `df_rings.gd`, `df_weather.gd`, `df_world.gd`, `df_fx.gd`, `df_koi.gd`, `df_controls.gd`, `df_super.gdshader`, `df_prof.gd` (profiler: `--dfprof` or `?prof` on web).
+- `scripts/dogfight/` — `df_game.gd` (rules, waves, boss, rings, cyan laser, demos), `df_plane.gd`, `df_render.gd` (software Mode-7 + sprite stacks, 1/3 res), `df_replay.gd` (KO replay + director), `df_rings.gd`, `df_segment.gd` (40 s linear segment LEVELS, built off the map; `docs/linear-segments.md`), `df_weather.gd`, `df_world.gd`, `df_fx.gd`, `df_koi.gd`, `df_controls.gd`, `df_super.gdshader`, `df_prof.gd` (profiler: `--dfprof` or `?prof` on web).
 - `art/baked/*` — pre-baked sprite atlases (PNG + JSON). Rebuild with `bash tools/bake_sprites.sh` after any change to `art/stacks/*` or a code sprite model. Detail: `docs/dogfight-performance.md`.
 - `data/*.json` — dialogue, buildings, costumes, managers, card_table lines. `art/stacks/*` — pixel-stack sprites. `art/fx/*` — explosion sheets.
 - `tools/` — art generators, carver (`carve_all.sh`, `ONLY=<name>`), vector import (`import_vector.py`), redraw kit (`tools/redraw/`), `record_demo.sh`, `setup_godot.sh`.
@@ -44,7 +44,7 @@ Read this first. Then `docs/build-log.md` (what was built, slice by slice) and `
 **One command: `bash tools/run_tests.sh`** — runs all 8 suites in parallel (~20 s), prints a PASS/FAIL table, exits 1 on any failure. Logs: `build/test-logs/<name>.log`. Pick suites: `bash tools/run_tests.sh rules df`. CI gate only: `CI=1 bash tools/run_tests.sh`. Timings: `SERIAL=1`. A broken suite is killed after 120 s.
 
 Suites (name: scene, about how many checks). A pass prints `N passed, 0 failed` (ui: `ALL PASSED`).
-`rules` test_runner 366 · `df` dogfight_test 382 · `touch` touch_test 27 · `ui` ui_smoke · `cards` cards_test 57 · `pool` pool_test 19 · `chal` challenges_test 116 · `holdem` holdem_test 54 (seeded: the same hands every run).
+`rules` test_runner 366 · `df` dogfight_test 390 · `touch` touch_test 27 · `ui` ui_smoke · `cards` cards_test 57 · `pool` pool_test 19 · `chal` challenges_test 116 · `holdem` holdem_test 54 (seeded: the same hands every run).
 - To add a suite: add one line to `SUITES` in `tools/run_tests.sh`.
 - cards_test prints one harmless "Drawing is only allowed inside _draw" error: the test times `_draw_room()` directly.
 - One suite by hand: `godot --headless --path . res://tests/<scene>.tscn --quit-after 30000 -- --fresh`.
@@ -91,6 +91,6 @@ Useful ARGS:
 ## Open work (see docs/todo.md)
 - T phone-tests rings / cyan laser / course gap (slice 16p).
 - Dogfight frame cost: fixed in slice 16r (sprites() cache + baked atlases). T phone-tests with `?prof`. Koi draw is the top cost now.
-- 4x world: `docs/world-4x.md`. Zone 3 = SKY ISLES (16z built). 16za built: the pool is a portal to the first linear (rail) segment (`DfGame.rail_*`). Next: water hands, the landing saucer, seeds, a Marrow sink. T reference art: `art/ref/` (ignored by Godot and the export).
+- 4x world: `docs/world-4x.md`. Zone 3 = SKY ISLES (16z built). 16za built; 2026-11-30: a HEX GATE over the pool teleports you to a 40 s `DfSegment` level off the map (`DfGame.rail_*`, `seg`). Next: water hands, the landing saucer, seeds, a Marrow sink. T reference art: `art/ref/` (ignored by Godot and the export).
 - Retention = NEMESIS ACES (`DfAces`, `Game.df_aces`), not Marrow (T): rank up only on hard-won kills; beaten aces join as ALLIES after a cleared linear segment (max 3). Zone turrets fire only inside their zone. LANDSCAPE: `main._apply_orientation` (the game fills the screen; the pilot + radio box POPS UP small at TOP CENTRE (Star Fox comm shape, `POPUP_SIZE`) on a radio line, `_radio_popup_tick`; the top HUD keeps `HUD_MAX_W` 760 wide); test with a temporary `override.cfg` window size.
 - Enemy AI depth, dogfight-only rewards, more Cadavire in the dogfight, Pinball.

@@ -25,6 +25,11 @@ uniform float fog_end = 2400.0;
 // daylight on the ground (weather preset "ambient"): land, sand and the shallows take it;
 // the open sea already has per-weather colors; lava is light and ignores it
 uniform vec4 ambient : source_color = vec4(1.0, 1.0, 1.0, 1.0);
+// a LINEAR SEGMENT level (DfSegment, off the map): 1 = a sea of cloud in 3 hard bands
+uniform int seg_floor = 0;
+uniform vec4 seg_a : source_color = vec4(1.0, 0.82, 0.69, 1.0);
+uniform vec4 seg_b : source_color = vec4(0.95, 0.92, 1.0, 1.0);
+uniform vec4 seg_c : source_color = vec4(0.73, 0.65, 0.91, 1.0);
 
 const vec3 FOAM = vec3(0.902, 0.984, 1.0);
 // beach v2 (T's reference: a tropical cove): white sand, lush jungle, mossy dark rock
@@ -71,6 +76,15 @@ void fragment() {
 	} else {
 		float t = cam_pos.y / -dir.y;
 		vec3 hit = cam_pos + dir * t;
+		if (seg_floor == 1) {
+			vec2 cq = floor(hit.xz / 6.0);
+			float n = sin(cq.x * 0.045 + TIME * 0.25) + sin(cq.y * 0.031 + cq.x * 0.01 + TIME * 0.6) + 0.5 * sin((cq.x - cq.y) * 0.08 + TIME * 0.7);
+			vec3 cc = n < -0.9 ? seg_c.rgb : (n < 0.7 ? seg_b.rgb : seg_a.rgb);
+			float ck = clamp(t / fog_end, 0.0, 1.0);
+			cc = mix(cc, fog.rgb, fog.a * ck * ck);
+			cc = mix(cc, horizon.rgb, smoothstep(0.7, 1.0, ck));
+			COLOR = vec4(cc, 1.0);
+		} else {
 		vec2 m = floor((hit.xz - map_origin) / map_m);
 		vec3 col;
 		float band = -1.0;
@@ -150,5 +164,6 @@ void fragment() {
 		col = mix(col, fog.rgb, fog.a * k * k);
 		col = mix(col, horizon.rgb, smoothstep(0.7, 1.0, k));
 		COLOR = vec4(col, 1.0);
+		}
 	}
 }

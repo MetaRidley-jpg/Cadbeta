@@ -533,3 +533,13 @@ T: "Text box smaller and centered look at star fox".
 - Bug found on the way: the box grew once at boot (before the small sizes applied) and a Control never shrinks by itself. `_radio_popup_tick` now holds it at `POPUP_SIZE`.
 - Cadavire's costume / equip lines are hidden while she is off (they added height under the radio text).
 - Tests: dogfight 382 (+1: small and centred). touch_test now reports 27 (the window is wide).
+
+## Hex gate + 40 s segment levels + island bobble fix (2026-11-30)
+T: "Windmill is buddy and the islands bobble around. The portal is impossible to read correctly to dive in and the linear segments should be 40 second linear levels you get teleported to ... a new area and a new instance basically ... hallways under the map". Then: "Make the mini map greyed out and a square on the hex panel begin blinking blue if you enter and haven't completed yet, it shines green and then settles on completion".
+- Detail: `docs/linear-segments.md`.
+- HEX GATE over the pool (T's mint / blue / grey hexagon), faces you, light column, PORTAL label far, closes once cleared. The flat pool alone no longer takes you in.
+- `DfSegment`: a 40 s level 14 km off the map: cloud-sea floor (new shader mode), sunset sky, stone arches (the hallway), rocks in the lane, islands beside it. Teleport in and out.
+- Islands: 16 x 12 baked views + pinned at the top surface (the bobble).
+- In a segment: the minimap greys out, hex square 1 blinks blue; on the clear it shines green and stays green. Square 2 = aces.
+- Safari (T's iPhone shot, black bars round the game): the page now asks for the full screen (`viewport-fit=cover`); the HUD keeps clear of the notch with the browser's safe-area insets (`Game.safe_lr`). Landscape home-bar gap halved.
+- Tests: dogfight 390 (+8: gate, flat pool no longer enters, 40 s length, off the map, arches wider than the box, rocks, side isles, exit through the gate, gate closes, clear time).

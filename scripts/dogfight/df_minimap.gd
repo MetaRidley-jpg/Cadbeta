@@ -33,6 +33,14 @@ func _quad_poly(z: int) -> PackedVector2Array:
 func _draw() -> void:
 	if game == null or game.world == null:
 		return
+	if game.rail_on:                                         # T (2026-11-30): in a segment the map greys out
+		for z in 4:
+			var gp := _quad_poly(z)
+			var gl: float = ZONE_TINT[z].get_luminance()
+			draw_colored_polygon(gp, Color(gl, gl, gl, 0.55))
+			gp.append(gp[0])
+			draw_polyline(gp, Color(EDGE, 0.6), 2.0)
+		return
 	for z in 4:                                              # 4 diamond quadrants, dark rim
 		var poly := _quad_poly(z)
 		draw_colored_polygon(poly, Color(ZONE_TINT[z], 0.85))

@@ -761,23 +761,28 @@ func _ace_down(e: DfPlane) -> void:
 	_show_msg("NEMESIS DOWN!", 2.5, "%s is gone for good" % ad.name)
 	Game.radio_say("%s is down for good. That one had it coming." % ad.name)
 	Game.save_game()
-# ---------------------------------------------------------------- slice 16za: LINEAR SEGMENT
-## T: "The portal takes us to our first linear segment" (Star Fox / Kid Icarus style). Fly into
-## the purple pool -> a fixed rail through the sky isles: UNDER one island (past the mine
-## paths), OVER the next, alternating, at RAIL_SPEED. The stick moves you inside a box round
-## the rail (RAIL_BOX). Swarms and fighters spawn ahead; snipers keep shooting. Rock costs hull
-## (no crash). The end pays Marrow (RAIL_MARROW + RAIL_MARROW_KILL per kill) and frees you.
-const PORTAL_R := 17.0
+# ---------------------------------------------------------------- slice 16za / 2026-11-30: LINEAR SEGMENT
+## T (16za): "The portal takes us to our first linear segment" (Star Fox / Kid Icarus style).
+## T (2026-11-30): "The portal is impossible to read correctly to dive in and the linear segments
+## should be 40 second linear levels you get teleported to ... a new area and a new instance".
+## PORTAL: a big upright HEX GATE (T's first portal idea: mint green + blue, grey frame) stands
+## over the purple pool and turns to face you. Fly through it (GATE_R). Closed once cleared.
+## SEGMENT: DfSegment, a 40 s level built off the map; you are teleported to its start, ride its
+## rail at RAIL_SPEED, the stick moves you inside RAIL_BOX, rocks cost hull (no crash). The end
+## pays Marrow and teleports you back out through the gate.
+const PORTAL_R := 17.0                       # the pool (decor now; the gate is the way in)
+const GATE_R := 34.0                         # m: the hex gate's radius (the way in: < GATE_R * GATE_IN)
+const GATE_IN := 0.85
+const GATE_UP := 50.0                        # m: gate centre above the pool
 const RAIL_SPEED := 95.0 * DfPlane.SPEED_K
 const RAIL_BOX := Vector2(60.0, 40.0)        # m: half width, half height of the move box
 const RAIL_MOVE := 75.0                      # m/s at full stick
-const RAIL_ISLES := 5
 const RAIL_SPAWN := 3.5                      # s between enemy groups
 const RAIL_MARROW := 20
 const RAIL_MARROW_KILL := 2
 const RAIL_ROCK_DMG := 15.0
 var rail_on := false
-var rail_pts := PackedVector3Array()         # dense polyline
+var rail_pts := PackedVector3Array()         # dense polyline (the segment's path)
 var rail_len := PackedFloat32Array()         # cumulative length at each point
 var rail_s := 0.0
 var rail_off := Vector2.ZERO
@@ -785,50 +790,27 @@ var rail_kills0 := 0
 var _rail_spawn_t := 0.0
 var _rail_hit_cd := 0.0
 var rail_result := ""
+var seg: DfSegment = null                    # the level you are in (null = open sky)
+var seg_clear_at := -INF                     # sim_time of the last cleared segment (hex panel shine)
+var _seg_exit_dir := Vector3.FORWARD
 
-## The rail: from the pool down under the portal island, then the nearest islands in turn,
-## under / over alternately, then out. Catmull-Rom smoothed, 8 m steps.
+func gate_center() -> Vector3:
+	return world.portal_isle.pos + Vector3.UP * GATE_UP if not world.portal_isle.is_empty() else Vector3.INF
+## The way the gate faces: toward you, flat (so it always reads as a hex you can fly through).
+func gate_normal() -> Vector3:
+	var d := player.position - gate_center() if player != null else Vector3.BACK
+	d.y = 0.0
+	return d.normalized() if d.length() > 0.1 else Vector3.BACK
+func gate_open() -> bool:
+	return not world.portal_isle.is_empty() and not portals_done.has(DfWorld.zone_of(world.portal_isle.pos))
+
+## Build the segment level for the portal's zone into rail_pts / rail_len.
 func build_rail() -> void:
-	var isles: Array = world.sky_islands.filter(func(i): return i.kind != "fortress")   # the rail skips the Millstone
-	var cur: Dictionary = world.portal_isle
-	isles.erase(cur)
-	var ctrl: Array = [cur.pos + Vector3.UP * 4.0]
-	var under := true
-	var last: Vector3 = cur.pos
-	ctrl.append(Vector3(cur.pos.x, float(cur.pos.y) - float(cur.depth) - 40.0, cur.pos.z) + Vector3(0, 0, -float(cur.r)))
-	for k in RAIL_ISLES:
-		if isles.is_empty():
-			break
-		isles.sort_custom(func(a, b): return Vector2(a.pos.x - last.x, a.pos.z - last.z).length() < Vector2(b.pos.x - last.x, b.pos.z - last.z).length())
-		var nx: Dictionary = isles.pop_front()
-		var y := float(nx.pos.y) - float(nx.depth) - 40.0 if under else float(nx.pos.y) + (90.0 if nx.kind == "windmill" else 45.0)
-		var dir := Vector3(nx.pos.x - last.x, 0.0, nx.pos.z - last.z).normalized()
-		ctrl.append(Vector3(nx.pos.x, y, nx.pos.z) - dir * (float(nx.r) + 70.0))
-		ctrl.append(Vector3(nx.pos.x, y, nx.pos.z))
-		ctrl.append(Vector3(nx.pos.x, y, nx.pos.z) + dir * (float(nx.r) + 70.0))
-		last = nx.pos
-		under = not under
-	var tail: Vector3 = ctrl[ctrl.size() - 1]
-	var td: Vector3 = (tail - (ctrl[ctrl.size() - 2] as Vector3))
-	ctrl.append(tail + Vector3(td.x, 0.0, td.z).normalized() * 300.0)
-	for i in ctrl.size():
-		ctrl[i] = DfWorld.clamp_inside(ctrl[i], 120.0)
-		ctrl[i].y = clampf(float(ctrl[i].y), 45.0, 270.0)
-	rail_pts = PackedVector3Array()
-	rail_len = PackedFloat32Array()
-	var tot := 0.0
-	for i in ctrl.size() - 1:
-		var p0: Vector3 = ctrl[maxi(i - 1, 0)]; var p1: Vector3 = ctrl[i]; var p2: Vector3 = ctrl[i + 1]; var p3: Vector3 = ctrl[mini(i + 2, ctrl.size() - 1)]
-		var n := maxi(2, int(p1.distance_to(p2) / 8.0))
-		for k in n:
-			var t := float(k) / n
-			var q := 0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t * t + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t * t * t)
-			q = DfWorld.clamp_inside(q, 110.0)               # the spline overshoots at sharp corners
-			q.y = clampf(q.y, 45.0, 270.0)
-			if not rail_pts.is_empty():
-				tot += q.distance_to(rail_pts[rail_pts.size() - 1])
-			rail_pts.append(q)
-			rail_len.append(tot)
+	seg = DfSegment.new()
+	var z := DfWorld.zone_of(world.portal_isle.pos) if not world.portal_isle.is_empty() else DfWorld.SKY_ZONE
+	seg.build(z, DfWorld.center(), RAIL_SPEED, RAIL_BOX, int(rng.randi()))
+	rail_pts = seg.pts
+	rail_len = seg.lens
 
 func rail_point(s: float) -> Vector3:
 	var i := clampi(rail_len.bsearch(s), 1, rail_pts.size() - 1)
@@ -840,10 +822,18 @@ func rail_total() -> float:
 	return rail_len[rail_len.size() - 1] if not rail_len.is_empty() else 0.0
 
 func _enter_rail() -> void:
+	var hv := Vector3(player.vel.x, 0.0, player.vel.z)
+	_seg_exit_dir = hv.normalized() if hv.length() > 1.0 else player.forward()
 	build_rail()
 	if rail_pts.size() < 4:
 		return
 	rail_on = true
+	player.position = rail_pts[0]
+	var st0 := (rail_pts[1] - rail_pts[0]).normalized()
+	player.yaw = atan2(-st0.x, -st0.z)
+	player.pitch = 0.0
+	player.vel = st0 * RAIL_SPEED
+	_update_camera(0.0)                  # teleported: snap the camera
 	rail_s = 0.0
 	rail_off = Vector2.ZERO
 	rail_kills0 = kills
@@ -853,8 +843,8 @@ func _enter_rail() -> void:
 	projectiles.clear()
 	_white_flash = maxf(_white_flash, 0.8)
 	Sfx.play("power_up", -4.0, 0.0)
-	_show_msg("LINEAR SEGMENT", 2.5, "Hold the line: dodge the rock, shoot what comes")
-	Game.radio_say("The pool pulls you through. Stay on the line, pilot.")
+	_show_msg(seg.theme.name, 2.5, "40 seconds: dodge the rocks, shoot what comes")
+	Game.radio_say("Through the gate. %s. Stay in the lane, pilot." % seg.theme.name)
 
 func _rail_move(dt: float) -> void:
 	rail_s += RAIL_SPEED * dt
@@ -884,7 +874,8 @@ func _rail_move(dt: float) -> void:
 	var look := (t + right * player.turn * 0.25 + up * player.pitch_in * 0.2).normalized()
 	player.basis = Basis.looking_at(look, Vector3.UP) * Basis(Vector3(0, 0, -1), -player.turn * 0.6 + roll_a)
 	_rail_hit_cd = maxf(0.0, _rail_hit_cd - dt)
-	if world.sky_hit(np, 3.0) and _rail_hit_cd <= 0.0:
+	var rock := seg.hit(np, 3.0) if seg != null else world.sky_hit(np, 3.0)
+	if rock and _rail_hit_cd <= 0.0:
 		_rail_hit_cd = 0.6
 		_hit_player(RAIL_ROCK_DMG, false, np - up * 10.0)
 		rail_off *= 0.4
@@ -915,8 +906,17 @@ func _exit_rail() -> void:
 	var got := RAIL_MARROW + RAIL_MARROW_KILL * maxi(0, kills - rail_kills0)
 	Game.add_marrow(got)
 	rail_result = "+%d MARROW" % got
-	player.vel = player.forward() * player.speed
+	seg_clear_at = sim_time
 	enemies.clear()
+	projectiles.clear()
+	seg = null
+	if not world.portal_isle.is_empty():          # teleported back: out through the gate, the way you went in
+		player.position = gate_center() + _seg_exit_dir * (GATE_R + 120.0) + Vector3.UP * 10.0
+		player.yaw = atan2(-_seg_exit_dir.x, -_seg_exit_dir.z)
+		player.pitch = 0.0
+	player.vel = player.forward() * player.speed
+	_white_flash = maxf(_white_flash, 0.8)
+	_update_camera(0.0)
 	_show_msg("SEGMENT CLEAR!", 2.5, rail_result)
 	Game.radio_say("Segment clear. %s. Back to open sky." % rail_result)
 	_maybe_join_ally()                     # T: a beaten ace joins after a cleared segment
@@ -1110,8 +1110,7 @@ func sim_step(dt: float) -> void:
 	sim_time += dt
 	_pilot_tick(dt)
 	if (demo == "" or demo == "sky" or demo == "rail") and state == "wave" and not rail_on and not world.portal_isle.is_empty():
-		var pc: Vector3 = world.portal_isle.pos
-		if Vector2(player.position.x - pc.x, player.position.z - pc.z).length() < PORTAL_R and player.position.y < pc.y + 30.0 and player.position.y > pc.y:
+		if gate_open() and player.position.distance_to(gate_center()) < GATE_R * GATE_IN:
 			_enter_rail()
 	if rail_on:
 		_rail_tick(dt)
@@ -1124,9 +1123,12 @@ func sim_step(dt: float) -> void:
 			_queen_hatch()
 	if demo == "" and state in ["wave", "break"]:       # radio: zone changes (T: the text box carries the dogfight)
 		var zn := DfWorld.zone_of(player.position)
-		if zn != _radio_zone:
+		if zn != _radio_zone and not rail_on:
 			if _radio_zone >= 0:
-				Game.radio_say("ENTERING %s." % DfWorld.ZONE_NAMES[zn])
+				if zn == DfWorld.zone_of(gate_center()) and gate_open():
+					Game.radio_say("ENTERING %s. The portal's up: the green hex. Fly through it." % DfWorld.ZONE_NAMES[zn])
+				else:
+					Game.radio_say("ENTERING %s." % DfWorld.ZONE_NAMES[zn])
 			_radio_zone = zn
 	if debug_crash_at > 0.0 and sim_time >= debug_crash_at and state == "wave":
 		debug_crash_at = -1.0
@@ -1153,7 +1155,8 @@ func sim_step(dt: float) -> void:
 	if state != "crash":
 		_player_step(dt)
 	_enemies_step(dt)
-	_allies_step(dt)
+	if not rail_on:                       # allies wait in the open sky while you are in a segment
+		_allies_step(dt)
 	_ships_step(dt)
 	_projectiles_step(dt)
 	_hazards_step(dt)
@@ -2039,7 +2042,7 @@ func _demo_inputs(dt: float) -> void:
 		player.boost_in = false
 		player.speed_cap = 70.0 * K
 		if not rail_on and rail_result == "":
-			var pa: Vector3 = world.portal_isle.pos + Vector3.UP * 12.0      # dive at the pool
+			var pa: Vector3 = gate_center()                                  # fly at the hex gate
 			var str2 := player.steer_to(pa, 2.2)
 			player.turn = str2.x
 			player.pitch_in = str2.y
@@ -3888,6 +3891,8 @@ func _update_hud(delta: float) -> void:
 	if top_box != null:
 		var wide: bool = hud.size.x > hud.size.y * 1.05
 		top_box.offset_right = -(hud.size.x - HUD_MAX_W) if wide and hud.size.x > HUD_MAX_W else -12.0   # -12 = the scene's margin
+	hud.offset_left = Game.safe_lr.x                   # web: keep the HUD clear of the notch
+	hud.offset_right = -Game.safe_lr.y
 	if minimap != null:
 		var mz := DfMinimap.SIZE
 		var wide2: bool = hud.size.x > hud.size.y * 1.05

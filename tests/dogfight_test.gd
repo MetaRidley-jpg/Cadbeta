@@ -1422,23 +1422,30 @@ func _ready() -> void:
 	df.demo = ""
 	df.state = "wave"
 	df.enemies.clear()
-	var rl_pi: Dictionary = df.world.portal_isle
-	df.player.position = rl_pi.pos + Vector3(0, 8, 0)
+	# T (2026-11-30): a readable HEX GATE, and the segment is its own 40 s level off the map
+	var rl_gc: Vector3 = df.gate_center()
+	check(df.gate_open() and rl_gc.y > df.world.portal_isle.pos.y + 30.0, "the hex gate stands over the pool, open")
+	df.player.position = df.world.portal_isle.pos + Vector3(0, 8, 0)
 	df.sim_step(1.0 / 30.0)
-	check(df.rail_on and df.rail_total() > 1500.0, "flying into the pool starts the linear segment (rail %.0f m)" % df.rail_total())
-	var rl_under := false
-	var rl_over := false
-	for rp in df.rail_pts:
-		for si3 in df.world.sky_islands:
-			if Vector2(rp.x - si3.pos.x, rp.z - si3.pos.z).length() < float(si3.r) * 0.5:
-				if rp.y < float(si3.pos.y) - float(si3.depth): rl_under = true
-				if rp.y > float(si3.pos.y): rl_over = true
-	check(rl_under and rl_over, "the rail passes UNDER an island and OVER another")
-	var rl_inside := true
-	for rlp in df.rail_pts:
-		if not DfWorld.inside(rlp, 100.0) or rlp.y < 40.0 or rlp.y > 280.0:
-			rl_inside = false
-	check(rl_inside, "the rail stays inside the arena, over the sea, under the ceiling")
+	check(not df.rail_on, "the flat pool alone is not the way in any more")
+	df.player.position = rl_gc + Vector3(0, 0, 5)
+	df.player.vel = Vector3(0, 0, -60)
+	df.sim_step(1.0 / 30.0)
+	check(df.rail_on and df.seg != null, "flying through the hex gate starts the segment")
+	var rl_secs: float = float(df.rail_total()) / float(df.RAIL_SPEED)
+	check(absf(rl_secs - DfSegment.SECONDS) < 1.5, "the segment is a 40 s level (%.1f s)" % rl_secs)
+	check(df.player.position.distance_to(DfWorld.center()) > 10000.0 and not DfWorld.inside(df.player.position, 0.0), "you are teleported off the map (a new area)")
+	var rl_arch_ok: bool = df.seg.arches.size() >= 8
+	for ra in df.seg.arches:
+		if float(ra.w) <= df.RAIL_BOX.x or float(ra.h) <= df.RAIL_BOX.y:
+			rl_arch_ok = false
+	check(rl_arch_ok, "stone arches frame the lane (%d), wider than the move box" % df.seg.arches.size())
+	var rl_rocks_in: bool = df.seg.rocks.size() >= 8
+	for rl_rk in df.seg.rocks:
+		if rl_rk.pos.distance_to(DfWorld.center()) < 10000.0:
+			rl_rocks_in = false
+	check(rl_rocks_in, "rocks to dodge sit in the lane (%d)" % df.seg.rocks.size())
+	check(df.seg.isles.size() >= 10, "islands pass at the sides (%d)" % df.seg.isles.size())
 	# the stick moves you inside the box, not out of it
 	df.player.turn = 1.0
 	df.player.pitch_in = 1.0
@@ -1454,12 +1461,11 @@ func _ready() -> void:
 	df.player.shield = 0.0
 	df.player.hp = df.player.max_hp
 	df._rail_hit_cd = 0.0
-	var rl_isl: Dictionary = df.world.sky_islands[0]
 	df.rail_s = 0.0
 	df._rail_hit_cd = 0.0
 	var rl_hp0: float = df.player.hp
-	df.player.position = rl_isl.pos - Vector3.UP * 4.0
-	if df.world.sky_hit(df.player.position, 3.0):
+	df.player.position = df.seg.rocks[0].pos
+	if df.seg.hit(df.player.position, 3.0):
 		df._hit_player(df.RAIL_ROCK_DMG, false)
 	check(df.state == "wave" and df.player.hp < rl_hp0, "rock on the rail costs hull, no crash")
 	# enemies spawn ahead; the end pays Marrow and frees you
@@ -1471,6 +1477,9 @@ func _ready() -> void:
 	df.rail_s = df.rail_total() + 1.0
 	df._rail_tick(1.0 / 30.0)
 	check(not df.rail_on and Game.marrow >= rl_m0 + df.RAIL_MARROW, "the end of the segment pays Marrow (+%d)" % (Game.marrow - rl_m0))
+	check(df.seg == null and df.player.position.distance_to(df.gate_center()) < 300.0, "the end teleports you back out through the gate")
+	check(not df.gate_open(), "a cleared gate closes (no Marrow farming)")
+	check(df.seg_clear_at == df.sim_time, "the clear time is kept (the hex panel square shines green)")
 	df.stop()
 
 	# ---------------- minimap + far enemies respawn (T, 2026-11-29)

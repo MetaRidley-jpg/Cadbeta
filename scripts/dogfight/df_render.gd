@@ -99,10 +99,10 @@ static func bake_all() -> void:
 	spr["hydra"] = DfSprites.bake_art("hydra", _hydra_model, 16, [8, 25, 50, 80], 1.4)
 	spr["mound"] = DfSprites.bake_art("mound", _mound_model, 1, [2, 12, 25, 45, 75], 4.0)
 	# slice 16z sky isles (placeholders; T redraws later). Island models are 26 px radius.
-	spr["isle_plain"] = DfSprites.bake_art("isle_plain", func(): return _isle_model(""), 8, [-30, 0, 20, 45, 75], 3.2)
-	spr["isle_windmill"] = DfSprites.bake_art("isle_windmill", func(): return _isle_model("windmill"), 8, [-30, 0, 20, 45, 75], 3.2)
-	spr["isle_portal"] = DfSprites.bake_art("isle_portal", func(): return _isle_model("portal"), 8, [-30, 0, 20, 45, 75], 3.2)
-	spr["isle_sniper"] = DfSprites.bake_art("isle_sniper", func(): return _isle_model("sniper"), 8, [-30, 0, 20, 45, 75], 3.2)
+	spr["isle_plain"] = DfSprites.bake_art("isle_plain", func(): return _isle_model(""), ISLE_YAWS, ISLE_ELEVS, 3.2)
+	spr["isle_windmill"] = DfSprites.bake_art("isle_windmill", func(): return _isle_model("windmill"), ISLE_YAWS, ISLE_ELEVS, 3.2)
+	spr["isle_portal"] = DfSprites.bake_art("isle_portal", func(): return _isle_model("portal"), ISLE_YAWS, ISLE_ELEVS, 3.2)
+	spr["isle_sniper"] = DfSprites.bake_art("isle_sniper", func(): return _isle_model("sniper"), ISLE_YAWS, ISLE_ELEVS, 3.2)
 	spr["blades"] = DfSprites.bake_art("blades", _blades_model, 1, [0], 1.6)
 	spr["sniper"] = DfSprites.bake_art("sniper", _sniper_model, 8, [8, 25, 50, 80], 1.4)
 	spr["egg"] = DfSprites.bake_art("egg", _egg_model, 1, [2, 12, 25, 45, 75], 2.0)
@@ -216,7 +216,8 @@ func _process(_d: float) -> void:
 	anchor = view_size * 0.5
 	_bg.size = view_size
 	var w: DfWeather = game.weather
-	var fogc: Color = w.cur.fog
+	var sg: DfSegment = game.seg if game.rail_on else null      # in a segment: its own sky + floor
+	var fogc: Color = sg.theme.fog if sg != null else w.cur.fog
 	fog_end = lerpf(2600.0, 700.0, fogc.a * fogc.a)
 	light_end = maxf(3200.0, fog_end * 3.0)
 	fog_k = clampf(fogc.a, 0.0, 1.0)
@@ -230,9 +231,14 @@ func _process(_d: float) -> void:
 	m.set_shader_parameter("sea_deep", w.cur.deep)
 	m.set_shader_parameter("sea", w.cur.sea)
 	m.set_shader_parameter("sea_light", w.cur.light)
-	m.set_shader_parameter("sky_top", w.cur.sky_top)
-	m.set_shader_parameter("sky_mid", w.cur.sky_mid)
-	m.set_shader_parameter("horizon", w.cur.horizon)
+	m.set_shader_parameter("sky_top", sg.theme.sky_top if sg != null else w.cur.sky_top)
+	m.set_shader_parameter("sky_mid", sg.theme.sky_mid if sg != null else w.cur.sky_mid)
+	m.set_shader_parameter("horizon", sg.theme.horizon if sg != null else w.cur.horizon)
+	m.set_shader_parameter("seg_floor", 1 if sg != null else 0)
+	if sg != null:
+		m.set_shader_parameter("seg_a", sg.theme.floor[0])
+		m.set_shader_parameter("seg_b", sg.theme.floor[1])
+		m.set_shader_parameter("seg_c", sg.theme.floor[2])
 	m.set_shader_parameter("fog", fogc)
 	m.set_shader_parameter("fog_end", fog_end)
 	m.set_shader_parameter("ambient", w.cur.get("ambient", Color.WHITE))
@@ -807,6 +813,109 @@ func _mill_idle_hub(k: int, c: Vector3, n: Vector3) -> Vector3:
 
 ## The purple swirling pool on the portal island: 3 spiral arms in 3 hard purple bands,
 ## turning; a bright core. Flat on the island's top (projected).
+## One floating island (open world or a segment), pinned at its top surface.
+func _queue_isle(list: Array, isl: Dictionary, amb: Color) -> void:
+	var ik: String = "isle_" + (String(isl.kind) if isl.kind != "plain" else "plain")
+	if isl.kind == "fortress":
+		ik = "isle_windmill"                                       # THE MILLSTONE's island (its sails: below)
+	var sc: float = float(isl.r) / 83.0                             # model radius 26 px x 3.2 m
+	_queue_sprite(list, spr[ik], isl.pos, float(isl.yaw), sc * 1.0, 0.0, amb, null, false, float(ISLE_TOP))   # pinned at the top surface
+	if isl.kind == "windmill":                                       # blades turn (screen rotation)
+		var hub: Vector3 = isl.pos + Vector3(0.0, 44.0 * sc, 0.0) + Vector3(sin(float(isl.yaw)), 0, cos(float(isl.yaw))) * 6.0 * sc
+		_queue_sprite(list, spr.blades, hub - Vector3.UP * 14.0 * sc, 0.0, sc, _t * 1.4, amb)
+	if isl.kind == "portal":
+		var pp := project(isl.pos + Vector3.UP * 1.5)
+		if pp.z > 1.0 and pp.z < light_end:
+			list.append([pp.z - 2.0, "pool", isl, pp])
+
+## THE HEX GATE (T's portal: a hexagon, mint green + blue, grey frame). Upright, facing you,
+## a light column down to the pool so it reads from far away. Closed (grey, no swirl) once cleared.
+const GATE_GREY := Color("5d6a72")
+const GATE_MINT := Color("6ff2c4")
+const GATE_BLUE := Color("2f8cff")
+func _hex_ring(c: Vector3, rgt: Vector3, r: float, spin: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for k in 6:
+		var a := spin + TAU * k / 6.0
+		var q := project(c + (rgt * cos(a) + Vector3.UP * sin(a)) * r)
+		if q.z <= 1.0:
+			return PackedVector2Array()
+		out.append(Vector2(q.x, q.y).round())
+	return out
+
+func _band(ci: CanvasItem, outer: PackedVector2Array, inner: PackedVector2Array, col: Color) -> void:
+	for k in 6:
+		var j := (k + 1) % 6
+		ci.draw_colored_polygon(PackedVector2Array([outer[k], outer[j], inner[j], inner[k]]), col)
+
+func _draw_gate(ci: CanvasItem, c: Vector3, n: Vector3, open: bool) -> void:
+	var rgt := n.cross(Vector3.UP).normalized()
+	var R: float = game.GATE_R
+	var cp := project(c)
+	var fa := _light_fade(cp.z)
+	# the light column: pool -> gate -> sky (reads from across the zone)
+	if open:
+		var lo := project(c - Vector3.UP * game.GATE_UP)
+		var hi := project(c + Vector3.UP * 900.0)
+		if lo.z > 1.0 and hi.z > 1.0:
+			var wcol := maxf(2.0, focal / cp.z * 10.0)
+			ci.draw_line(Vector2(lo.x, lo.y), Vector2(hi.x, hi.y), Color(GATE_MINT, 0.35 * fa), wcol)
+			ci.draw_line(Vector2(lo.x, lo.y), Vector2(hi.x, hi.y), Color(1, 1, 1, 0.5 * fa), maxf(1.0, wcol * 0.3))
+	var spin := 0.0
+	var r0 := _hex_ring(c, rgt, R, spin)
+	var r1 := _hex_ring(c, rgt, R * 0.86, spin)
+	var r2 := _hex_ring(c, rgt, R * 0.74, spin)
+	var r3 := _hex_ring(c, rgt, R * 0.64, spin)
+	if r0.is_empty() or r3.is_empty():
+		return
+	if open:                                    # the swirl inside: translucent blue + mint arms
+		ci.draw_colored_polygon(r3, Color(GATE_BLUE, 0.35 * fa))
+		for arm in 3:
+			var pts := PackedVector2Array()
+			for k in 12:
+				var u := k / 11.0
+				var a2 := -_t * 2.2 + arm * TAU / 3.0 + u * 3.6
+				var q := project(c + (rgt * cos(a2) + Vector3.UP * sin(a2)) * R * 0.6 * (1.0 - u))
+				pts.append(Vector2(q.x, q.y))
+			ci.draw_polyline(pts, Color(GATE_MINT, 0.8 * fa), maxf(1.0, focal / cp.z * 2.5))
+	_band(ci, r0, r1, Color(GATE_GREY, fa))
+	_band(ci, r1, r2, Color(GATE_MINT if open else GATE_GREY.lightened(0.25), fa))
+	_band(ci, r2, r3, Color(GATE_BLUE if open else GATE_GREY.darkened(0.2), fa))
+	if open and cp.z > 600.0:                    # far: a label so you know what it is
+		var font := ThemeDB.fallback_font
+		ci.draw_string_outline(font, Vector2(cp.x - 30, cp.y - focal / cp.z * R - 8), "PORTAL", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0, 0, 0, fa))
+		ci.draw_string(font, Vector2(cp.x - 30, cp.y - focal / cp.z * R - 8), "PORTAL", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(GATE_MINT, fa))
+
+## A segment arch: 2 stone pillars + a lintel round the lane (the hallway).
+func _queue_arch(list: Array, ar: Dictionary, sg: DfSegment) -> void:
+	var pr := project(ar.pos)
+	if pr.z <= 4.0 or pr.z > fog_end * 1.05:
+		return
+	list.append([pr.z, "arch", ar, sg])
+
+func _draw_arch(ci: CanvasItem, ar: Dictionary, sg: DfSegment) -> void:
+	var c: Vector3 = ar.pos
+	var r: Vector3 = ar.r
+	var t: Vector3 = ar.t
+	var w: float = ar.w
+	var h: float = ar.h
+	var T: float = DfSegment.ARCH_T
+	var fa := _fade(project(c).z)
+	var stone: Color = sg.theme.stone
+	var dark: Color = sg.theme.stone_d
+	var front := -t * T * 0.5
+	# boxes: [x0, x1, y0, y1] in the arch plane
+	var boxes := [[-w - T, -w, -h - 80.0, h + T], [w, w + T, -h - 80.0, h + T], [-w - T, w + T, h, h + T]]
+	for bx in boxes:
+		var q := []
+		for v in [[bx[0], bx[2]], [bx[1], bx[2]], [bx[1], bx[3]], [bx[0], bx[3]]]:
+			var pv := project(c + front + r * float(v[0]) + Vector3.UP * float(v[1]))
+			if pv.z <= 1.0:
+				return
+			q.append(Vector2(pv.x, pv.y).round())
+		ci.draw_colored_polygon(PackedVector2Array(q), Color(stone, fa))
+		ci.draw_polyline(PackedVector2Array([q[0], q[1], q[2], q[3], q[0]]), Color(dark, fa), maxf(1.0, focal / project(c).z * 2.0))
+
 func _draw_pool(ci: CanvasItem, isl: Dictionary) -> void:
 	var c: Vector3 = isl.pos + Vector3.UP * 1.5
 	var R := 17.0
@@ -990,7 +1099,7 @@ func _halo(ci: CanvasItem, c2: Vector2, r: float, col: Color) -> void:
 
 ## Queue one sprite. yaw = object heading. bank = extra screen rotation (jets).
 ## sky = true: ignores fog (the asteroid burns through it and is seen from far away).
-func _queue_sprite(list: Array, s: DfSprites, pos: Vector3, yaw: float, scale_mult := 1.0, bank := 0.0, mod := Color.WHITE, att: Variant = null, sky := false) -> void:
+func _queue_sprite(list: Array, s: DfSprites, pos: Vector3, yaw: float, scale_mult := 1.0, bank := 0.0, mod := Color.WHITE, att: Variant = null, sky := false, pin_h := 0.0) -> void:
 	var pr := project(pos)
 	if pr.z <= 0.0 or (pr.z > fog_end * 1.05 and not sky):
 		return
@@ -1014,6 +1123,8 @@ func _queue_sprite(list: Array, s: DfSprites, pos: Vector3, yaw: float, scale_mu
 	var rel := atan2(d_local.x, d_local.z)
 	var el := asin(clampf(d_local.y / maxf(d_local.length(), 0.001), -1.0, 1.0))
 	var fr: Dictionary = s.frame_for(rel, el)
+	if pin_h > 0.0:          # pos is the slice pin_h above the origin: move the anchor up to it
+		fr = {"rect": fr.rect, "anchor": fr.anchor - Vector2(0.0, pin_h * cos(s.elev_for(el)))}
 	list.append([pr.z, "sprite", s, fr, Vector2(pr.x, pr.y), k, bank * cos(rel), c])
 
 ## Screen rotation for a baked frame of an object with attitude b, seen along v (object ->
@@ -1069,20 +1180,18 @@ func _draw_units() -> void:
 	if game.queen == null and not game.queen_done:
 		var eg := 1.0 + 0.35 * maxf(0.0, sin(_t * 3.0))                  # the egg pulses (hard 2 levels)
 		_queue_sprite(list, spr.egg, md.pos + Vector3.UP * float(md.height), 0.0, 1.0, 0.0, Color(eg, 1.0, eg) * amb)
-	for isl in world.sky_islands:                                     # slice 16z sky isles
-		var ik: String = "isle_" + (String(isl.kind) if isl.kind != "plain" else "plain")
-		if isl.kind == "fortress":
-			ik = "isle_windmill"                                       # THE MILLSTONE's island (its sails: below)
-		var sc: float = float(isl.r) / 83.0                             # model radius 26 px x 3.2 m
-		var tip: Vector3 = isl.pos - Vector3.UP * float(isl.depth)      # stack origin = the bottom slice
-		_queue_sprite(list, spr[ik], tip, float(isl.yaw), sc * 1.0, 0.0, amb)
-		if isl.kind == "windmill":                                       # blades turn (screen rotation)
-			var hub: Vector3 = isl.pos + Vector3(cos(float(isl.yaw)) * 0.0, 44.0 * sc, 0.0) + Vector3(sin(float(isl.yaw)), 0, cos(float(isl.yaw))) * 6.0 * sc
-			_queue_sprite(list, spr.blades, hub - Vector3.UP * 14.0 * sc, 0.0, sc, _t * 1.4, amb)
-		if isl.kind == "portal":
-			var pp := project(isl.pos + Vector3.UP * 1.5)
-			if pp.z > 1.0 and pp.z < light_end:
-				list.append([pp.z - 2.0, "pool", isl, pp])
+	var sg: DfSegment = game.seg if game.rail_on else null
+	for isl in (sg.isles if sg != null else world.sky_islands):     # slice 16z sky isles (or the segment's)
+		_queue_isle(list, isl, amb)
+	if sg != null:                                                    # the segment's hallway: arches + rocks
+		for ar in sg.arches:
+			_queue_arch(list, ar, sg)
+		for rk in sg.rocks:
+			_queue_sprite(list, spr.isle_plain, rk.pos + Vector3.UP * float(rk.r) * 0.35, float(rk.r), float(rk.r) / 83.0 * 1.6, 0.0, amb, null, false, float(ISLE_TOP))
+	elif game.gate_center() != Vector3.INF:                           # the HEX GATE over the pool
+		var gp := project(game.gate_center())
+		if gp.z > 1.0 and gp.z < light_end * 1.5:
+			list.append([gp.z, "gate", game.gate_center(), game.gate_normal(), game.gate_open()])
 	if not world.fortress.is_empty() and not game.mill_done:          # THE MILLSTONE: sails + core
 		var sc2: Vector3 = game.mill_sail_center()
 		var nrm: Vector3 = game.mill_normal()
@@ -1349,6 +1458,10 @@ func _draw_units() -> void:
 				_draw_queen_beam(ci, it[2], it[3], it[4])
 			"pool":
 				_draw_pool(ci, it[2])
+			"gate":
+				_draw_gate(ci, it[2], it[3], it[4])
+			"arch":
+				_draw_arch(ci, it[2], it[3])
 			"sail":                                                  # cloth panel on a timber arm + a dark hub
 				var pq2: Array = it[2]
 				var fa2 := _fade(pq2[0].z)
@@ -1439,8 +1552,9 @@ func _draw_units() -> void:
 	DfProf.add("draw", pt)
 	pt = DfProf.t0()
 	_draw_wall_grid(ci)
-	_draw_weather(ci, weather)
-	_draw_asteroid_tint(ci)
+	if not game.rail_on:                 # a segment has its own sky: no rain from the open world
+		_draw_weather(ci, weather)
+		_draw_asteroid_tint(ci)
 	DfProf.add("weather", pt)
 	if game.state == "replay":
 		_draw_replay_marks(ci)
@@ -1930,6 +2044,12 @@ static func _hydra_model() -> Dictionary:
 # ---- slice 16z sky isle placeholders. 26 px radius, flat top at y = 30; the underside tapers to
 # a point at y = 0, with mine openings, timber frames and rails winding round it.
 const ISLE_TOP := 30
+## T (2026-11-30): "the islands bobble around". Islands are big on screen, so the 8 x 5 views
+## jumped when the camera turned or climbed. They get 16 headings x 12 tilts (frames are tiny,
+## ~57x75 px), and are PINNED at the top surface (pin_h), not at the bottom tip: the windmill,
+## the pool, the blades and the Millstone sails stay where the 3D world puts them.
+const ISLE_YAWS := 16
+const ISLE_ELEVS := [-45, -30, -15, 0, 10, 20, 30, 40, 50, 60, 72, 85]
 static func _isle_model(kind: String) -> Dictionary:
 	var v := {}
 	var R := 26.0

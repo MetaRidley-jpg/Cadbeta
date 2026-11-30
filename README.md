@@ -414,3 +414,10 @@ T: "Ask me questions to 4x the map and make this just one quadrant".
 - Touch buttons: larger on a sideways phone, smaller on an upright one, gone on PC (keyboard: WASD / arrows, Shift boost, Space drift, Q/E roll, L laser).
 - T's hex panel redrawn to match his design. The wide radio box has the same shape as the tall one.
 - The radio box (landscape) is now small and top-centre, like the Star Fox 64 comm window.
+
+## Hex gate + segment levels (2026-11-30)
+- The Sky Isles portal is now a big mint / blue hex gate over the pool with a light column. Fly through it.
+- It takes you to CLOUD RIVER, a 40-second level of its own: a sunset cloud sea, stone arches, rocks to dodge. At the end you come back out through the gate.
+- The floating islands no longer jump about when you fly past them.
+- In a segment the minimap greys out and a hex-panel square blinks blue; it shines green when you clear it.
+- iPhone: the game now fills the screen in landscape.
