@@ -62,4 +62,4 @@ Pajitnov builds Tetris (1984) -> the state owns it -> rights war (Atari, Nintend
 
 ## Channel icon (2026-11-30)
 T: "Also make a detective character icon In the style with a mask and a magnifying glass".
-`tools/shorts/brand/make_icon.py` -> `icon_800.png` (YouTube profile size, 8x nearest from 100x100), `icon_100.png`, `icon_circle_preview.png`. Fedora with a red band, domino mask, trench coat, brass magnifying glass, dusk bands + noir skyline. Reads at 48 px.
+`tools/shorts/brand/make_icon.py` -> `icon_800.png` (YouTube profile size, 8x nearest from 100x100), `icon_100.png`, `icon_circle_preview.png`. Fedora with a red band, blank full-face mask (no eyes, no mouth; T: "Full face mask no eyes"), trench coat, brass magnifying glass, dusk bands + noir skyline. Reads at 48 px.

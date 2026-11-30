@@ -54,24 +54,24 @@ def make():
     d.polygon([(68, 70), (58, 72), (64, 92), (74, 78)], fill=COAT_L, outline=INK)     # right lapel
     d.polygon([(42, 72), (50, 84), (58, 72)], fill=hx("#efe6cf"), outline=INK)         # shirt
     d.polygon([(48, 76), (52, 76), (53, 88), (50, 91), (47, 88)], fill=BAND)          # tie
-    # neck + head
-    d.rectangle([44, 62, 56, 72], fill=SKIN_D)
-    d.ellipse([33, 30, 67, 68], fill=SKIN, outline=INK)
-    d.ellipse([60, 46, 66, 54], fill=SKIN_D)                                           # shade on right cheek
-    d.ellipse([31, 45, 37, 53], fill=SKIN, outline=INK)                                # ears
-    d.ellipse([63, 45, 69, 53], fill=SKIN_D, outline=INK)
-    # domino mask: one band with two eye holes and pointed tips
-    d.polygon([(32, 42), (40, 39), (50, 41), (60, 39), (68, 42), (70, 40), (68, 47), (62, 51), (54, 50),
-               (50, 47), (46, 50), (38, 51), (32, 47), (30, 40)], fill=MASK, outline=INK)
-    d.rectangle([38, 43, 44, 47], fill=hx("#f6f4ee"))                                 # left eye
-    d.rectangle([41, 44, 43, 46], fill=INK)
-    d.rectangle([56, 43, 62, 47], fill=hx("#f6f4ee"))                                 # right eye
-    d.rectangle([59, 44, 61, 46], fill=INK)
-    d.line([(38, 41), (44, 40)], fill=hx("#4a4656"))                                  # mask sheen
-    # nose, sly half smile
-    d.polygon([(49, 50), (52, 55), (48, 56)], fill=SKIN_D)
-    d.line([(45, 61), (51, 61), (56, 58)], fill=INK)
-    d.point((57, 57), fill=INK)
+    # neck in shadow under a dark scarf, then a blank full-face mask: no eyes, no mouth
+    d.rectangle([44, 62, 56, 72], fill=hx("#2a2430"))
+    d.polygon([(38, 66), (62, 66), (66, 72), (34, 72)], fill=hx("#2a2430"), outline=INK)
+    M0, M1, M2 = hx("#f4eee2"), hx("#d6ccb8"), hx("#a99d88")
+    d.ellipse([34, 30, 66, 68], fill=M1, outline=INK)                                   # mid tone
+    d.ellipse([35, 31, 61, 65], fill=M0)                                                 # lit left side
+    d.chord([34, 30, 66, 68], 300, 60, fill=M1)                                          # right band back to mid
+    d.chord([34, 30, 66, 68], 320, 40, fill=M2)                                          # deep right edge
+    d.ellipse([34, 30, 66, 68], outline=INK)
+    for y in range(36, 64, 2):                                                           # dither between lit and mid
+        d.point((58 + (y // 2) % 2, y), fill=M1)
+    d.chord([34, 30, 66, 68], 200, 340, fill=M2)                                         # brim shadow
+    d.rectangle([35, 39, 65, 41], fill=M2)
+    for x in range(36, 64, 2):
+        d.point((x, 42), fill=M2)
+    d.ellipse([34, 30, 66, 68], outline=INK)
+    d.rectangle([40, 45, 43, 47], fill=hx("#ffffff"))                                    # glint
+    d.point((44, 44), fill=hx("#ffffff"))
     # fedora: brim, crown with pinch, red band, highlight
     d.polygon([(22, 34), (78, 34), (82, 37), (70, 39), (30, 39), (18, 37)], fill=HAT_D, outline=INK)
     d.polygon([(32, 34), (34, 18), (42, 12), (50, 15), (58, 12), (66, 18), (68, 34)], fill=HAT, outline=INK)
