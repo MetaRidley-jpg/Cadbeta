@@ -570,3 +570,7 @@ T: "KO x1, make it change color and escalate in gradient to higher counts" (sket
 ## KO badge placement + bar, bigger map (2026-11-30)
 T (IMG_5770): "Too far to the right, fill box shrink vertically and stretch horizontally the bars. Make it different from UI. One flat horizontal gradient bar. Text on right side of bar, smaller than bar by 30%" + "Also make the mini map and hex hud 33% bigger".
 - The badge fills T's box (right of the jet). One thin flat gradient timer bar across the logo, xN at its right end (~30% smaller). Wide map + hex panel x1.33 (`WIDE_MAP_K` 1.45 -> 1.93).
+
+## KO timer border + count font (2026-11-30)
+T: "Timer meter on ko can have a rounded colored border that is solid dark matching color" + "Also different font for x1".
+- The timer bar: a solid deep border in the tier's shade, pixel-rounded corners. The count: a new bold italic pixel font (`tools/ui/make_ko_font.py`, `art/ui/ko_font.png`).

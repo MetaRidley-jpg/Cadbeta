@@ -8,7 +8,7 @@ T (2026-11-30, sketch IMG_5769): "KO x1, make it change color and escalate in gr
 - **Colours: a stepped heat ramp** (no smooth gradients): x1 T's red + orange, x2 orange, x3 yellow, x4 lime, x5 mint, x6 cyan, x7 blue, x8 purple, x9 warm cream; x10+ cycles the ramp.
 
 ## The art (v3, in use)
-Pixel masks from `tools/ui/make_ko_logo_v3.py` -> `art/ui/ko3_*.png`, tinted per tier in code (one drawing serves every tier). Graffiti traits (Jet Set Radio-style, not a copy of any logo): fat bouncing letters, a 3D block shadow, a hard two-tone split, an inner COLOURED outline + a thin deep outer outline, thin stepped top bands, small shine ticks. **No pure black or white**: darks are deep shades of the tier colour, lights are tints. v1 (`make_ko_logo.py`, clean) and v2 (`make_ko_logo_v2.py`, closest to the sketch) stay on disk. Digits: `art/ui/ko_digits.png` (5x7 pixel font).
+Pixel masks from `tools/ui/make_ko_logo_v3.py` -> `art/ui/ko3_*.png`, tinted per tier in code (one drawing serves every tier). Graffiti traits (Jet Set Radio-style, not a copy of any logo): fat bouncing letters, a 3D block shadow, a hard two-tone split, an inner COLOURED outline + a thin deep outer outline, thin stepped top bands, small shine ticks. **No pure black or white**: darks are deep shades of the tier colour, lights are tints. v1 (`make_ko_logo.py`, clean) and v2 (`make_ko_logo_v2.py`, closest to the sketch) stay on disk. Count font: `art/ui/ko_font.png` from `tools/ui/make_ko_font.py` (bold 2 px strokes, italic slant, a small x; 9x8 per glyph). The timer bar has a solid deep border in the tier's own shade, corners cut (pixel-rounded).
 
 ## Knobs
 `DfGame.KO_WINDOW, KO_COMBO_BONUS` · `DfKoBadge.TIERS, PUNCH_T, FLASH_T, HOLD_FADE, DIG, ROW_GAP`. Screenshot a tier: `--dfko=N`.

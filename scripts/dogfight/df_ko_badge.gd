@@ -22,7 +22,10 @@ const TOP0 := preload("res://art/ui/ko3_top0.png")               # T: "gradient 
 const TOP1 := preload("res://art/ui/ko3_top1.png")               # white to band colors" (hard steps)
 const TOP2 := preload("res://art/ui/ko3_top2.png")
 const SHINE := preload("res://art/ui/ko3_shine.png")
-const DIGITS := preload("res://art/ui/ko_digits.png")     # "x0123456789", 5x7 each, 6 px pitch
+const FONT := preload("res://art/ui/ko_font.png")        # T: "different font for x1": bold italic,
+const GW := 9                                             # "x0123456789", 9 x 8 per glyph, 9 px pitch
+const GH := 8
+const ADV := 8                                            # advance (the slant may overlap 1 px)
 ## [fill, inner line] per count: 1 .. 9 (stepped heat ramp)
 const TIERS := [
 	[Color("e23428"), Color("f08a24")],   # x1  T's red + orange
@@ -90,8 +93,8 @@ func _draw() -> void:
 	var lh := float(FILL.get_height())
 	var px := maxf(2.0, floorf(minf(size.x / lw, size.y / (lh + ROW_GAP + 10.0))))   # whole-pixel scale
 	var logo := Vector2(lw, lh) * px
-	var dp := maxf(2.0, roundf(px * 1.4))                             # the count (was 2x: ~30% smaller)
-	var block_h := logo.y + ROW_GAP * px + 7.0 * dp
+	var dp := maxf(2.0, roundf(px * 1.2))                             # the count (~30% smaller than the old 2x)
+	var block_h := logo.y + ROW_GAP * px + GH * dp
 	var k := 1.0 + 0.3 * (_punch / PUNCH_T)                           # the punch on each KO
 	var shake := Vector2.ZERO
 	if _punch > 0.0 or count >= 5:
@@ -121,15 +124,19 @@ func _draw() -> void:
 	# the row: [ flat gradient bar ............ ] xN
 	var row_y := org.y + logo.y + ROW_GAP * px
 	var txt := "x%d" % count
-	var tw := (txt.length() * 6 - 1) * dp
+	var tw := ((txt.length() - 1) * ADV + GW) * dp
 	var tx := org.x + logo.x - tw
-	var bx := org.x + 2.0 * px
-	var bw := tx - 3.0 * px - bx
+	var bx := org.x + 3.0 * px
+	var bw := tx - 4.0 * px - bx
 	var bh := BAR_H * px
-	var by := row_y + 7.0 * dp - bh - dp                              # level with the text's baseline
+	var by := roundf(row_y + GH * dp * 0.5 - bh * 0.5)                # centred on the count
 	if bw > 8.0 * px:
 		var frac := clampf(life / maxf(window, 0.01), 0.0, 1.0)
-		draw_rect(Rect2(Vector2(bx, by), Vector2(bw, bh)), Color(deep, 0.45))        # the empty track
+		# T: "a rounded colored border that is solid dark matching color": a deep shade of the tier,
+		# 1 logo px thick, corners cut (pixel-rounded)
+		draw_rect(Rect2(Vector2(bx - px, by - px), Vector2(bw + 2.0 * px, bh + 2.0 * px)), deep)
+		draw_rect(Rect2(Vector2(bx - 2.0 * px, by), Vector2(bw + 4.0 * px, bh)), deep)
+		draw_rect(Rect2(Vector2(bx, by), Vector2(bw, bh)), fill.lerp(deep, 0.65))          # the empty track
 		var fw := roundf(bw * frac / px) * px
 		var x := 0.0
 		while x < fw:                                                 # 1-pixel colour steps along the bar
@@ -140,13 +147,13 @@ func _draw() -> void:
 	for pass_i in 2:
 		for i in txt.length():
 			var gi := "x0123456789".find(txt[i])
-			var src := Rect2(gi * 6, 0, 5, 7)
-			var dst := Rect2(Vector2(tx + i * 6 * dp, row_y).round(), Vector2(5, 7) * dp)
+			var src := Rect2(gi * GW, 0, GW, GH)
+			var dst := Rect2(Vector2(tx + i * ADV * dp, row_y).round(), Vector2(GW, GH) * dp)
 			if pass_i == 0:
 				for o in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1), Vector2(1, 1)]:
-					draw_texture_rect_region(DIGITS, Rect2(dst.position + o * px, dst.size), src, deep)
+					draw_texture_rect_region(FONT, Rect2(dst.position + o * px, dst.size), src, deep)
 			else:
-				draw_texture_rect_region(DIGITS, dst, src, num_col)
+				draw_texture_rect_region(FONT, dst, src, num_col)
 
 ## s since the last pop (for the flash)
 func _punch_age() -> float:
