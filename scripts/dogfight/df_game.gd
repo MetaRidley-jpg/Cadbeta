@@ -2377,6 +2377,10 @@ func _demo_cards() -> void:
 			return
 		give_card(cur)
 		_show_msg(String(DfCards.CARDS[cur].name), 2.2, String(DfCards.CARDS[cur].fx))
+		player.position = Vector3(-200, 170, 600)            # every stage from the start point (35 s straight hit the wall)
+		player.yaw = 0.0
+		player.vel = player.forward() * player.speed
+		_update_camera(0.0)
 		var f := player.forward()
 		var r := player.right()
 		var base := player.position + Vector3.DOWN * 4.0
@@ -2393,9 +2397,9 @@ func _demo_cards() -> void:
 			"lance":
 				for k in 4:
 					_demo_target("fighter", base + f * (260.0 + 150.0 * k) + r * sin(k * 1.7) * 6.0, true, 5000.0)
-			"flare":
+			"flare":                                   # they come at you from ahead: the "?" stays on screen
 				for k in 3:
-					_demo_target("fighter", player.position + f * 280.0 + r * (k - 1) * 60.0 + Vector3.UP * 10.0, false, 5000.0)
+					_demo_target("fighter", player.position + f * 650.0 + r * (k - 1) * 70.0 + Vector3.UP * 15.0, false, 5000.0)
 	match cur:
 		"rockets", "lance":
 			if lt < 1.4:
@@ -2403,7 +2407,7 @@ func _demo_cards() -> void:
 			if lt > 1.4 and lt < 1.5:
 				controls.laser_queued = true
 		"flare":
-			if lt > 2.2 and lt < 2.3:
+			if lt > 1.2 and lt < 1.3:
 				player.roll_in = 1
 		"sling":
 			if lt > 1.0 and lt < 1.1:
@@ -4534,7 +4538,8 @@ func _update_camera(dt: float) -> void:
 	var want_up: Vector3 = (player.basis * Basis(Vector3(0, 0, -1), -player.roll_vis * 0.85)).y
 	if player.rolling():
 		want_up = _cam_up             # the camera does not spin with a barrel roll: you see the jet roll
-	_cam_up = want_up if dt <= 0.0 else _cam_up.slerp(want_up, clampf(dt * 7.0, 0.0, 1.0)).normalized()
+	# (near-parallel vectors: slerp's axis is a tiny cross product that rounds to "not normalized")
+	_cam_up = want_up.normalized() if dt <= 0.0 or _cam_up.dot(want_up) > 0.99995 else _cam_up.slerp(want_up, clampf(dt * 7.0, 0.0, 1.0)).normalized()
 	var desired := player.position - f * 34.0 + _cam_up * 7.5
 	if player.drift:
 		desired += player.vel.normalized().cross(_cam_up) * player.turn * -10.0

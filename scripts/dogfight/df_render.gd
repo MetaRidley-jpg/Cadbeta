@@ -2103,10 +2103,11 @@ func _draw_projectile(ci: CanvasItem, pr: Dictionary, a: Vector3) -> void:
 				prev = t2
 			var rb3 := project(pr.p - (pr.v as Vector3).normalized() * 3.0)
 			var rb := at if rb3.z <= 0.0 else Vector2(rb3.x, rb3.y)
-			var rw := clampf(focal / a.z * 1.2, 1.0, 4.0)
-			ci.draw_line(rb, at, Color("eaffd9"), rw + 1.0)
-			ci.draw_circle(at, rw * 0.7, Color("ff3b4f"))
-			ci.draw_circle(rb, rw * 0.9, Color(1.0, 0.6, 0.15, 0.9))
+			var rw := clampf(focal / a.z * 1.6, 2.0, 6.0)          # min 2 px: a far rocket still reads
+			ci.draw_line(rb, at, Color("3a1a14"), rw + 2.0)
+			ci.draw_line(rb, at, Color("eaffd9"), rw)
+			ci.draw_circle(at, rw * 0.6, Color("ff3b4f"))
+			ci.draw_circle(rb, rw * (1.1 + 0.3 * sin(_t * 40.0)), Color(1.0, 0.6, 0.15, 0.95))
 		"pellet":   # the Queen's spinning pellet: a 4-point pink star that turns
 			var ps := clampf(focal / a.z * 3.0, 2.0, 9.0)
 			var sa: float = pr.get("spin", 0.0)
