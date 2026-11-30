@@ -13,6 +13,7 @@ Order = what I do next, top first. **P0** blocks shipping or is T's direct ask. 
 ## P0: now
 0a. ✅ **Widescreen first + HUD pass** (2026-11-30): PC wide, rotate cover on upright phones, wide cluster (map + hexes above, bars below), touch buttons 1.3 / 0.8 / none on PC, hex panel on T's design. T: phone-test sideways.
 0c. ✅ **Hex gate + 40 s segment levels + island bobble fix** (2026-11-30, `docs/linear-segments.md`). T: phone-test the gate, CLOUD RIVER, and the full-screen fix (or Add to Home Screen).
+0f. ✅ **KO combo badge** (`docs/ko-badge.md`). T: phone-test the size and the 3 s window.
 0e. ✅ **Segment fixes** (respawn in the tunnel, slow-mo, EXIT gate, progress counter).
 0d. ✅ **Segment spawn list** (2026-11-30): `DfSegment.SCRIPTS`. T: phone-test the fence and the tail rammers.
 0b. ✅ **T's snake dragon** = the zone 4 boss (`docs/snake-dragon.md`). T: phone-test the laser sweep and the claw.

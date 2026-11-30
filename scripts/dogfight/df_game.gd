@@ -263,6 +263,10 @@ func _ready() -> void:
 	progress_label.size_flags_horizontal = Control.SIZE_SHRINK_END
 	progress_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sheath_meter.add_sibling(progress_label)
+	ko_badge = DfKoBadge.new()                       # T's KO combo badge (sketch IMG_5769)
+	ko_badge.name = "KoBadge"
+	hud.add_child(ko_badge)
+	ko_badge.visible = false
 	hex_panel = DfHexPanel.new()                     # T's hex panel = run completion (phone: right of the minimap)
 	hex_panel.game = self
 	hud.add_child(hex_panel)
@@ -317,6 +321,8 @@ func start(seed_value := -1) -> void:
 	# segment: the crash ends the match, but rail_on / seg used to survive into the next one.
 	rail_on = false
 	seg = null
+	ko_combo = 0
+	_ko_last_t = -INF
 	rail_s = 0.0
 	rail_off = Vector2.ZERO
 	rail_result = ""
@@ -573,6 +579,24 @@ var dragon: DfPlane = null
 var dragon_done := false
 var drg: DfDragon = null
 var _drg_beam_t := 0.2
+# ---------------------------------------------------------------- T's KO COMBO (2026-11-30)
+## "KO x1, make it change color and escalate in gradient to higher counts". Every KO within
+## KO_WINDOW s of the last adds 1 (DfKoBadge shows it, colours climb a stepped heat ramp).
+## Each step past x1 adds KO_COMBO_BONUS of the kill's points.
+const KO_WINDOW := 3.0
+const KO_COMBO_BONUS := 0.1
+var ko_badge: DfKoBadge
+var ko_combo := 0
+var _ko_last_t := -INF
+
+func _ko_hit(pts: float) -> void:
+	if sim_time - _ko_last_t > KO_WINDOW:
+		ko_combo = 0
+	ko_combo += 1
+	_ko_last_t = sim_time
+	score += pts * KO_COMBO_BONUS * (ko_combo - 1)
+	if ko_badge != null:
+		ko_badge.pop(ko_combo, KO_WINDOW)
 const DRAGON_ZONE := 3
 
 func dragon_lair() -> Vector3:
@@ -2941,13 +2965,15 @@ func _kill_enemy(e: DfPlane, how: String) -> void:
 			kills += 1
 			score += pts
 			player.boost = minf(100.0, player.boost + BOOST_KILL)
-			_takedown("KO!", 0.0)
+			_takedown("", 0.0)                      # the KO badge shows it (T's design), not text
+			_ko_hit(pts)
 		"terrain":
 			if e.last_hit_by_player < 4.0 or e.position.distance_to(player.position) < 160.0:
 				kills += 1
 				score += pts
 				player.boost = minf(100.0, player.boost + BOOST_TAKEDOWN)
-				_takedown("TERRAIN KO!", 150.0)
+				_takedown("", 150.0)
+				_ko_hit(pts)
 		"asteroid":
 			score += 50.0
 			_show_msg("ASTEROID KO!", 1.2)
@@ -2959,7 +2985,8 @@ func _takedown(text: String, bonus: float) -> void:
 	_pilot_kill_t = 0.9
 	takedowns += 1
 	score += bonus
-	_show_msg(text, 1.0)
+	if text != "":
+		_show_msg(text, 1.0)
 	_shake = maxf(_shake, 0.45)
 	if (state == "wave" or state == "break") and not rail_on:   # no slow-mo in a segment: it stretched the 40 s level
 		Engine.time_scale = 0.3
@@ -4105,6 +4132,10 @@ func _update_hud(delta: float) -> void:
 	if top_box != null:
 		var wide: bool = hud.size.x > hud.size.y * 1.05
 		top_box.offset_right = -(hud.size.x - HUD_MAX_W) if wide and hud.size.x > HUD_MAX_W else -12.0   # -12 = the scene's margin
+	if ko_badge != null:                                # T's KO badge: BIG, on the right (T, 2026-11-30)
+		var kb_h := roundf(hud.size.y * 0.3)                # logo + the count / timer row under it
+		ko_badge.size = Vector2(roundf(kb_h * 1.3), kb_h)
+		ko_badge.position = Vector2(roundf(hud.size.x - ko_badge.size.x - hud.size.x * 0.03), roundf(hud.size.y * 0.14))
 	hud.offset_left = Game.safe_lr.x                   # web: keep the HUD clear of the notch
 	hud.offset_right = -Game.safe_lr.y
 	if minimap != null:

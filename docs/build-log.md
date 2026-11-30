@@ -561,3 +561,8 @@ T: "my snake dragon boss for the islands" / "big green laser" (sketch) -> "Zone 
 T: "Yes all of the above and also note that when you respawn you respawn in the tunnel".
 - `start()` clears the segment (the next match began in the tunnel). No kill slow-mo in a segment. An EXIT hex gate as wide as the lane ends it. The counter shows "CLOUD RIVER n%". Flag `--dfrailat=N`. Detail: `docs/linear-segments.md`.
 - Tests: dogfight 416 (+5).
+
+## T's KO combo badge (2026-11-30)
+T: "KO x1, make it change color and escalate in gradient to higher counts" (sketch), then 8 art notes (see `docs/ko-badge.md`).
+- KO combo (3 s window, +10% per step), `DfKoBadge`: big, on the right, xN + a timer bar under it, a stepped heat ramp per count, flash on each step. Graffiti pixel art v3 tinted per tier, no pure black / white. Flag `--dfko=N`.
+- Tests: dogfight 421 (+5).

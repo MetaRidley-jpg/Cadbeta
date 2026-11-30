@@ -427,3 +427,6 @@ T: "Ask me questions to 4x the map and make this just one quadrant".
 - Zone 4 now has its boss: T's snake dragon. Shoot off its 6 rainbow bands, then its armoured head. Get off its line when the mane lights up: the big green laser sweeps after you. Keep away from its claw.
 - The Millstone no longer freezes the game for a moment when it wakes up.
 - Segment fixes: a crash no longer drops your next match into the tunnel; an EXIT gate ends CLOUD RIVER; the counter shows how far through it you are; no slow motion on kills inside it.
+
+## KO combo badge (2026-11-30)
+- Chain kills within 3 seconds: a big graffiti KO badge on the right counts them (x1, x2, ...), with a timer bar. Its colour climbs from red through yellow, green, cyan and purple as the chain grows. Each step adds a score bonus.

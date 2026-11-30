@@ -1534,6 +1534,37 @@ func _ready() -> void:
 	check(not df.rail_on and df.seg == null and DfWorld.inside(df.player.position, 0.0), "a new match starts in the open sky, not in the tunnel")
 	df.stop()
 
+	# ---------------- T's KO combo badge (2026-11-30)
+	df.start(141)
+	df.set_process(false)
+	df.demo = ""
+	df.state = "wave"
+	var ko_e1 := DfPlane.new()
+	ko_e1.setup("fighter", df.player.position + Vector3(0, 0, -300), 0.0)
+	df.enemies.append(ko_e1)
+	var ko_s0: float = df.score
+	df._kill_enemy(ko_e1, "player")
+	check(df.ko_combo == 1 and df.ko_badge.count == 1 and df.ko_badge.visible and df.center_msg.text != "KO!", "a KO shows T's badge (x1), not the KO! text")
+	for k in 4:
+		df.sim_time += 1.0
+		var ko_ek := DfPlane.new()
+		ko_ek.setup("drone", df.player.position + Vector3(20 * k, 0, -300), 0.0)
+		df.enemies.append(ko_ek)
+		df._kill_enemy(ko_ek, "player")
+	check(df.ko_combo == 5 and df.ko_badge.count == 5, "KOs inside the window chain: x5")
+	check(df.score > ko_s0 + 100.0 + 4 * 40.0, "a chain pays a combo bonus")
+	var ko_c1: Array = df.ko_badge.tier_colors(1)
+	var ko_c5: Array = df.ko_badge.tier_colors(5)
+	var ko_c9: Array = df.ko_badge.tier_colors(9)
+	check(ko_c1[0] != ko_c5[0] and ko_c5[0] != ko_c9[0] and ko_c1[0] == Color("e23428"), "the colour climbs with the count (x1 = T's red)")
+	df.sim_time += df.KO_WINDOW + 0.5
+	var ko_e2 := DfPlane.new()
+	ko_e2.setup("drone", df.player.position + Vector3(0, 0, -300), 0.0)
+	df.enemies.append(ko_e2)
+	df._kill_enemy(ko_e2, "player")
+	check(df.ko_combo == 1, "a gap longer than the window starts again at x1")
+	df.stop()
+
 	# ---------------- 1.0 item 3: T's SNAKE DRAGON (zone 4)
 	df.start(131)
 	df.set_process(false)
