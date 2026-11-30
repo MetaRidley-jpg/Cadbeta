@@ -133,6 +133,7 @@ const BOOST_FOV := [70.0, 82.0, 90.0, 104.0]
 var sheath_meter: DfSheathMeter    # T's katana laser meter (under the bars)
 var minimap: DfMinimap
 var progress_label: Label         # "BASES n/4 · PORTALS n/4" (1.0 run progress)
+const HUD_MAX_W := 760.0          # wide screens: the top HUD block stays this wide (top-left)
 var status_bars: DfStatusBars      # T's 3-row HUD (shield / hull / boost); the old bars are hidden
 var _hull_ghost := 100.0
 var _ghost_hold := 0.0
@@ -3865,6 +3866,13 @@ func _update_hud(delta: float) -> void:
 	_ghost_hp_seen = player.hp
 	if sheath_meter != null:
 		sheath_meter.set_values(laser_charge, laser_ready(), cyan_laser)
+	# T (2026-11-30): "ui needs to be scaled much smaller than the whole screen". On a wide screen
+	# the top HUD (bars, katana, wave / score / QUIT, counters) keeps a portrait-like width,
+	# top-left, instead of stretching across the whole screen.
+	var top_box := boost_bar.get_parent().get_parent() as Control
+	if top_box != null:
+		var wide: bool = hud.size.x > hud.size.y * 1.05
+		top_box.offset_right = -(hud.size.x - HUD_MAX_W) if wide and hud.size.x > HUD_MAX_W else -12.0   # -12 = the scene's margin
 	if minimap != null:                              # phone: above the buttons; PC: top right
 		var mz := DfMinimap.SIZE
 		if Game.is_phone():                          # T: "Map in bottom middle on mobile"

@@ -1631,6 +1631,10 @@ func _ready() -> void:
 	for k in 40:
 		main._radio_popup_tick(0.2)
 	check(not ls_stage.visible or main.get_node("%DialogueBox").is_busy(), "then it fades away")
+	var hb_top := df.boost_bar.get_parent().get_parent() as Control
+	df.hud.size = Vector2(2200, 1100)
+	df._update_hud(1.0 / 30.0)
+	check(hb_top.size.x <= df.HUD_MAX_W + 1.0 or hb_top.offset_right < 0.0, "wide screen: the top HUD stays compact (%.0f wide)" % hb_top.size.x)
 	main._apply_orientation(-1)
 	check(not main.landscape and not ls_stage.top_level and ls_stage.visible and ls_stage.modulate.a == 1.0, "portrait: the box sits at the top again")
 

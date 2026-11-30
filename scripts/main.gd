@@ -973,7 +973,7 @@ func _show_offline(amount: float, seconds: float) -> void:
 ## pop up box". Wider than tall: the game fills the whole screen; the pilot + RADIO box leaves the
 ## layout (top_level) and POPS UP over the game's top-left while a radio line plays, then fades
 ## out RADIO_HOLD s after it. Portrait: unchanged (the box sits at the top, always visible).
-const POPUP_SIZE := Vector2(640.0, 190.0)
+const POPUP_SIZE := Vector2(540.0, 150.0)
 const RADIO_HOLD := 4.0
 var landscape := false
 var _radio_vis := 0.0
@@ -989,7 +989,7 @@ func _apply_orientation(force := 0) -> void:      # force: 1 landscape, -1 portr
 		stage.top_level = land
 		stage.custom_minimum_size = POPUP_SIZE if land else Vector2.ZERO
 		if land:
-			stage.position = Vector2(24.0, 120.0)
+			stage.position = Vector2(760.0 + 60.0, 24.0)   # right of the compact HUD block (DfGame.HUD_MAX_W = 760)
 			stage.size = POPUP_SIZE
 			stage.modulate.a = 0.0
 		else:

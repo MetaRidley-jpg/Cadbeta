@@ -505,3 +505,8 @@ T: "radar should not be a collumn it should be a pop up box" (the pilot + RADIO 
 - Landscape: the game fills the whole screen. The pilot + RADIO box leaves the layout (`top_level`) and pops up over the game's top-left while a radio line types / holds, then fades out `RADIO_HOLD` (4 s) after (`main._radio_popup_tick`). Portrait unchanged.
 - Tests: dogfight 372.
 
+## Compact UI on wide screens (2026-11-30)
+T: "ui needs to be scaled much smaller than the whole screen".
+- Wide screens (landscape): the top HUD block (bars, katana, wave / score / QUIT, counters) keeps `DfGame.HUD_MAX_W` (760) width, top-left, instead of stretching across the screen. The radio pop-up is smaller (540 x 150) and sits right of that block. Portrait unchanged.
+- Tests: dogfight 373.
+
