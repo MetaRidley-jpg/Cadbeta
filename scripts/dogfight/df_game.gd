@@ -4146,7 +4146,8 @@ func _update_hud(delta: float) -> void:
 	var top_box := boost_bar.get_parent().get_parent() as Control
 	if top_box != null:
 		var wide: bool = hud.size.x > hud.size.y * 1.05
-		top_box.offset_right = -(hud.size.x - HUD_MAX_W) if wide and hud.size.x > HUD_MAX_W else -12.0   # -12 = the scene's margin
+		top_box.offset_left = 12.0 + Game.safe_lr.x
+		top_box.offset_right = -(hud.size.x - HUD_MAX_W) if wide and hud.size.x > HUD_MAX_W else -12.0 - Game.safe_lr.y   # -12 = the scene's margin
 	if ko_badge != null:                                # T's KO badge: in the box T drew (IMG_5770): right of
 		if hud.size.x > hud.size.y:                         # the jet, ~63-86 % across, 28-69 % down
 			ko_badge.size = Vector2(roundf(hud.size.x * 0.23), roundf(hud.size.y * 0.41))
@@ -4154,8 +4155,14 @@ func _update_hud(delta: float) -> void:
 		else:                                               # tall: the upper right
 			ko_badge.size = Vector2(roundf(hud.size.x * 0.42), roundf(hud.size.y * 0.16))
 			ko_badge.position = Vector2(roundf(hud.size.x * 0.55), roundf(hud.size.y * 0.16))
-	hud.offset_left = Game.safe_lr.x                   # web: keep the HUD clear of the notch
-	hud.offset_right = -Game.safe_lr.y
+	# web: keep the HUD clear of the notch. NOT by moving the whole HUD layer: the reticles and
+	# brackets are drawn on it in game-view coordinates, so shifting it put every marker one notch
+	# width beside its target (T's iPhone shot, 2026-11-30). Only the edge items move in.
+	hud.offset_left = 0.0
+	hud.offset_right = 0.0
+	if controls != null:                               # the touch buttons / stick: clear of the notch
+		controls.offset_left = Game.safe_lr.x
+		controls.offset_right = -Game.safe_lr.y
 	if minimap != null:
 		var mz := DfMinimap.SIZE
 		var wide2: bool = hud.size.x > hud.size.y * 1.05
@@ -4262,6 +4269,8 @@ func _draw_hud_body() -> void:
 	if world == null or state == "idle" or state == "over":
 		return
 	var rect := Rect2(Vector2.ZERO, hud.size)
+	# edge arrows stay clear of the notch; on-screen markers use the full view (they sit ON targets)
+	var arrow_rect := Rect2(Vector2(Game.safe_lr.x, 0.0), hud.size - Vector2(Game.safe_lr.x + Game.safe_lr.y, 0.0))
 	var _center := hud.size * 0.5
 	var font := get_theme_default_font()
 	var items: Array = []
@@ -4298,7 +4307,7 @@ func _draw_hud_body() -> void:
 			var hsz := clampf(render.focal * SHRINK * 9.0 / maxf(pr.z, 1.0), 10.0, 40.0) * float(it[2])
 			draw_bracket(sp, hsz, col)
 		else:
-			_draw_edge_arrow(it[0], col, rect)
+			_draw_edge_arrow(it[0], col, arrow_rect)
 	var tagged: Array = enemies + allies
 	for ae in tagged:                                    # NEMESIS ACE (gold) + ALLY (cyan) name tags
 		if ae.alive and not ae.ace.is_empty():
@@ -4310,17 +4319,18 @@ func _draw_hud_body() -> void:
 				hud.draw_string(font, asp + Vector2(-aw * 0.5, -30), at, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("39f3ff") if ae.is_ally else Color("ffc83d"))
 	# ALLY roster: name + small hull (green, red when low) and shield (orange) bars, T's colours
 	var ry := 300.0
+	var rx := 34.0 + Game.safe_lr.x
 	for al2 in allies:
 		if not al2.alive:
 			continue
-		hud.draw_string_outline(font, Vector2(34, ry), String(al2.ace.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color(0, 0, 0, 0.9))
-		hud.draw_string(font, Vector2(34, ry), String(al2.ace.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("39f3ff"))
+		hud.draw_string_outline(font, Vector2(rx, ry), String(al2.ace.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color(0, 0, 0, 0.9))
+		hud.draw_string(font, Vector2(rx, ry), String(al2.ace.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("39f3ff"))
 		var bw := 90.0
-		hud.draw_rect(Rect2(34, ry + 4, bw, 4), DfStatusBars.C_GREY)
-		hud.draw_rect(Rect2(34, ry + 4, roundf(bw * al2.shield / ALLY_SHIELD), 4), DfStatusBars.C_ORANGE)
-		hud.draw_rect(Rect2(34, ry + 9, bw, 5), DfStatusBars.C_BLACK)
+		hud.draw_rect(Rect2(rx, ry + 4, bw, 4), DfStatusBars.C_GREY)
+		hud.draw_rect(Rect2(rx, ry + 4, roundf(bw * al2.shield / ALLY_SHIELD), 4), DfStatusBars.C_ORANGE)
+		hud.draw_rect(Rect2(rx, ry + 9, bw, 5), DfStatusBars.C_BLACK)
 		var hf: float = al2.hp / al2.max_hp
-		hud.draw_rect(Rect2(34, ry + 9, roundf(bw * hf), 5), DfStatusBars.C_RED if hf < DfStatusBars.LOW else DfStatusBars.C_GREEN)
+		hud.draw_rect(Rect2(rx, ry + 9, roundf(bw * hf), 5), DfStatusBars.C_RED if hf < DfStatusBars.LOW else DfStatusBars.C_GREEN)
 		ry += 30.0
 	# T's lock-on reticle: red corner brackets + center dot. On the gun target when
 	# locked, else dim at the aim point. Laser ready: red electric sparks on its target.
@@ -4358,13 +4368,14 @@ func _draw_hud_body() -> void:
 	# altimeter: left edge
 	var top_y := 150.0
 	var bot_y := rect.size.y - 330.0
-	hud.draw_rect(Rect2(14, top_y, 10, bot_y - top_y), Color(0, 0, 0, 0.35))
+	var sl := Game.safe_lr.x                            # the notch side (web)
+	hud.draw_rect(Rect2(14 + sl, top_y, 10, bot_y - top_y), Color(0, 0, 0, 0.35))
 	var g := world.ground_y(player.position)
 	var gy := lerpf(bot_y, top_y, clampf(g / CEILING, 0.0, 1.0))
-	hud.draw_rect(Rect2(14, gy, 10, bot_y - gy), Color("ffd23f") if g > 0.0 else Color("21b6ff"))
+	hud.draw_rect(Rect2(14 + sl, gy, 10, bot_y - gy), Color("ffd23f") if g > 0.0 else Color("21b6ff"))
 	var py := lerpf(bot_y, top_y, clampf(player.position.y / CEILING, 0.0, 1.0))
-	hud.draw_rect(Rect2(8, py - 3, 22, 6), Color("ff6a00"))
-	hud.draw_string(font, Vector2(8, top_y - 8), "ALT", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+	hud.draw_rect(Rect2(8 + sl, py - 3, 22, 6), Color("ff6a00"))
+	hud.draw_string(font, Vector2(8 + sl, top_y - 8), "ALT", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
 	if boss != null and boss.alive:
 		_draw_beam_glow(rect)
 		_draw_boss_meters(rect, font)

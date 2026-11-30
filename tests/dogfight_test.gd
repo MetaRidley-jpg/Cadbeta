@@ -1534,6 +1534,26 @@ func _ready() -> void:
 	check(not df.rail_on and df.seg == null and DfWorld.inside(df.player.position, 0.0), "a new match starts in the open sky, not in the tunnel")
 	df.stop()
 
+	# ---------------- T's iPhone (2026-11-30): reticles beside their targets + beams
+	df.start(151)
+	df.set_process(false)
+	Game.safe_lr = Vector2(120.0, 0.0)                  # a notch on the left
+	df._update_hud(0.016)
+	check(df.hud.position.x == 0.0 and df.hud.size.x == df.size.x, "the HUD layer stays on the game view with a notch (markers on their targets)")
+	check(df.controls.offset_left == 120.0, "the touch controls move in from the notch")
+	Game.safe_lr = Vector2.ZERO
+	df._update_hud(0.016)
+	var bm_r: DfRender = df.render
+	bm_r.set_camera(Vector3(0, 100, 0), Vector3(0, 100, -100), 0.0)
+	var bm_list: Array = []
+	bm_r._queue_beam(bm_list, "qbeam", Vector3(0, 100, 50), Vector3(0, 100, -2000), 16, 35.0, 28.0, Vector3.RIGHT, false)
+	check(bm_list.size() >= 14, "a beam passing through the camera is clipped, not dropped (%d of 16 pieces)" % bm_list.size())
+	var bm_side: float = bm_r._beam_extent(Vector3(0, 100, -500), Vector3(0, 0, -1), Vector3.RIGHT, Vector3.UP, 35.0, 28.0)
+	check(bm_side >= 28.0 - 0.01, "a slab seen from any side keeps at least its thin half size (%.1f m)" % bm_side)
+	var bm_edge: float = bm_r._beam_extent(Vector3(0, 0, -500), Vector3(0, 0, -1), Vector3.RIGHT, Vector3.UP, 35.0, 4.0)
+	check(bm_edge >= 4.0 - 0.01, "edge-on, a flat beam never thins below its real height")
+	df.stop()
+
 	# ---------------- T's KO combo badge (2026-11-30)
 	df.start(141)
 	df.set_process(false)

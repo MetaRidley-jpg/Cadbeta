@@ -762,6 +762,77 @@ func _draw_boss_lock(ci: CanvasItem, m: Vector3, aim: Vector3) -> void:
 
 ## One piece of the beam: a quad whose width follows perspective at each end. Outer glow,
 ## cyan body, white core, plus a flicker. Bigger than the player's laser (9 m vs ~1.4 m).
+# ------------------------------------------------------------------ BEAMS (rework, T 2026-11-30)
+## T: "lasers ... are flat planes that rotate and aren't visible a lot of the time. We need to
+## rework beams" / "Visually". Every big beam now goes through these two helpers:
+##  * _queue_beam cuts the beam into depth-sorted pieces and CLIPS each piece at the near plane
+##    (a piece with one end behind the camera used to be dropped: holes, a beam that vanished
+##    just as it swept past you).
+##  * the on-screen width comes from the beam's real CROSS-SECTION (half width hw along `side`,
+##    half height hh across it), seen from the camera: hw*|side.n| + hh*|up.n|, n = the direction
+##    across the beam on screen. A 70 x 56 m slab reads as a slab from every angle; it never
+##    thins to an edge-on line. A round beam: hw == hh.
+##  * a MIN_BEAM_PX floor so a far beam never drops below a readable line.
+const MIN_BEAM_PX := 1.5             # render px (x3 on screen) of half width, minimum
+const NEAR_Z := 2.5
+const PUFF_CAP := 16.0               # render px: the largest smoke / ember puff (x3 on screen)
+const BEAM_NEAR_FADE := 140.0        # m: beam pieces closer than this fade (to 35 %) so the screen is not one colour
+
+## Queue a straight beam a3 -> b3 as n pieces: items [z, kind, pa, pb, half_extent_a_m, half_extent_b_m, extra].
+func _queue_beam(list: Array, kind: String, a3: Vector3, b3: Vector3, pieces: int, hw: float, hh: float, side: Vector3, extra: Variant) -> void:
+	var d := (b3 - a3)
+	if d.length() < 0.01:
+		return
+	var axis := d.normalized()
+	var sd := (side - axis * side.dot(axis))
+	sd = sd.normalized() if sd.length() > 0.001 else axis.cross(Vector3.UP).normalized()
+	var up := sd.cross(axis).normalized()
+	for k in pieces:
+		var p0 := a3 + d * (float(k) / pieces)
+		var p1 := a3 + d * (float(k + 1) / pieces)
+		var pa := project(p0)
+		var pb := project(p1)
+		if pa.z <= NEAR_Z and pb.z <= NEAR_Z:
+			continue
+		if pa.z <= NEAR_Z:
+			p0 = p0.lerp(p1, (NEAR_Z + 0.1 - pa.z) / (pb.z - pa.z))
+			pa = project(p0)
+		elif pb.z <= NEAR_Z:
+			p1 = p1.lerp(p0, (NEAR_Z + 0.1 - pb.z) / (pa.z - pb.z))
+			pb = project(p1)
+		if pa.z <= 1.0 or pb.z <= 1.0 or (pa.z > light_end * 1.2 and pb.z > light_end * 1.2):
+			continue
+		list.append([(pa.z + pb.z) * 0.5, kind, pa, pb, _beam_extent(p0, axis, sd, up, hw, hh), _beam_extent(p1, axis, sd, up, hw, hh), extra])
+
+## Half the beam's width (m) as the camera sees it at point p: the cross-section's support width
+## across the screen direction of the beam.
+func _beam_extent(p: Vector3, axis: Vector3, sd: Vector3, up: Vector3, hw: float, hh: float) -> float:
+	var v := (p - cam_pos)
+	var n := axis.cross(v)
+	if n.length() < 0.001:
+		return maxf(hw, hh)            # looking straight down the beam: its widest
+	n = n.normalized()
+	return hw * absf(sd.dot(n)) + hh * absf(up.dot(n))
+
+## One piece as stepped colour bands. layers: [[width k, Color], ...] outside -> core.
+func _draw_beam_piece(ci: CanvasItem, pa: Vector3, pb: Vector3, ea: float, eb: float, layers: Array, alpha: float, joints := true) -> void:
+	var a := Vector2(pa.x, pa.y)
+	var b := Vector2(pb.x, pb.y)
+	var dd := b - a
+	if dd.length() < 0.25:
+		return
+	var n := dd.orthogonal().normalized()
+	var wa := maxf(MIN_BEAM_PX, focal / pa.z * ea)
+	var wb := maxf(MIN_BEAM_PX, focal / pb.z * eb)
+	alpha *= clampf(minf(pa.z, pb.z) / BEAM_NEAR_FADE, 0.35, 1.0)   # right beside you: see through it
+	for L in layers:
+		var k: float = L[0]
+		var c: Color = L[1]
+		c.a *= alpha
+		ci.draw_primitive(PackedVector2Array([a + n * wa * k, b + n * wb * k, b - n * wb * k, a - n * wa * k]), PackedColorArray([c, c, c, c]), PackedVector2Array())
+		if joints and c.a >= 0.9:                    # round joint: no notch where pieces meet
+			ci.draw_circle(b, wb * k, c)
+
 func _draw_boss_beam(ci: CanvasItem, pa: Vector3, pb: Vector3, grow: float) -> void:
 	var a := Vector2(pa.x, pa.y)
 	var b := Vector2(pb.x, pb.y)
@@ -769,8 +840,8 @@ func _draw_boss_beam(ci: CanvasItem, pa: Vector3, pb: Vector3, grow: float) -> v
 	if d.length() < 0.5:
 		return
 	var n := Vector2(-d.y, d.x).normalized()
-	var wa := focal / pa.z * BOSS_BEAM_W
-	var wb := focal / pb.z * BOSS_BEAM_W
+	var wa := maxf(MIN_BEAM_PX, focal / pa.z * BOSS_BEAM_W)        # a floor: a far beam stays readable
+	var wb := maxf(MIN_BEAM_PX, focal / pb.z * BOSS_BEAM_W)
 	var fl := (0.85 + 0.15 * sin(_t * 47.0)) * grow
 	if fog_k > 0.05:                                     # fog scatters the beam into a wide blue haze
 		var hk := 2.2 + 2.6 * fog_k
@@ -786,24 +857,17 @@ func _draw_boss_beam(ci: CanvasItem, pa: Vector3, pb: Vector3, grow: float) -> v
 			ci.draw_circle(b, wb * k, c)
 
 ## Queen beam piece: red-pink layers, a white-pink core; charging = a thin flickering aim line.
-func _draw_queen_beam(ci: CanvasItem, pa: Vector3, pb: Vector3, charging: bool) -> void:
-	var a := Vector2(pa.x, pa.y)
-	var b := Vector2(pb.x, pb.y)
-	if a.distance_to(b) < 0.5:
-		return
-	if charging:
-		if int(_t * 20.0) % 2 == 0:
-			ci.draw_line(a, b, Color(1.0, 0.3, 0.6, 0.8 * _light_fade(pa.z)), 1.0)
-		return
-	var n := (b - a).orthogonal().normalized()
-	var wa := focal / pa.z * 35.0          # the beam's half width (DfGame.QUEEN_BEAM_W): a massive slab
-	var wb := focal / pb.z * 35.0
+func _draw_queen_beam(ci: CanvasItem, pa: Vector3, pb: Vector3, charging: bool, ea := 35.0, eb := 35.0) -> void:
 	var lf := _light_fade(pa.z)
-	for L in [[2.0, Color(0.9, 0.1, 0.35, 0.35)], [1.2, Color(1.0, 0.25, 0.55, 0.8)], [0.6, Color(1.0, 0.6, 0.8, 0.95)], [0.25, Color(1.0, 0.95, 0.97, 1.0)]]:
-		var k: float = L[0] * (0.9 + 0.1 * sin(_t * 41.0))
-		var c: Color = L[1]
-		c.a *= lf
-		ci.draw_primitive(PackedVector2Array([a + n * wa * k, b + n * wb * k, b - n * wb * k, a - n * wa * k]), PackedColorArray([c, c, c, c]), PackedVector2Array())
+	if charging:                       # the aim: a thin flickering line, 2 px so it reads on a phone
+		if int(_t * 20.0) % 2 == 0:
+			ci.draw_line(Vector2(pa.x, pa.y), Vector2(pb.x, pb.y), Color(1.0, 0.3, 0.6, 0.85 * lf), 2.0)
+		return
+	# ea / eb: the slab's half width as seen from here (_beam_extent). The outer glow no longer
+	# doubles it (the old 2x halo made the slab look twice its real, deadly size).
+	var fl := 0.92 + 0.08 * sin(_t * 41.0)
+	_draw_beam_piece(ci, pa, pb, ea * fl, eb * fl, [[1.25, Color(0.9, 0.1, 0.35, 0.3)], [1.0, Color(1.0, 0.25, 0.55, 0.85)],
+		[0.6, Color(1.0, 0.6, 0.8, 0.95)], [0.22, Color(1.0, 0.93, 0.96, 1.0)]], lf, false)
 
 ## The Millstone's sails turning before it wakes (the same geometry as DfGame.mill_hub).
 func _mill_idle_hub(k: int, c: Vector3, n: Vector3) -> Vector3:
@@ -833,10 +897,12 @@ func _queue_dragon(list: Array) -> void:
 	var ap := project(d.arm_pos())
 	if ap.z > 2.0:
 		list.append([ap.z, "darm"])
-	if d.laser != "idle":
+	if d.laser == "charge":                              # the aim line (thin)
 		var mo := project(d.mouth())
 		if mo.z > 2.0:
 			list.append([mo.z - 5.0, "dbeam"])
+	elif d.laser == "fire":                              # the beam: round, clipped, depth-sorted pieces
+		_queue_beam(list, "dbeam2", d.mouth(), d.mouth() + d.beam_dir * DfDragon.BEAM_RANGE, 16, DfDragon.BEAM_W, DfDragon.BEAM_W, d.beam_dir.cross(Vector3.UP), null)
 
 func _spiky(c: Vector2, r: float, n: int, inner: float, phase: float) -> PackedVector2Array:
 	var pts := PackedVector2Array()
@@ -1366,20 +1432,16 @@ func _draw_units() -> void:
 			list.append([lp.z, "lantern", lp])
 	for s in game.ships:                                               # sniper sight lines
 		if s.alive and s.get("kind", "") == "sniper" and float(s.get("aim", 0.0)) > 0.0 and float(s.cd) > 0.0:
-			var sa := project(s.pos + Vector3.UP * 10.0)
-			var sb := project(game.player.position)
-			if sa.z > 1.0 and sb.z > 1.0:
-				list.append([sa.z, "sight", sa, sb])
+			# a thin red beam (1.2 m, clipped at the near plane) instead of a 1 px flicker
+			_queue_beam(list, "sight", s.pos + Vector3.UP * 10.0, game.player.position, 4, 1.2, 1.2, Vector3.RIGHT, null)
 	if game.queen != null and (game.queen_firing() or game.queen_charging()):
 		var chg: bool = game.queen_charging()
 		for m in game.queen_mouths():
 			var a3: Vector3 = m[0]
 			var d3: Vector3 = m[1]
-			for k in 12:                                                     # depth-sorted pieces
-				var pa := project(a3 + d3 * game.QUEEN_BEAM_LEN * k / 12.0)
-				var pb := project(a3 + d3 * game.QUEEN_BEAM_LEN * (k + 1) / 12.0)
-				if pa.z > 1.0 and pb.z > 1.0:
-					list.append([(pa.z + pb.z) * 0.5, "qbeam", pa, pb, chg])
+			# the slab the rules use (DfGame._queen_beam_hits): QUEEN_BEAM_W across, QUEEN_BEAM_H up
+			_queue_beam(list, "qbeam", a3, a3 + d3 * game.QUEEN_BEAM_LEN, 16, game.QUEEN_BEAM_W, game.QUEEN_BEAM_H,
+				d3.cross(Vector3.UP), chg)
 	# slice 16t: 4x map = 4x scenery. Only grid cells inside the fog and not behind the camera.
 	var cf := Vector2(cam_fwd.x, cam_fwd.z)
 	var reach := fog_end * 1.05 + DfWorld.CELL * 0.75
@@ -1587,13 +1649,16 @@ func _draw_units() -> void:
 			"trail":
 				ci.draw_line(it[2], it[3], it[4], it[5])
 			"qbeam":
-				_draw_queen_beam(ci, it[2], it[3], it[4])
+				_draw_queen_beam(ci, it[2], it[3], it[6], it[4], it[5])
 			"pool":
 				_draw_pool(ci, it[2])
 			"dseg":
 				_draw_dragon_seg(ci, it[2], it[3])
 			"dbeam":
 				_draw_dragon_beam(ci)
+			"dbeam2":
+				_draw_beam_piece(ci, it[2], it[3], it[4], it[5], [[1.2, Color(DfDragon.BEAM, 0.3)], [1.0, Color(DfDragon.BEAM, 0.8)],
+					[0.5, Color(DfDragon.BEAM.lightened(0.45), 0.95)], [0.2, Color(0.93, 1.0, 0.9, 1.0)]], _light_fade(it[2].z), false)
 			"darm":
 				_draw_dragon_arm(ci)
 			"gate":
@@ -1641,10 +1706,8 @@ func _draw_units() -> void:
 				_halo(ci, Vector2(lc.x, lc.y), lr * 2.0, Color(1.0, 0.7, 0.3, fl))
 				ci.draw_rect(Rect2(Vector2(lc.x, lc.y).round() - Vector2(lr, lr) * 0.5, Vector2(lr, lr)), Color(1.0, 0.82, 0.45, fl))
 			"sight":
-				var s1: Vector3 = it[2]
-				var s2: Vector3 = it[3]
-				if int(_t * 16.0) % 3 != 0:
-					ci.draw_line(Vector2(s1.x, s1.y), Vector2(s2.x, s2.y), Color(1.0, 0.15, 0.2, 0.8), 1.0)
+				var pulse := 0.65 + 0.35 * sin(_t * 18.0)
+				_draw_beam_piece(ci, it[2], it[3], it[4], it[5], [[1.0, Color(1.0, 0.12, 0.2, 0.55 * pulse)], [0.4, Color(1.0, 0.75, 0.75, 0.9)]], 1.0, false)
 			"flame":
 				_draw_flame(ci, it[2])
 			"spark":
@@ -1682,11 +1745,16 @@ func _draw_units() -> void:
 				var f: Dictionary = it[2]
 				var a: Vector3 = it[3]
 				var kk: float = f.t / f.life
-				var cap: float = minf(float(f.get("cap", 70.0)), 4.0 if f.col == DfPal.OUTLINE else 70.0)   # debris stays a fleck; a blast next to the lens is not a wall
+				# T (2026-11-30): big flat squares of smoke / embers filled the screen when a blast was
+				# near the camera. Cap PUFF_CAP (was 70), draw the big ones round, fade them at the lens.
+				var cap: float = minf(float(f.get("cap", PUFF_CAP)), 4.0 if f.col == DfPal.OUTLINE else PUFF_CAP)
 				var sz := clampf(roundf(lerpf(f.s0, f.s1, kk) * focal / a.z), 2.0 if cap < 10.0 and f.col != DfPal.OUTLINE else 1.0, cap)   # embers never shrink below 2 px
 				var col: Color = f.col
-				col.a *= (1.0 - kk * kk) * _fade(a.z) * smoothstep(6.0, 22.0, a.z)
-				ci.draw_rect(Rect2((Vector2(a.x, a.y) - Vector2(sz, sz) * 0.5).round(), Vector2(sz, sz)), col)
+				col.a *= (1.0 - kk * kk) * _fade(a.z) * smoothstep(12.0, 60.0, a.z)
+				if sz > 6.0:
+					ci.draw_circle(Vector2(a.x, a.y).round(), sz * 0.5, col)
+				else:
+					ci.draw_rect(Rect2((Vector2(a.x, a.y) - Vector2(sz, sz) * 0.5).round(), Vector2(sz, sz)), col)
 	DfProf.add("draw", pt)
 	pt = DfProf.t0()
 	_draw_wall_grid(ci)
@@ -1972,7 +2040,7 @@ func _draw_projectile(ci: CanvasItem, pr: Dictionary, a: Vector3) -> void:
 		"flak":
 			_halo(ci, at, size * 2.0, Color(DfPal.FLAK, lf))
 		"lava":
-			_halo(ci, at, maxf(2.0, focal / a.z * 5.0), Color(1.0, 0.45, 0.1, lf))
+			_halo(ci, at, clampf(focal / a.z * 5.0, 2.0, 28.0), Color(1.0, 0.45, 0.1, lf))
 		"pellet":
 			_halo(ci, at, maxf(3.0, focal / a.z * 4.0), Color(1.0, 0.3, 0.6, lf))
 	match pr.kind:
@@ -1993,15 +2061,17 @@ func _draw_projectile(ci: CanvasItem, pr: Dictionary, a: Vector3) -> void:
 			var b3 := project(pr.p - (pr.v as Vector3) * 0.022)
 			var b := at if b3.z <= 0.0 else Vector2(b3.x, b3.y).round()
 			ci.draw_line(at, b, DfPal.BULLET if pr.kind == "bullet" else DfPal.ENEMY_BULLET, size)
-		"flak":
-			ci.draw_rect(Rect2(at - Vector2(size, size), Vector2(size, size) * 2.0), DfPal.FLAK)
+		"flak":                        # a round shell (was a flat square)
+			ci.draw_circle(at, size + 1.0, DfPal.OUTLINE)
+			ci.draw_circle(at, size, DfPal.FLAK)
 		"bomb":
 			var s2 := maxf(2.0, size * 1.5)
 			ci.draw_rect(Rect2(at - Vector2(s2, s2) * 0.5, Vector2(s2, s2)), DfPal.OUTLINE)
-		"lava":
-			var s3 := maxf(2.0, focal / a.z * 5.0)
-			ci.draw_rect(Rect2(at - Vector2(s3, s3) * 0.5 - Vector2.ONE, Vector2(s3, s3) + Vector2(2, 2)), DfPal.OUTLINE)
-			ci.draw_rect(Rect2(at - Vector2(s3, s3) * 0.5, Vector2(s3, s3)), DfPal.LAVA)
+		"lava":                        # a round glowing blob with a cap (was a flat square that grew to fill the screen)
+			var r3 := clampf(focal / a.z * 2.5, 1.5, 14.0)
+			ci.draw_circle(at, r3 + 1.0, DfPal.OUTLINE)
+			ci.draw_circle(at, r3, DfPal.LAVA)
+			ci.draw_circle(at - Vector2(r3, r3) * 0.25, r3 * 0.45, Color("ffd23f"))
 
 ## A flat circle on the ground, projected (shadows, asteroid impact zone).
 ## Arena wall grid (slice 16t): a mint/cyan pixel grid on the wall plane round the nearest

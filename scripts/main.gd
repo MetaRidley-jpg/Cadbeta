@@ -1309,6 +1309,8 @@ func _debug_setup() -> void:
 			df.player.pitch = -0.35
 			df.player.vel = df.player.forward() * df.player.speed
 			df._update_camera(0.0)
+		if args.has("safel"):     # fake a left notch (web safe-area inset, UI units): --safel=120
+			Game.safe_lr = Vector2(float(args.safel), 0.0)
 		if args.has("dfko"):      # screenshots of T's KO badge at a combo count: --dfko=7
 			df.ko_combo = int(args.dfko)
 			df._ko_last_t = df.sim_time

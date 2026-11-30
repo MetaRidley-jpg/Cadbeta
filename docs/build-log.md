@@ -581,3 +581,8 @@ T: "Meter timer shrinks as you go along and cheers play if you hit rainbow and r
 
 ## KO badge start size 60 % (2026-11-30)
 T: "I meant 60% size -> 100% not 30". `DfKoBadge.GROW_FROM` 0.7 -> 0.6.
+
+## Beams + reticles rework (2026-11-30)
+T (IMG_5777): "A lot of reticles are drawn in the incorrect spots and lasers are whole, they are flat planes that rotate and aren't visible a lot of the time. We need to rework beams" / "Visually".
+- Reticles: my notch fix had moved the whole HUD layer; markers sat ~110 px beside targets on iPhone. The layer stays put now; only edge items move in. `--safel=N`.
+- Beams: one clipped, cross-section-aware, min-width drawer (Queen, dragon, sniper lines). Flat squares: smoke puffs capped + round; lava / flak round. Detail: `docs/beams-and-markers.md`. Tests: dogfight 429 (+5).
