@@ -18,23 +18,37 @@
   "No royalties at first: he was a Soviet state employee; ELORG held the rights (Biography, Wikipedia).",
   "Rights reverted in 1995-96; The Tetris Company founded 1996, owned by Pajitnov and Rogers (Wikipedia x2). Exact split not public.",
   "Airport car chase never happened; KGB villain Trifonov invented (History vs Hollywood, Ready Steady Cut, Wikipedia).",
-  "Screenwriter Noah Pink: some of the antagonism is 'a little bit of a fabrication' (PBS)."
+  "Screenwriter Noah Pink: some of the antagonism is 'a little bit of a fabrication' (PBS).",
+  "Hook 'the movie made things up' rests on the chase + villain claims above."
  ],
  "lines": [
   {
-   "text": "He made the most famous puzzle game on Earth. For over ten years, it paid him nothing.",
+   "text": "The Tetris movie made things up. The real story is worse. Its creator got nothing.",
    "hl": {
-    "famous": "yellow",
+    "up.": "red",
+    "worse.": "red",
     "nothing.": "red"
    },
    "shots": [
     {
-     "scene": "handheld",
+     "scene": "cinema",
+     "show": "chase",
+     "delay": 0.5,
      "punch": false,
-     "flash": false
+     "flash": false,
+     "sfx": [
+      "thud:0.5"
+     ]
     },
     {
-     "at": 8,
+     "at": 6,
+     "scene": "handheld",
+     "sfx": [
+      "whoosh"
+     ]
+    },
+    {
+     "at": 11,
      "scene": "card",
      "big": [
       "$0"
@@ -47,11 +61,12 @@
    ]
   },
   {
-   "text": "Moscow, 1984. Alexey Pajitnov is a programmer at the Soviet Academy of Sciences.",
-   "say": "Moscow, nineteen eighty-four. Alexey Pazhitnov is a programmer at the Soviet Academy of Sciences.",
+   "text": "Moscow, 1984. Alexey Pajitnov builds a puzzle out of falling blocks.",
+   "say": "Moscow, nineteen eighty-four. Alexey Pazhitnov builds a puzzle out of falling blocks.",
    "hl": {
     "1984.": "yellow",
-    "Pajitnov": "yellow"
+    "Pajitnov": "yellow",
+    "blocks.": "green"
    },
    "shots": [
     {
@@ -68,54 +83,10 @@
      "sfx": [
       "whoosh"
      ]
-    }
-   ]
-  },
-  {
-   "text": "On a computer with no graphics, he builds a puzzle out of falling blocks.",
-   "hl": {
-    "graphics,": "red",
-    "blocks.": "green"
-   },
-   "shots": [
-    {
-     "scene": "crt",
-     "cam": [
-      0,
-      -30,
-      1.0,
-      1.25
-     ],
-     "sfx": [
-      "whoosh"
-     ]
-    }
-   ]
-  },
-  {
-   "text": "He calls it Tetris. His coworkers can't stop playing.",
-   "hl": {
-    "Tetris.": "green"
-   },
-   "shots": [
-    {
-     "scene": "crt",
-     "cam": [
-      0,
-      -30,
-      1.6,
-      1.8
-     ],
-     "card": "TETRIS",
-     "sfx": [
-      "ding"
-     ]
     },
     {
-     "at": 3,
-     "scene": "lab",
-     "crowd": 3,
-     "hooked": true,
+     "at": 6,
+     "scene": "crt",
      "sfx": [
       "whoosh"
      ]
@@ -123,7 +94,7 @@
    ]
   },
   {
-   "text": "But in the Soviet Union, the game isn't his. It belongs to the state.",
+   "text": "His coworkers can't stop playing. But it isn't his game. It belongs to the state.",
    "hl": {
     "isn't": "red",
     "state.": "red"
@@ -131,32 +102,36 @@
    "shots": [
     {
      "scene": "lab",
+     "crowd": 3,
+     "hooked": true,
+     "sfx": [
+      "whoosh"
+     ]
+    },
+    {
+     "at": 5,
+     "scene": "lab",
      "expr": "sad"
     },
     {
-     "at": 8,
+     "at": 10,
      "scene": "stamp",
-     "delay": 0.25,
+     "delay": 0.2,
      "sfx": [
-      "thud:0.25"
+      "thud:0.2"
      ]
     }
    ]
   },
   {
-   "text": "The West goes to war for the rights. Atari, Nintendo, and a media baron named Robert Maxwell.",
+   "text": "Atari, Nintendo and Robert Maxwell fight for the rights.",
    "hl": {
-    "war": "red",
-    "Maxwell.": "cyan"
+    "fight": "red",
+    "Maxwell": "cyan"
    },
    "shots": [
     {
      "scene": "tug",
-     "names": [
-      "ATARI",
-      "NINTENDO",
-      "MAXWELL"
-     ],
      "fx": [
       "shake"
      ],
@@ -169,10 +144,11 @@
    ]
   },
   {
-   "text": "Henk Rogers flies to Moscow, and wins the handheld deal for Nintendo.",
+   "text": "Henk Rogers wins the Game Boy deal. Tetris sells in the millions.",
+   "say": "Henck Rogers wins the Game Boy deal. Tetris sells in the millions.",
    "hl": {
     "Rogers": "yellow",
-    "handheld": "cyan"
+    "millions.": "yellow"
    },
    "shots": [
     {
@@ -184,32 +160,14 @@
      ]
     },
     {
-     "at": 6,
+     "at": 2,
      "scene": "handheld",
      "sfx": [
       "ding"
      ]
-    }
-   ]
-  },
-  {
-   "text": "Tetris ships with the Game Boy. It sells in the millions.",
-   "hl": {
-    "millions.": "yellow"
-   },
-   "shots": [
-    {
-     "scene": "handheld",
-     "n": 1,
-     "cam": [
-      0,
-      -40,
-      1.6,
-      1.3
-     ]
     },
     {
-     "at": 6,
+     "at": 7,
      "scene": "handheld",
      "n": 40,
      "sfx": [
@@ -224,11 +182,10 @@
    "hl": {
     "Zero.": "red"
    },
-   "pause": 0.2,
+   "pause": 0.15,
    "shots": [
     {
      "scene": "lab",
-     "expr": "neutral",
      "cam": [
       0,
       20,
@@ -251,10 +208,11 @@
    ]
   },
   {
-   "text": "Then the Soviet Union falls apart. He moves to America.",
+   "text": "The Soviet Union falls. He moves to America. In the mid-nineties, the rights come back to him.",
    "hl": {
-    "apart.": "red",
-    "America.": "cyan"
+    "falls.": "red",
+    "America.": "cyan",
+    "back": "green"
    },
    "shots": [
     {
@@ -265,21 +223,14 @@
      ]
     },
     {
-     "at": 6,
+     "at": 4,
      "scene": "plane",
      "sfx": [
       "whoosh"
      ]
-    }
-   ]
-  },
-  {
-   "text": "In the mid-nineties, the rights finally come back to him.",
-   "hl": {
-    "finally": "green"
-   },
-   "shots": [
+    },
     {
+     "at": 8,
      "scene": "portrait",
      "who": "alexey_old",
      "expr": "smile",
@@ -290,9 +241,9 @@
    ]
   },
   {
-   "text": "He and Rogers start The Tetris Company, and own it together.",
+   "text": "Now he and Rogers own The Tetris Company together.",
    "hl": {
-    "Company,": "yellow",
+    "own": "green",
     "together.": "green"
    },
    "shots": [
@@ -306,12 +257,10 @@
    ]
   },
   {
-   "text": "In 2023, the movie adds a car chase to the airport, with the KGB close behind. It never happened.",
-   "say": "In twenty twenty-three, the movie adds a car chase to the airport, with the KGB close behind. It never happened.",
+   "text": "So what did the movie make up? The car chase to the airport. Never happened.",
    "hl": {
     "movie": "yellow",
-    "KGB": "red",
-    "never": "red"
+    "Never": "red"
    },
    "shots": [
     {
@@ -323,7 +272,7 @@
      ]
     },
     {
-     "at": 4,
+     "at": 7,
      "scene": "cinema",
      "show": "chase",
      "delay": 99,
@@ -335,55 +284,38 @@
      ]
     },
     {
-     "at": 16,
+     "at": 13,
      "scene": "cinema",
      "show": "chase",
-     "delay": 0.1,
+     "delay": 0.05,
      "sfx": [
-      "thud:0.1"
+      "thud:0.05"
      ]
     }
    ]
   },
   {
-   "text": "Its scariest KGB villain? Invented for the film.",
+   "text": "The KGB villain? Invented.",
    "hl": {
-    "Invented": "red"
+    "KGB": "red",
+    "Invented.": "red"
    },
    "shots": [
     {
      "scene": "cinema",
      "show": "villain",
      "text": "INVENTED",
-     "delay": 1.2,
+     "delay": 0.9,
      "sfx": [
-      "thud:1.2"
+      "thud:0.9"
      ]
     }
    ]
   },
   {
-   "text": "Even the screenwriter admits some of the danger was a fabrication.",
+   "text": "The real man just waited over ten years to own his own game.",
    "hl": {
-    "screenwriter": "yellow",
-    "fabrication.": "red"
-   },
-   "shots": [
-    {
-     "scene": "stamp",
-     "head": "SCRIPT",
-     "text": "FABRICATION",
-     "delay": 1.6,
-     "sfx": [
-      "thud:1.6"
-     ]
-    }
-   ]
-  },
-  {
-   "text": "He gave the world its favorite puzzle, and waited over ten years to own it.",
-   "hl": {
-    "favorite": "green",
+    "real": "green",
     "own": "yellow"
    },
    "shots": [
@@ -394,10 +326,6 @@
      "pal": "dusk"
     },
     {
-     "at": 4,
-     "scene": "crt"
-    },
-    {
      "at": 9,
      "scene": "card",
      "big": [
@@ -405,7 +333,7 @@
       "OWN WHAT",
       "YOU MAKE."
      ],
-     "scale": 3,
+     "scale": 2,
      "col": "#f2c94c",
      "sfx": [
       "ding"

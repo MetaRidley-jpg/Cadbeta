@@ -57,3 +57,5 @@ Pajitnov builds Tetris (1984) -> the state owns it -> rights war (Atari, Nintend
 - Story JSON now carries `genre`, `sources` and `claims` (each claim with its sources).
 - Not claimed: Pajitnov's exact share percentage (not public). Release years given as "mid-nineties" (sources say 1995 or 1996).
 - Checked: transcript, -14.2 LUFS, peak -1.4 dB, frames every 2.5 s. Note: the voice says "Henk" so that whisper hears "Hank"; T to judge by ear.
+- **Tightened (T: "Tighten it"):** 73.4 s -> 48.4 s, 11 lines. The movie hook moved to the first line ("The Tetris movie made things up. The real story is worse."). Cut: the screenwriter line, the "Soviet Academy" detail, the Game Boy bundle line. "Pajitnov" now transcribes right; "Henk" (spoken as "Henck") still transcribes as "Hank".
+- Trade-off: 48 s is under TikTok's 1-minute payout rule. Fine for YouTube Shorts and Reels.
