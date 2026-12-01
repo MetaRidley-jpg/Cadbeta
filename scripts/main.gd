@@ -1315,10 +1315,10 @@ func _debug_setup() -> void:
 			df.ko_combo = int(args.dfko)
 			df._ko_last_t = df.sim_time
 			df.ko_badge.pop(df.ko_combo, 60.0)
-		if args.has("dfrailat"):  # start inside the portal's segment, N s in: --dfrailat=32 (with --dfdemo=rail)
-			df._enter_rail()
+		if args.has("dfrailat") or args.has("dfseg"):  # start inside a segment, N s in: --dfseg=0 --dfrailat=32 (with --dfdemo=rail)
+			df._enter_rail(int(args.dfseg) if args.has("dfseg") else -1)
 			if df.rail_on:
-				var t_in := float(args.dfrailat)
+				var t_in := float(args.get("dfrailat", 0.0))
 				df.rail_s = t_in * df.RAIL_SPEED
 				var sc: Array = df.seg.script()
 				while df._seg_next < sc.size() and float(sc[df._seg_next][0]) < t_in:

@@ -56,9 +56,10 @@ func _draw() -> void:
 	for si in w.sky_islands:
 		var c2 := to_map(si.pos)
 		draw_rect(Rect2(c2 - Vector2(2, 2), Vector2(4, 4)), Color(0.85, 0.9, 1.0, 0.45))
-	if not w.portal_isle.is_empty():
-		var pc := to_map(w.portal_isle.pos)
-		draw_rect(Rect2(pc - Vector2(2, 2), Vector2(5, 5)), Color("b06cff"))
+	var gpts: Dictionary = game.gate_points()                 # a portal per zone: green = open, grey = cleared
+	for gz in gpts:
+		var pc := to_map(gpts[gz])
+		draw_rect(Rect2(pc - Vector2(2, 2), Vector2(5, 5)), Color("6ff2c4") if game.gate_open(gz) else Color(0.6, 0.65, 0.7, 0.6))
 	var mc := to_map(w.mound.pos)
 	draw_rect(Rect2(mc - Vector2(2, 2), Vector2(5, 5)), Color("ff4f9e") if game.queen == null else Color(1, 0.3, 0.6, 0.4))
 	if game.rings.active() and game.rings.next < game.rings.rings.size():

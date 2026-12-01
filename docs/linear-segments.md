@@ -7,7 +7,7 @@ T: "Make the mini map greyed out and a square on the hex panel begin blinking bl
 - **The way in: the HEX GATE** (`DfGame.gate_center / gate_normal / gate_open`). T's first portal idea: a hexagon, mint green + blue, grey frame. It stands `GATE_UP` (50 m) over the purple pool, turns to face you, has a light column to the sky, and a PORTAL label when far. Fly through it: closer than `GATE_R * GATE_IN` (29 m) to its centre. A cleared gate turns grey and closes (no Marrow farming). The radio names it when you enter its zone.
 - **The level: `DfSegment`** (`scripts/dogfight/df_segment.gd`). Built off the map, `ORIGIN_OFF` (14 km) east of the arena: the open world is past the fog there. This is the "hallway under the map" cheese, sideways (the Mode-7 floor is one plane, so "under" is not possible).
   - Path: gentle S-curves, `SECONDS` (40) x `RAIL_SPEED` long.
-  - ARCHES every `ARCH_EVERY` m: the hallway. Their opening is the move box + `ARCH_PAD`, so they frame the lane and never hit you.
+  - ARCHES: OFF in every theme (T 2026-12-01: "im not a fan of the arches though"; `DfSegment.ARCHES`).
   - ROCKS inside the move box every ~`ROCK_EVERY` m: the obstacles (hull damage, no crash).
   - ISLES at the sides: scenery.
   - Its own look: `THEMES[zone]` sets the floor (the shader's `seg_floor` 1 = a cloud sea in 3 hard bands), the sky bands and the fog. No rain from the open world.
@@ -44,6 +44,22 @@ T: "I struggled to get to the end due to things circling behind and hovering the
 - Knobs: `SEG_CLOSE` 45 m/s (closing speed = this + RAIL_SPEED), `SEG_FIRE` 0.85 s between a fighter's shots, `SEG_HOME` 28 m/s kamikaze steer.
 - Enemies on a path ignore rocks and arches (no free terrain KOs).
 
+## A portal in every zone (2026-12-01)
+T (2026-12-01): "go portals" + "i want a city one and a cave one for sure" + "and a space one" + "cave ends with a big circle room of a big drill drilling into a sun like sphere peering through the rocks, more and more is uncovered as you circle, and eventually the rock explodes with a white flash and youre sent back unharmed" + "im not a fan of the arches though".
+- **One hex gate per zone** (`DfGame.gate_points / gate_center(z) / gate_open(z) / gate_normal(z)`, `z = -1` = the nearest). Zone 2's stands over the Sky Isles pool; zones 0 / 1 / 3 get one between the zone centre and the arena centre (away from the boss base), `GATE_ALT` 120 m over the ground. Each gate shows its level's name; the minimap marks each (green = open, grey = cleared). `_seg_zone` = the gate you went through: you come back out of it, and it clears.
+- **The themes** (`DfSegment.THEMES[zone]`: `mode` for the shader, `alt`, `skin`):
+
+| Zone | Level | Look | Mechanic |
+|---|---|---|---|
+| 0 islands | LAVA TUBES | basalt floor with lava cracks, a rock CEILING (`ceil` 230 m), stalactites | DROPPERS: stalactites in the lane shake (`DROP_TELL` 1 s, rumble, dust), then fall through the lane. Ends in T's DRILL ROOM |
+| 1 hive | DEEP SPACE | the void, a nebula band, pixel stars, a ringed planet | ASTEROIDS drift across the lane (`ROID_DRIFT` 38 m/s) and pass their lane spot as you arrive. Rammers are ALIENS: flares do not work |
+| 2 sky isles | CLOUD RIVER | the cloud sea at sunset | rocks, islands |
+| 3 zone 4 | SKYLINE | street grid, towers with lit windows | SKY BRIDGES across the avenue, high / low in turn: over, under, over |
+
+- **T's DRILL ROOM** (the cave's last `FINALE_S` 13 s): the lane runs into a round room; the rail circles the SUN (`SUN_R` 75 m, half in the floor rock) once at `ROOM_R` 300 m, and the view turns in to face it. A giant drill bites its top (spiral bit, sparks). Its rock SHELL (`SHELL_N` 26 chunks) breaks off in the order you pass it (`shell_left`, `shell_rank`). At the end the rock bursts: a white flash, explosions, and you are back at the gate, unharmed. No enemies in the room (the spawn list ends at 24 s).
+- Debug: `--dfseg=Z` (straight into zone Z's level; add `--dfrailat=N` and `--dfdemo=rail`).
+- Found on the way: the jet's flame drew a polygon that could fold over itself ("triangulation failed" every frame in some views); it is a triangle fan now (`DfRender._fan`).
+
 ## Next
-- Themes + gates for the hive (zone 1) and zone 4 (1.0 item 1b). One theme exists: zone 2 CLOUD RIVER.
+- T plays each level on the phone: difficulty, the droppers' tell, the bridge spacing.
 - Snipers on the side islands; a mid-segment set piece (a big ship to fly under).

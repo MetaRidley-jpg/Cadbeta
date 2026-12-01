@@ -11,22 +11,62 @@ extends RefCounted
 ##          than your move box, so they frame the lane and never hit you.
 ##   rocks  floating rocks INSIDE your move box: the obstacles (they cost hull, no crash)
 ##   isles  islands passing at the sides (scenery; windmills turn)
-## Zone 2 theme: "CLOUD RIVER", a sunset over a sea of cloud. Other zones add themes later.
+## THEMES (one per zone; T 2026-12-01: "a city one and a cave one for sure" + "and a space one"):
+##   2 CLOUD RIVER  a sunset over a sea of cloud (stone arches, rocks, islands)
+##   0 LAVA TUBES   a cave under the volcano: rock ribs, a ceiling, STALACTITES THAT DROP as you
+##                  come (a shake = the tell). ENDS IN T's FINALE (see FINALE below)
+##   1 DEEP SPACE   the aliens' home: station rings, ASTEROIDS that DRIFT ACROSS the lane, a planet
+##   3 SKYLINE      a city: towers both sides, SKY BRIDGES across the lane, high / low (weave)
+## Each theme: "floor" mode for the shader (1 cloud, 2 cave, 3 city, 4 space), "alt" (lane height),
+## "skin" (enemy looks: space = alien kamikazes, so FLARES do not fool them).
+## FINALE (cave, T: "cave ends with a big circle room of a big drill drilling into a sun like
+## sphere peering through the rocks, more and more is uncovered as you circle, and eventually the
+## rock explodes with a white flash and youre sent back unharmed"): the lane runs into a round
+## room; the rail circles the SPHERE once (FINALE_S s); its rock SHELL chunks break off in the
+## order you pass them (shell_left()); at the end DfGame bursts it (white flash) and sends you back.
 
 const SECONDS := 40.0
 const ORIGIN_OFF := 14000.0          # m east of the arena centre: far past the fog
 const ALT := 150.0
+const ARCHES := false                # T (2026-12-01): "im not a fan of the arches". Off in every theme
 const ARCH_EVERY := 380.0
 const ROCK_EVERY := 260.0
 const LEAD_IN := 250.0               # m before the first prop / spawn
 const ARCH_PAD := 18.0               # opening = move box + this (so arches only frame the lane)
 const ARCH_T := 14.0                 # pillar / lintel thickness (m)
 const THEMES := {
-	2: {"name": "CLOUD RIVER",
+	2: {"name": "CLOUD RIVER", "mode": 1, "alt": ALT,
 		"floor": [Color("ffd2b0"), Color("f3eaff"), Color("b9a6e8")],     # peach / cloud white / lavender
 		"sky_top": Color("3e2f86"), "sky_mid": Color("b47ac2"), "horizon": Color("ffc08e"),
 		"fog": Color(1.0, 0.78, 0.62, 0.6), "stone": Color("b8a48c"), "stone_d": Color("7a6656")},
+	0: {"name": "LAVA TUBES", "mode": 2, "alt": 100.0, "ceil": 230.0,
+		"floor": [Color("2a1712"), Color("4a2a1c"), Color("ff6a1a")],     # basalt / warm rock / lava cracks
+		"sky_top": Color("1c0f0c"), "sky_mid": Color("2e1913"), "horizon": Color("5a2a16"),
+		"fog": Color(0.22, 0.09, 0.05, 0.75), "stone": Color("5a3a2c"), "stone_d": Color("2a1712")},
+	1: {"name": "DEEP SPACE", "mode": 4, "alt": ALT, "skin": {"kamikaze": "akami"},
+		"floor": [Color("0b0824"), Color("1b1446"), Color("f4ecff")],     # void / nebula / stars
+		"sky_top": Color("0b0824"), "sky_mid": Color("0b0824"), "horizon": Color("1b1446"),
+		"fog": Color(0.07, 0.05, 0.2, 0.45), "stone": Color("8a93a6"), "stone_d": Color("3c4256")},
+	3: {"name": "SKYLINE", "mode": 3, "alt": ALT,
+		"floor": [Color("2b2f3a"), Color("3f4554"), Color("ffcf4a")],     # asphalt / blocks / road paint
+		"sky_top": Color("1d1a3a"), "sky_mid": Color("5b3a6e"), "horizon": Color("ff8a5c"),
+		"fog": Color(0.55, 0.35, 0.5, 0.55), "stone": Color("6b7287"), "stone_d": Color("2f3442")},
 }
+# mechanics (knobs)
+const DROP_EVERY := 300.0            # cave: m between dropping stalactites
+const DROP_TELL := 1.0               # s of shake before it falls
+const DROP_WAKE := 320.0             # m ahead of you: it starts to shake
+const DROP_G := 140.0                # m/s^2 fall
+const DROP_LEN := 46.0               # m long
+const DROP_R := 8.0                  # m hit radius
+const BRIDGE_EVERY := 330.0          # city: m between sky bridges
+const BRIDGE_T := 9.0                # m thick (half: 4.5)
+const ROID_EVERY := 210.0            # space: m between drifting asteroids
+const ROID_DRIFT := 38.0             # m/s across the lane
+const FINALE_S := 13.0               # cave: s of the circle round the sphere
+const ROOM_R := 300.0                # m: the circle you fly
+const SUN_R := 75.0                  # m: the sphere (its foot sits on the cave floor)
+const SHELL_N := 26                  # rock chunks on the sphere
 
 ## SPAWN LISTS (T, 2026-11-30: "Create a spawn list"). One timed script per theme, Star Fox style:
 ## [t (s into the segment), formation, kind, count, radio line ("" = none)]. A group appears
@@ -39,6 +79,40 @@ const THEMES := {
 ##   tail    from BEHIND you: they overtake (kamikazes ram)
 const AHEAD := 650.0
 const SCRIPTS := {
+	0: [                                                    # LAVA TUBES: the lane is 27 s, then the finale (no enemies)
+		[2.0, "line", "drone", 4, ""],
+		[5.0, "v", "fighter", 3, "Fighters in the tube!"],
+		[8.5, "swarm", "drone", 8, "Watch the ceiling. Rock's coming down."],
+		[12.0, "pincer", "kamikaze", 4, "Rammers from the side tunnels!"],
+		[15.5, "wall", "drone", 20, "Mine fence. Find the gap."],
+		[19.5, "v", "fighter", 5, ""],
+		[22.5, "tail", "kamikaze", 2, "On your six!"],
+		[24.0, "swarm", "drone", 6, ""],
+	],
+	1: [                                                    # DEEP SPACE: alien rammers, flares do not work here
+		[2.5, "swarm", "drone", 8, "Rocks drifting across the lane. Time your gaps."],
+		[6.0, "v", "fighter", 3, ""],
+		[9.5, "pincer", "kamikaze", 4, "Alien rammers. Flares won't fool them."],
+		[13.0, "line", "drone", 5, ""],
+		[16.0, "tail", "kamikaze", 3, "Behind you!"],
+		[19.5, "wall", "drone", 20, "A mine fence in the void."],
+		[24.0, "v", "fighter", 5, ""],
+		[28.0, "pincer", "kamikaze", 6, "Both sides!"],
+		[32.0, "swarm", "drone", 10, ""],
+		[35.0, "v", "fighter", 3, "Last wave. Push through."],
+	],
+	3: [                                                    # SKYLINE: fighters between the towers
+		[2.0, "v", "fighter", 3, "Bridges ahead: over or under, pilot."],
+		[5.5, "line", "drone", 5, ""],
+		[9.0, "pincer", "fighter", 4, "From the side streets!"],
+		[12.5, "swarm", "drone", 9, ""],
+		[16.0, "wall", "drone", 20, "Fence across the avenue."],
+		[21.0, "tail", "kamikaze", 2, "On your six!"],
+		[24.0, "v", "fighter", 5, ""],
+		[27.5, "pincer", "kamikaze", 6, ""],
+		[31.0, "swarm", "drone", 10, ""],
+		[35.0, "v", "fighter", 3, "Almost out of the city!"],
+	],
 	2: [
 		[2.5, "line", "drone", 5, ""],
 		[6.0, "v", "fighter", 3, "Fighters, dead ahead."],
@@ -63,37 +137,100 @@ var lens := PackedFloat32Array()
 var arches: Array = []               # {pos, t (tangent), r (right), w (half width), h (half height)}
 var rocks: Array = []                # {pos, r}
 var isles: Array = []                # {pos, r, depth, kind, yaw}
+var drops: Array = []                # cave: {pos (tip, hanging), s, top, state hang/tell/fall/gone, t, dy, v}
+var hangs: Array = []                # cave: static stalactites above the lane (decor) {pos (tip), top, r}
+var bridges: Array = []              # city: {pos, t, r, w (half width), y (lane height)}
+var towers: Array = []               # city: {pos (foot), t, r, hx, hz, h, lit}
+var roids: Array = []                # space: {s, x (where it crosses), y, dir, r, spin}
+var finale := false                  # cave: the lane ends in T's drill room
+var room_c := Vector3.ZERO           # the sphere centre
+var lane_len := 0.0                  # m of lane before the finale circle
+var shell_rank: Array = []           # finale: chunk k breaks as number shell_rank[k]
+var t := 0.0                         # s into the segment (DfGame: tick)
 
 static func center_of(arena_center: Vector3) -> Vector3:
 	return Vector3(arena_center.x + ORIGIN_OFF, 0.0, arena_center.z)
 
 ## box = DfGame.RAIL_BOX (half width, half height of where the stick can put you).
+var _speed := 120.0
 func build(z: int, arena_center: Vector3, speed: float, box: Vector2, seed_v: int) -> void:
 	zone = z
+	_speed = speed
 	theme = THEMES.get(z, THEMES[2])
 	origin = center_of(arena_center)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v
-	var total := speed * SECONDS
+	finale = z == 0
+	shell_rank = []
+	var total := speed * (SECONDS - (FINALE_S if finale else 0.0))
+	var alt: float = theme.get("alt", ALT)
+	var wob := 15.0 if finale else 45.0     # the cave's ceiling is low: a flatter lane
 	pts = PackedVector3Array()
 	lens = PackedFloat32Array()
 	var tot := 0.0
 	var s := 0.0
 	var ph := rng.randf() * TAU
 	while s <= total + 8.0:
-		var q := origin + Vector3(220.0 * sin(s / 700.0 + ph), ALT + 45.0 * sin(s / 520.0 + ph * 0.7), -s)
+		var q := origin + Vector3(220.0 * sin(s / 700.0 + ph), alt + wob * sin(s / 520.0 + ph * 0.7), -s)
 		if not pts.is_empty():
 			tot += q.distance_to(pts[pts.size() - 1])
 		pts.append(q)
 		lens.append(tot)
 		s += 8.0
+	lane_len = tot
+	if finale:                              # T's drill room: one lap round the sphere, to the right
+		var e := pts[pts.size() - 1]
+		var et := (e - pts[pts.size() - 2]).normalized()
+		var er := et.cross(Vector3.UP).normalized()
+		room_c = e + er * ROOM_R
+		var a0 := atan2((e - room_c).z, (e - room_c).x)
+		var lap := speed * FINALE_S
+		var steps := int(lap / 8.0)
+		for k in range(1, steps + 1):
+			var ang := a0 + (float(k) * 8.0 / ROOM_R)          # keeps turning right (the sun stays on your right)
+			var q2 := room_c + Vector3(cos(ang) * ROOM_R, 0.0, sin(ang) * ROOM_R)
+			q2.y = e.y
+			tot += q2.distance_to(pts[pts.size() - 1])
+			pts.append(q2)
+			lens.append(tot)
+		room_c.y = SUN_R                                # it rests on the floor, half in the rock
+		var ang0 := a0
+		for k in SHELL_N:                                # the shell breaks in the order you pass it
+			var dk := shell_dir(k)
+			var az := wrapf(atan2(dk.z, dk.x) - ang0, 0.0, TAU)
+			shell_rank.append([az, k])
+		shell_rank.sort_custom(func(x, y): return x[0] < y[0])
+		var rank := []
+		rank.resize(SHELL_N)
+		for i in SHELL_N:
+			rank[shell_rank[i][1]] = i
+		shell_rank = rank
 	arches.clear()
 	rocks.clear()
 	isles.clear()
+	drops.clear()
+	hangs.clear()
+	bridges.clear()
+	towers.clear()
+	roids.clear()
+	t = 0.0
+	if finale:                              # stalactites over the drill room
+		for k in 40:
+			var a3 := rng.randf() * TAU
+			var rr := rng.randf_range(90.0, ROOM_R + 260.0)
+			var tip3 := room_c + Vector3(cos(a3) * rr, 0.0, sin(a3) * rr)
+			if absf(rr - ROOM_R) < box.x + 30.0:
+				continue                                    # keep your circle clear
+			tip3.y = float(theme.ceil) - rng.randf_range(25.0, 70.0)
+			hangs.append({"pos": tip3, "top": float(theme.ceil), "r": rng.randf_range(8.0, 16.0)})
+	if z != 2:
+		_build_theme(z, rng, box, alt)
+		return
 	var a := LEAD_IN
 	while a < tot - 120.0:                  # arches run up to the EXIT gate
 		var fr := frame_at(a)
-		arches.append({"pos": fr[0], "t": fr[1], "r": fr[2], "w": box.x + ARCH_PAD, "h": box.y + ARCH_PAD})
+		if ARCHES:
+			arches.append({"pos": fr[0], "t": fr[1], "r": fr[2], "w": box.x + ARCH_PAD, "h": box.y + ARCH_PAD})
 		a += ARCH_EVERY
 	var k := LEAD_IN + ROCK_EVERY * 0.5
 	while k < tot - 200.0:
@@ -111,6 +248,125 @@ func build(z: int, arena_center: Vector3, speed: float, box: Vector2, seed_v: in
 		isles.append({"pos": p, "r": r, "depth": r * 1.1, "kind": kinds[rng.randi() % kinds.size()], "yaw": rng.randf() * TAU})
 		side = -side
 		i += rng.randf_range(160.0, 260.0)
+
+## The props of the new themes (cave / space / city). Arches stay (cave: rock ribs, space:
+## station rings); the rest is per theme.
+func _build_theme(z: int, rng: RandomNumberGenerator, box: Vector2, alt: float) -> void:
+	var end := lane_len
+	var a := LEAD_IN
+	while a < end - 120.0:
+		var fr := frame_at(a)
+		if ARCHES:
+			arches.append({"pos": fr[0], "t": fr[1], "r": fr[2], "w": box.x + ARCH_PAD, "h": box.y + ARCH_PAD})
+		a += ARCH_EVERY * (1.0 if z != 3 else 1.6)
+	match z:
+		0:                                                  # LAVA TUBES
+			var ceil_y: float = theme.ceil
+			var k := LEAD_IN + 150.0
+			while k < end - 200.0:                           # the droppers: in the lane, they fall when you come
+				var fr2 := frame_at(k)
+				var x := rng.randf_range(-box.x, box.x) * 0.8
+				var tip: Vector3 = fr2[0] + fr2[2] * x
+				tip.y = ceil_y - DROP_LEN
+				drops.append({"pos": tip, "s": k, "top": ceil_y, "state": "hang", "t": 0.0, "dy": 0.0, "v": 0.0})
+				k += DROP_EVERY * rng.randf_range(0.8, 1.2)
+			var h2 := 60.0
+			while h2 < end + 300.0:                           # decor: stalactites over the lane edges
+				var fr3 := frame_at(minf(h2, end))
+				for sd in [-1.0, 1.0]:
+					var tip2: Vector3 = fr3[0] + fr3[2] * sd * rng.randf_range(box.x * 0.6, box.x + 120.0)
+					var ln := rng.randf_range(20.0, 45.0)
+					tip2.y = ceil_y - ln
+					hangs.append({"pos": tip2, "top": ceil_y, "r": rng.randf_range(6.0, 12.0)})
+				h2 += rng.randf_range(45.0, 80.0)
+			var b := LEAD_IN + 130.0
+			while b < end - 200.0:                           # boulders in the lane (cost hull)
+				var fr4 := frame_at(b)
+				var off := Vector2(rng.randf_range(-box.x, box.x) * 0.85, rng.randf_range(-box.y, box.y) * 0.6)
+				rocks.append({"pos": fr4[0] + fr4[2] * off.x + Vector3.UP * off.y, "r": rng.randf_range(9.0, 13.0)})
+				b += ROCK_EVERY * rng.randf_range(1.0, 1.4)
+		1:                                                  # DEEP SPACE
+			var k2 := LEAD_IN + 100.0
+			var dir := 1.0
+			while k2 < end - 150.0:
+				roids.append({"s": k2, "x": rng.randf_range(-box.x, box.x) * 0.8, "y": rng.randf_range(-box.y, box.y) * 0.8,
+					"dir": dir, "r": rng.randf_range(10.0, 16.0), "spin": rng.randf() * TAU})
+				dir = -dir
+				k2 += ROID_EVERY * rng.randf_range(0.8, 1.2)
+			var i := 150.0
+			while i < end + 300.0:                           # big rocks far off the lane (scenery)
+				var fr5 := frame_at(minf(i, end))
+				var sd2 := 1.0 if rng.randf() < 0.5 else -1.0
+				rocks.append({"pos": fr5[0] + fr5[2] * sd2 * rng.randf_range(box.x + 160.0, box.x + 420.0) + Vector3.UP * rng.randf_range(-150.0, 150.0),
+					"r": rng.randf_range(25.0, 60.0), "decor": true})
+				i += rng.randf_range(120.0, 220.0)
+		3:                                                  # SKYLINE
+			var k3 := LEAD_IN + 120.0
+			var hi := true
+			while k3 < end - 200.0:                           # sky bridges: high, low, high... (weave)
+				var fr6 := frame_at(k3)
+				var y := box.y * (0.45 if hi else -0.45) + rng.randf_range(-6.0, 6.0)
+				bridges.append({"pos": fr6[0] + Vector3.UP * y, "t": fr6[1], "r": fr6[2], "w": box.x + 70.0, "y": y})
+				hi = not hi
+				k3 += BRIDGE_EVERY * rng.randf_range(0.85, 1.15)
+			var j := 20.0
+			while j < end + 400.0:                            # towers both sides of the avenue
+				var fr7 := frame_at(minf(j, end))
+				for sd3 in [-1.0, 1.0]:
+					var hx := rng.randf_range(28.0, 55.0)
+					var hz := rng.randf_range(28.0, 60.0)
+					var foot: Vector3 = fr7[0] + fr7[2] * sd3 * (box.x + 75.0 + hx + rng.randf_range(0.0, 60.0))
+					foot.y = 0.0
+					towers.append({"pos": foot, "t": fr7[1], "r": fr7[2], "hx": hx, "hz": hz,
+						"h": rng.randf_range(alt + 40.0, alt + 220.0), "lit": rng.randi() % 3})
+				j += rng.randf_range(110.0, 150.0)
+
+## Advance the moving props. now = s into the segment, s_here = your distance on the rail.
+func tick(now: float, s_here: float, dt: float) -> Array:
+	t = now
+	var ev: Array = []
+	for d in drops:
+		match d.state:
+			"hang":
+				if float(d.s) - s_here < DROP_WAKE and float(d.s) > s_here:
+					d.state = "tell"
+					d.t = 0.0
+					ev.append(["tell", d.pos])
+			"tell":
+				d.t = float(d.t) + dt
+				if float(d.t) >= DROP_TELL:
+					d.state = "fall"
+					ev.append(["fall", d.pos])
+			"fall":
+				d.v = float(d.v) + DROP_G * dt
+				d.dy = float(d.dy) + float(d.v) * dt
+				if float(d.dy) > float(d.top) + 10.0:
+					d.state = "gone"
+	return ev
+
+## A dropping stalactite's tip now.
+func drop_tip(d: Dictionary) -> Vector3:
+	return (d.pos as Vector3) + Vector3.DOWN * float(d.dy)
+
+## A drifting asteroid's centre now (it crosses its lane spot when you get there).
+func roid_pos(rd: Dictionary, speed: float) -> Vector3:
+	var fr := frame_at(float(rd.s))
+	var t_at := float(rd.s) / speed
+	var lx := float(rd.x) + float(rd.dir) * ROID_DRIFT * (t - t_at)
+	return (fr[0] as Vector3) + (fr[2] as Vector3) * lx + Vector3.UP * float(rd.y)
+
+## FINALE: how much of the sphere's shell is still on (1 -> 0 over the circle).
+func shell_left(s_here: float) -> float:
+	if not finale or s_here <= lane_len:
+		return 1.0
+	return clampf(1.0 - (s_here - lane_len) / maxf(1.0, total() - lane_len) * 1.08, 0.0, 1.0)
+
+## The direction of shell chunk k from the sphere centre (fixed, spread over the sphere).
+static func shell_dir(k: int) -> Vector3:
+	var y := 1.0 - 2.0 * (k + 0.5) / SHELL_N
+	var rr := sqrt(maxf(0.0, 1.0 - y * y))
+	var a := k * 2.399963                                  # golden angle: an even spread
+	return Vector3(cos(a) * rr, y, sin(a) * rr)
 
 func script() -> Array:
 	return SCRIPTS.get(zone, SCRIPTS[2])
@@ -192,7 +448,20 @@ func frame_at(s: float) -> Array:
 ## Rock in the lane? (arches are wider than the move box; isles are outside it)
 func hit(p: Vector3, margin := 0.0) -> bool:
 	for r in rocks:
-		if p.distance_to(r.pos) < float(r.r) + margin:
+		if not r.get("decor", false) and p.distance_to(r.pos) < float(r.r) + margin:
+			return true
+	for d in drops:                                         # a falling (or hanging) stalactite: a vertical spike
+		if d.state == "gone":
+			continue
+		var tip := drop_tip(d)
+		if Vector2(p.x - tip.x, p.z - tip.z).length() < DROP_R + margin and p.y > tip.y - margin and p.y < tip.y + DROP_LEN:
+			return true
+	for b in bridges:                                       # a sky bridge: a slab across the lane
+		var db: Vector3 = p - b.pos
+		if absf(db.dot(b.t)) < 6.0 + margin and absf(db.y) < BRIDGE_T * 0.5 + margin and absf(db.dot(b.r)) < float(b.w):
+			return true
+	for rd in roids:
+		if p.distance_to(roid_pos(rd, _speed)) < float(rd.r) + margin:
 			return true
 	for a in arches:
 		var d: Vector3 = p - a.pos

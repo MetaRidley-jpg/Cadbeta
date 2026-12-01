@@ -1423,8 +1423,8 @@ func _ready() -> void:
 	df.state = "wave"
 	df.enemies.clear()
 	# T (2026-11-30): a readable HEX GATE, and the segment is its own 40 s level off the map
-	var rl_gc: Vector3 = df.gate_center()
-	check(df.gate_open() and rl_gc.y > df.world.portal_isle.pos.y + 30.0, "the hex gate stands over the pool, open")
+	var rl_gc: Vector3 = df.gate_center(DfWorld.SKY_ZONE)
+	check(df.gate_open(DfWorld.SKY_ZONE) and rl_gc.y > df.world.portal_isle.pos.y + 30.0, "the hex gate stands over the pool, open")
 	df.player.position = df.world.portal_isle.pos + Vector3(0, 8, 0)
 	df.sim_step(1.0 / 30.0)
 	check(not df.rail_on, "the flat pool alone is not the way in any more")
@@ -1435,11 +1435,7 @@ func _ready() -> void:
 	var rl_secs: float = float(df.rail_total()) / float(df.RAIL_SPEED)
 	check(absf(rl_secs - DfSegment.SECONDS) < 1.5, "the segment is a 40 s level (%.1f s)" % rl_secs)
 	check(df.player.position.distance_to(DfWorld.center()) > 10000.0 and not DfWorld.inside(df.player.position, 0.0), "you are teleported off the map (a new area)")
-	var rl_arch_ok: bool = df.seg.arches.size() >= 8
-	for ra in df.seg.arches:
-		if float(ra.w) <= df.RAIL_BOX.x or float(ra.h) <= df.RAIL_BOX.y:
-			rl_arch_ok = false
-	check(rl_arch_ok, "stone arches frame the lane (%d), wider than the move box" % df.seg.arches.size())
+	check(df.seg.arches.is_empty(), "no arches (T: \"im not a fan of the arches\")")
 	var rl_rocks_in: bool = df.seg.rocks.size() >= 8
 	for rl_rk in df.seg.rocks:
 		if rl_rk.pos.distance_to(DfWorld.center()) < 10000.0:
@@ -1477,8 +1473,8 @@ func _ready() -> void:
 	df.rail_s = df.rail_total() + 1.0
 	df._rail_tick(1.0 / 30.0)
 	check(not df.rail_on and Game.marrow >= rl_m0 + df.RAIL_MARROW, "the end of the segment pays Marrow (+%d)" % (Game.marrow - rl_m0))
-	check(df.seg == null and df.player.position.distance_to(df.gate_center()) < 300.0, "the end teleports you back out through the gate")
-	check(not df.gate_open(), "a cleared gate closes (no Marrow farming)")
+	check(df.seg == null and df.player.position.distance_to(df.gate_center(DfWorld.SKY_ZONE)) < 300.0, "the end teleports you back out through the gate")
+	check(not df.gate_open(DfWorld.SKY_ZONE), "a cleared gate closes (no Marrow farming)")
 	check(df.seg_clear_at == df.sim_time, "the clear time is kept (the hex panel square shines green)")
 	# T (2026-11-30): "Create a spawn list" - a timed Star Fox script per segment
 	df.enemies.clear()
@@ -1666,11 +1662,105 @@ func _ready() -> void:
 	check(df._enemy_target(cd_f) == df.player, "the flares burn out: they find you again")
 	df.start(3)
 	check(df.cards.is_empty() and df.card_offer.is_empty(), "cards last one run (a new match clears them)")
+	# PORTALS IN EVERY ZONE (2026-12-01, T: "go portals" + "a city one and a cave one for sure" + "and a space one")
+	var pz_pts: Dictionary = df.gate_points()
+	var pz_ok := pz_pts.size() == 4
+	for pz_z in pz_pts:
+		var pz_p: Vector3 = pz_pts[pz_z]
+		if DfWorld.zone_of(pz_p) != pz_z or pz_p.y - df.world.ground_y(pz_p) < 40.0 or df.world.sky_hit(pz_p, 10.0) or not df.gate_open(pz_z):
+			pz_ok = false
+	check(pz_ok, "a hex gate in each of the 4 zones: in its zone, over the ground, open")
+	var pz_names := {}
+	df.state = "wave"
+	for pz_z2 in [0, 1, 3]:
+		df.player.position = df.gate_center(pz_z2) + Vector3(0, 0, 3)
+		df.player.vel = Vector3.FORWARD * 100.0
+		df.sim_step(1.0 / 30.0)
+		pz_names[pz_z2] = df.seg.theme.name if df.rail_on and df.seg != null and df.seg.zone == pz_z2 else "?"
+		df.rail_s = df.rail_total() + 1.0
+		df._rail_tick(0.1)
+		df.card_offer = []
+		check(not df.rail_on and df.portals_done.has(pz_z2) and not df.gate_open(pz_z2) and df.player.position.distance_to(df.gate_center(pz_z2)) < 300.0,
+			"zone %d's gate: in, through %s, back out of the same gate, cleared" % [pz_z2, pz_names[pz_z2]])
+	check(pz_names.get(0) == "LAVA TUBES" and pz_names.get(1) == "DEEP SPACE" and pz_names.get(3) == "SKYLINE", "cave / space / city by zone (%s)" % str(pz_names))
+	var pz_sc_ok := true
+	for pz_z3 in [0, 1, 2, 3]:
+		var pz_sc: Array = DfSegment.SCRIPTS[pz_z3]
+		var pz_end := DfSegment.SECONDS - (DfSegment.FINALE_S if pz_z3 == 0 else 0.0) - 2.0
+		for pz_i in pz_sc.size():
+			if float(pz_sc[pz_i][0]) > pz_end or (pz_i > 0 and float(pz_sc[pz_i][0]) < float(pz_sc[pz_i - 1][0])):
+				pz_sc_ok = false
+	check(pz_sc_ok, "every spawn list is in time order and ends before its lane does (the cave: before the drill room)")
+	# CAVE: stalactites drop as you come (a shake first)
+	var cv := DfSegment.new()
+	cv.build(0, DfWorld.center(), df.RAIL_SPEED, df.RAIL_BOX, 7)
+	check(cv.finale and cv.drops.size() >= 4 and absf(cv.total() - df.RAIL_SPEED * DfSegment.SECONDS) < df.RAIL_SPEED * DfSegment.SECONDS * 0.035, "LAVA TUBES: droppers in the lane; 40 s with the drill room (%d drops)" % cv.drops.size())
+	var cv_d: Dictionary = cv.drops[0]
+	var cv_s := float(cv_d.s) - DfSegment.DROP_WAKE + 10.0
+	cv.tick(cv_s / df.RAIL_SPEED, cv_s, 0.1)
+	var cv_tell: bool = cv_d.state == "tell"
+	for cv_i in 40:
+		cv.tick(cv_s / df.RAIL_SPEED, cv_s, 0.05)
+	var cv_tip: Vector3 = cv.drop_tip(cv_d)
+	check(cv_tell and cv_d.state == "fall" and cv_tip.y < float(cv_d.pos.y) - 5.0 and cv.hit(cv_tip + Vector3.UP * 10.0), "a stalactite shakes, then falls, and hits")
+	# the drill room: the shell comes off as you circle; the end bursts it and sends you back unharmed
+	check(cv.shell_left(cv.lane_len - 1.0) == 1.0 and cv.shell_left((cv.lane_len + cv.total()) * 0.5) < 0.7 and cv.shell_left(cv.total()) == 0.0, "the sun's shell comes off as you circle")
+	var cv_ring := true
+	for cv_k in range(int(cv.lens.bsearch(cv.lane_len)) + 2, cv.pts.size()):
+		if absf(Vector2(cv.pts[cv_k].x - cv.room_c.x, cv.pts[cv_k].z - cv.room_c.z).length() - DfSegment.ROOM_R) > 3.0:
+			cv_ring = false
+	check(cv_ring, "the drill room is one circle round the sun")
+	df.portals_done.clear()
+	df._enter_rail(0)
+	df.player.hp = df.player.max_hp
+	df.player.shield = 0.0
+	var cv_hp: float = df.player.hp
+	df._white_flash = 0.0
+	df.rail_s = df.rail_total() + 1.0
+	df._rail_tick(0.1)
+	df.card_offer = []
+	check(not df.rail_on and df._white_flash > 1.0 and df.player.hp == cv_hp and df.portals_done.has(0), "the rock bursts: a white flash, you are back, unharmed")
+	# SPACE: asteroids cross the lane when you get there; alien rammers
+	var sp := DfSegment.new()
+	sp.build(1, DfWorld.center(), df.RAIL_SPEED, df.RAIL_BOX, 8)
+	var sp_rd: Dictionary = sp.roids[0]
+	sp.t = float(sp_rd.s) / df.RAIL_SPEED
+	var sp_fr: Array = sp.frame_at(float(sp_rd.s))
+	var sp_at: Vector3 = sp.roid_pos(sp_rd, df.RAIL_SPEED)
+	var sp_off: float = (sp_at - sp_fr[0]).dot(sp_fr[2])
+	sp.t += 3.0
+	var sp_moved: float = sp.roid_pos(sp_rd, df.RAIL_SPEED).distance_to(sp_at)
+	check(sp.roids.size() >= 8 and absf(sp_off - float(sp_rd.x)) < 1.0 and sp_moved > 100.0, "DEEP SPACE: asteroids drift across the lane, through their spot as you arrive")
+	df._enter_rail(1)
+	df.enemies.clear()
+	df._seg_spawn([0.0, "line", "kamikaze", 3, ""])
+	check(df.enemies.size() == 3 and df.enemies[0].skin == "akami" and df.is_alien(df.enemies[0]), "DEEP SPACE rammers are aliens (flares do not fool them)")
+	df.enemies.clear()
+	df.rail_s = df.rail_total() + 1.0
+	df._rail_tick(0.1)
+	df.card_offer = []
+	# CITY: sky bridges high / low, always a way past
+	var ct := DfSegment.new()
+	ct.build(3, DfWorld.center(), df.RAIL_SPEED, df.RAIL_BOX, 9)
+	var ct_ok := ct.bridges.size() >= 5 and ct.towers.size() >= 20
+	for ct_i in range(1, ct.bridges.size()):
+		if signf(float(ct.bridges[ct_i].y)) == signf(float(ct.bridges[ct_i - 1].y)):
+			ct_ok = false
+	for ct_b in ct.bridges:
+		var ct_free: Vector3 = ct_b.pos + Vector3.UP * (-signf(float(ct_b.y)) * df.RAIL_BOX.y * 0.6 - float(ct_b.y) * 0.0)
+		if ct.hit(ct_b.pos) == false or ct.hit(ct_free):
+			ct_ok = false
+	for ct_t in ct.towers:
+		var ct_c: Vector3 = ct_t.pos
+		var ct_fr: Array = ct.frame_at(clampf(ct.lens[clampi(ct.lens.bsearch(0.0), 0, ct.lens.size() - 1)], 0.0, ct.total()))
+		if absf((ct_c - ct.point(0.0)).dot(ct_t.r)) < df.RAIL_BOX.x + 40.0 and ct_c.distance_to(ct.point(0.0)) < 50.0:
+			ct_ok = false
+	check(ct_ok, "SKYLINE: sky bridges alternate high / low (a slab you hit, a gap you fly); towers line the avenue")
 	# T (2026-11-30): "when you respawn you respawn in the tunnel" + the 3 audit fixes
 	df._enter_rail()
 	check(df.rail_on, "(in a segment again)")
 	var fx_eg: Array = df.seg.exit_gate()
-	check(fx_eg[0].distance_to(df.seg.point(df.rail_total())) < 5.0 and df.seg.arches[df.seg.arches.size() - 1].pos.distance_to(fx_eg[0]) < DfSegment.ARCH_EVERY + 130.0, "an EXIT gate ends the lane; the arches run up to it")
+	check(fx_eg[0].distance_to(df.seg.point(df.rail_total())) < 5.0, "an EXIT gate ends the lane")
 	df.state = "wave"
 	Engine.time_scale = 1.0
 	df._takedown("KO!", 0.0)
@@ -2016,7 +2106,7 @@ func _ready() -> void:
 	df._queen_hatch()
 	df._queen_down(df.queen)
 	check(df.bases_down.has(1), "the Queen down takes base 1")
-	df._enter_rail()
+	df._enter_rail(DfWorld.SKY_ZONE)
 	df.rail_s = df.rail_total() + 1.0
 	df._rail_tick(1.0 / 30.0)
 	check(df.portals_done.has(DfWorld.SKY_ZONE), "clearing the Sky Isles segment clears its portal")

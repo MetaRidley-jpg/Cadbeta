@@ -400,6 +400,7 @@ func start(seed_value := -1) -> void:
 	lasers = []
 	laser_target = null
 	muzzle_t = 0.0
+	_gate_pts = {}                   # a new world: its gates
 	cards = {}                       # T: cards last one run
 	card_offer = []
 	lance_t = 0.0
@@ -774,7 +775,7 @@ const ZONES := 4
 var bases_down: Array = []         # zone ints, this run
 var portals_done: Array = []       # zone ints, this run
 const BOSS_BUILT := [true, true, true, true]
-const PORTAL_BUILT := [false, false, true, false]
+const PORTAL_BUILT := [true, true, true, true]       # T: "a city one and a cave one for sure" + "and a space one"
 
 func _take_base(z: int) -> void:
 	if bases_down.has(z):
@@ -1012,20 +1013,54 @@ var seg_spawned := 0
 var seg_kills := 0
 var _seg_exit_dir := Vector3.FORWARD
 
-func gate_center() -> Vector3:
-	return world.portal_isle.pos + Vector3.UP * GATE_UP if not world.portal_isle.is_empty() else Vector3.INF
+## ONE HEX GATE PER ZONE (2026-12-01, T: "go portals" + "a city one and a cave one for sure" +
+## "and a space one"). Zone 2's gate stands over the Sky Isles pool; zones 0 / 1 / 3 get a gate
+## between the zone centre and the arena centre (away from the zone's boss base), GATE_ALT over
+## the ground. z = -1 means the gate nearest to you.
+const GATE_ALT := 120.0
+var _gate_pts := {}                          # zone -> gate centre (built once per world)
+func gate_points() -> Dictionary:
+	if _gate_pts.is_empty() and world != null:
+		for z in ZONES:
+			if z == DfWorld.SKY_ZONE:
+				if not world.portal_isle.is_empty():
+					_gate_pts[z] = world.portal_isle.pos + Vector3.UP * GATE_UP
+				continue
+			var p := DfWorld.zone_center(z).lerp(DfWorld.center(), 0.3)
+			p.y = maxf(world.ground_y(p) + GATE_ALT, 140.0)
+			_gate_pts[z] = p
+	return _gate_pts
+func nearest_gate() -> int:
+	var best := -1
+	var bd := INF
+	var gp := gate_points()
+	for z in gp:
+		var d: float = (gp[z] as Vector3).distance_to(player.position) if player != null else 0.0
+		if d < bd:
+			bd = d
+			best = z
+	return best
+func gate_center(z := -1) -> Vector3:
+	if z < 0:
+		z = nearest_gate()
+	return gate_points().get(z, Vector3.INF)
 ## The way the gate faces: toward you, flat (so it always reads as a hex you can fly through).
-func gate_normal() -> Vector3:
-	var d := player.position - gate_center() if player != null else Vector3.BACK
+func gate_normal(z := -1) -> Vector3:
+	var d := player.position - gate_center(z) if player != null else Vector3.BACK
 	d.y = 0.0
 	return d.normalized() if d.length() > 0.1 else Vector3.BACK
-func gate_open() -> bool:
-	return not world.portal_isle.is_empty() and not portals_done.has(DfWorld.zone_of(world.portal_isle.pos))
+func gate_open(z := -1) -> bool:
+	if z < 0:
+		z = nearest_gate()
+	return gate_points().has(z) and not portals_done.has(z)
+var _seg_zone := DfWorld.SKY_ZONE            # the zone whose gate you went through
 
 ## Build the segment level for the portal's zone into rail_pts / rail_len.
-func build_rail() -> void:
+func build_rail(z := -1) -> void:
 	seg = DfSegment.new()
-	var z := DfWorld.zone_of(world.portal_isle.pos) if not world.portal_isle.is_empty() else DfWorld.SKY_ZONE
+	if z < 0:
+		z = nearest_gate() if nearest_gate() >= 0 else DfWorld.SKY_ZONE
+	_seg_zone = z
 	seg.build(z, DfWorld.center(), RAIL_SPEED, RAIL_BOX, int(rng.randi()))
 	rail_pts = seg.pts
 	rail_len = seg.lens
@@ -1039,10 +1074,10 @@ func rail_point(s: float) -> Vector3:
 func rail_total() -> float:
 	return rail_len[rail_len.size() - 1] if not rail_len.is_empty() else 0.0
 
-func _enter_rail() -> void:
+func _enter_rail(z := -1) -> void:
 	var hv := Vector3(player.vel.x, 0.0, player.vel.z)
 	_seg_exit_dir = hv.normalized() if hv.length() > 1.0 else player.forward()
-	build_rail()
+	build_rail(z)
 	if rail_pts.size() < 4:
 		return
 	rail_on = true
@@ -1055,6 +1090,8 @@ func _enter_rail() -> void:
 	rail_s = 0.0
 	rail_off = Vector2.ZERO
 	rail_kills0 = kills
+	_shell_broken = 0
+	_finale_said = false
 	_rail_spawn_t = 1.5
 	_seg_next = 0
 	seg_spawned = 0
@@ -1093,6 +1130,9 @@ func _rail_move(dt: float) -> void:
 		player.roll_t -= dt
 		roll_a = player.roll_dir * TAU * (1.0 - maxf(0.0, player.roll_t) / DfPlane.ROLL_TIME)
 	var look := (t + right * player.turn * 0.25 + up * player.pitch_in * 0.2).normalized()
+	if seg != null and seg.finale and rail_s > seg.lane_len:      # T's drill room: face in, toward the sun
+		var k_in := clampf((rail_s - seg.lane_len) / 250.0, 0.0, 1.0)
+		look = (look + right * 2.2 * k_in).normalized()
 	player.basis = Basis.looking_at(look, Vector3.UP) * Basis(Vector3(0, 0, -1), -player.turn * 0.6 + roll_a)
 	_rail_hit_cd = maxf(0.0, _rail_hit_cd - dt)
 	var rock := seg.hit(np, 3.0) if seg != null else world.sky_hit(np, 3.0)
@@ -1102,9 +1142,21 @@ func _rail_move(dt: float) -> void:
 		rail_off *= 0.4
 		_shake = maxf(_shake, 0.6)
 
+var _shell_broken := 0                       # finale: chunks broken so far
+var _finale_said := false
 func _rail_tick(dt: float) -> void:
 	if seg != null:                                   # the segment's own spawn list (Star Fox style)
 		var t_in := rail_s / RAIL_SPEED
+		for sev in seg.tick(t_in, rail_s, dt):         # moving props: the cave's stalactites
+			match String(sev[0]):
+				"tell":
+					Sfx.play("impact_rumble", -8.0, 0.1)
+					for k in 5:
+						fx.puff(sev[1] + Vector3(rng.randf_range(-6, 6), 30.0, rng.randf_range(-6, 6)), Color(0.45, 0.32, 0.25, 0.8), 2.0, 5.0, 1.0, Vector3.DOWN * 25.0, 20.0, 18.0)
+				"fall":
+					Sfx.play("crunch", -6.0, 0.1)
+		if seg.finale:
+			_finale_tick(dt)
 		var sc: Array = seg.script()
 		while _seg_next < sc.size() and t_in >= float(sc[_seg_next][0]):
 			_seg_spawn(sc[_seg_next])
@@ -1113,6 +1165,8 @@ func _rail_tick(dt: float) -> void:
 			if e.alive and (e.position - player.position).dot(player.vel.normalized()) < -450.0:
 				enemies.erase(e)
 		if rail_s >= rail_total():
+			if seg.finale:
+				_finale_burst()
 			_exit_rail()
 		return
 	_rail_spawn_t -= dt
@@ -1134,6 +1188,38 @@ func _rail_tick(dt: float) -> void:
 	if rail_s >= rail_total():
 		_exit_rail()
 
+## T's DRILL ROOM (the cave's finale): chunks of the shell break as you circle; sparks fly where
+## the drill bites.
+func _finale_tick(dt: float) -> void:
+	if rail_s <= seg.lane_len:
+		return
+	if not _finale_said:
+		_finale_said = true
+		enemies.clear()
+		Game.radio_say("What IS that? They're drilling into a SUN. Circle it, pilot.")
+		Sfx.play("impact_rumble", -2.0, 0.0)
+	var want := int((1.0 - seg.shell_left(rail_s)) * DfSegment.SHELL_N)
+	while _shell_broken < want:
+		_shell_broken += 1
+		Sfx.play("crunch", -8.0, 0.15)
+		_shake = maxf(_shake, 0.25)
+	if rng.randf() < dt * 30.0:                       # drill sparks
+		var tipp: Vector3 = seg.room_c + Vector3.UP * DfSegment.SUN_R * 0.95
+		fx.puff(tipp, Color("ffd23f") if rng.randf() < 0.5 else Color("fff1c2"), 1.4, 0.4, 0.7,
+			Vector3(rng.randf_range(-1, 1), rng.randf_range(0.2, 1.2), rng.randf_range(-1, 1)) * 70.0, 60.0, 6.0)
+	if seg.shell_left(rail_s) <= 0.0 and int(sim_time * 4.0) % 2 == 0:
+		_shake = maxf(_shake, 0.4)                       # bare: it shakes the room
+
+## The end: the rock explodes in a white flash; you are sent back unharmed.
+func _finale_burst() -> void:
+	_white_flash = maxf(_white_flash, 1.4)
+	_shake = maxf(_shake, 1.4)
+	for k in 6:
+		fx.explosion(seg.room_c + DfSegment.shell_dir(k * 4) * DfSegment.SUN_R, 3.0)
+	Sfx.play("explosion_big", 0.0, 0.0)
+	Sfx.play("thunder", -2.0, 0.0)
+	Game.radio_say("The rock's gone - it's LOOSE! Whatever that was, it's out now.")
+
 func _seg_spawn(ev: Array) -> void:
 	var form := String(ev[1])
 	var s0 := clampf(rail_s + (-260.0 if form == "tail" else DfSegment.AHEAD), 0.0, seg.total())
@@ -1144,6 +1230,9 @@ func _seg_spawn(ev: Array) -> void:
 		if f[3]:
 			e.set_meta2("hold", true)                  # a fence: holds its place
 		e.set_meta2("seg", true)
+		var skins: Dictionary = seg.theme.get("skin", {})
+		if skins.has(e.kind):
+			e.skin = String(skins[e.kind])                # DEEP SPACE: alien rammers (flares do not fool them)
 		# STAR FOX PATH: the start point in LANE coords (rs along the rail, lx right, ly up)
 		var d: Vector3 = f[1] - fr0[0]
 		var lx := d.dot(fr0[2])
@@ -1293,8 +1382,8 @@ func _exit_rail() -> void:
 	enemies.clear()
 	projectiles.clear()
 	seg = null
-	if not world.portal_isle.is_empty():          # teleported back: out through the gate, the way you went in
-		player.position = gate_center() + _seg_exit_dir * (GATE_R + 120.0) + Vector3.UP * 10.0
+	if gate_center(_seg_zone) != Vector3.INF:     # teleported back: out through the gate, the way you went in
+		player.position = gate_center(_seg_zone) + _seg_exit_dir * (GATE_R + 120.0) + Vector3.UP * 10.0
 		player.yaw = atan2(-_seg_exit_dir.x, -_seg_exit_dir.z)
 		player.pitch = 0.0
 	player.vel = player.forward() * player.speed
@@ -1303,7 +1392,7 @@ func _exit_rail() -> void:
 	_show_msg("SEGMENT CLEAR!", 2.5, rail_result)
 	Game.radio_say("Segment clear. %s. Back to open sky." % rail_result)
 	_maybe_join_ally()                     # T: a beaten ace joins after a cleared segment
-	_clear_portal(DfWorld.zone_of(world.portal_isle.pos) if not world.portal_isle.is_empty() else DfWorld.SKY_ZONE)
+	_clear_portal(_seg_zone)
 	Sfx.play("win", -4.0, 0.0)
 	if demo == "":                         # T: green cards are the portal reward (PERFECT: 1 of 3)
 		offer_cards(3 if perfect else 2)
@@ -1497,9 +1586,10 @@ func sim_step(dt: float) -> void:
 		flare_t = maxf(0.0, flare_t - dt)
 		flare_pos += Vector3.DOWN * 12.0 * dt          # the flares fall
 	_pilot_tick(dt)
-	if (demo == "" or demo == "sky" or demo == "rail") and state == "wave" and not rail_on and not world.portal_isle.is_empty():
-		if gate_open() and player.position.distance_to(gate_center()) < GATE_R * GATE_IN:
-			_enter_rail()
+	if (demo == "" or demo == "sky" or demo == "rail") and state == "wave" and not rail_on:
+		var gz := nearest_gate()
+		if gz >= 0 and gate_open(gz) and player.position.distance_to(gate_center(gz)) < GATE_R * GATE_IN:
+			_enter_rail(gz)
 	if rail_on:
 		_rail_tick(dt)
 	if (demo == "" or demo == "dragon") and state in ["wave", "break"] and dragon == null and not dragon_done and not rail_on:
@@ -1516,7 +1606,7 @@ func sim_step(dt: float) -> void:
 		var zn := DfWorld.zone_of(player.position)
 		if zn != _radio_zone and not rail_on:
 			if _radio_zone >= 0:
-				if zn == DfWorld.zone_of(gate_center()) and gate_open():
+				if gate_open(zn):
 					Game.radio_say("ENTERING %s. The portal's up: the green hex. Fly through it." % DfWorld.ZONE_NAMES[zn])
 				else:
 					Game.radio_say("ENTERING %s." % DfWorld.ZONE_NAMES[zn])

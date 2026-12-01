@@ -599,3 +599,10 @@ T: "Cards in 1.0 continue work" + "I understand yes portal reward". Ideas: Gatli
 - The portal reward: pick 1 of 2 (PERFECT: 1 of 3). 4 slots (GUN / LASER / SPIN / CORE), one card each, per run. Every card has a cost. 7 cards. Detail: `docs/green-cards.md`.
 - New: `DfCards`, `DfCardPick` (pixel cards with foil shine + sparkles, chips by the hex panel), `--dfcards`, `--dfpick`, `--dfdemo=cards`.
 - Found: the gun fired at most once per frame; the Gatling keeps leftover time now (the base gun is unchanged).
+
+## A portal in every zone: cave, space, city (2026-12-01)
+T (2026-12-01): "go portals" + "i want a city one and a cave one for sure" + "and a space one" + "cave ends with a big circle room of a big drill drilling into a sun like sphere peering through the rocks, more and more is uncovered as you circle, and eventually the rock explodes with a white flash and youre sent back unharmed" + "im not a fan of the arches though".
+- A hex gate per zone; each leads to its own 40 s level: LAVA TUBES (falling stalactites; ends in T's drill room: a sun in the rock, a giant drill, the shell breaks as you circle, a white-flash burst sends you back), DEEP SPACE (drifting asteroids, alien rammers), SKYLINE (towers, high / low sky bridges). Arches are off everywhere.
+- Shader: floor modes 2 cave (+ a ceiling plane), 3 city, 4 space. Renderer: boxes, stalactites, planet, sun, shell chunks, drill.
+- Fixed: the jet flame's polygon could fail to triangulate (now a triangle fan).
+- 1.0 item 1b done (T tunes). Tests: dogfight 464.

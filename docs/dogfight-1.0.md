@@ -8,7 +8,7 @@ A stranger opens the link, learns the controls, plays a run with a beginning, mi
 
 ## The run (target)
 1. Free flight in the diamond. Waves follow you; aces and allies.
-2. T: "a full run to be all bosses all portals" (per run, nothing carries over). Beat the boss on each base: gunship (top) ✅, Queen (right) ✅, Sky Isles boss (left) ✅ THE MILLSTONE, zone 4 boss (bottom) ✅ T's SNAKE DRAGON. AND clear each zone's portal (linear segment): Sky Isles ✅, islands ❌, hive ❌, zone 4 ❌.
+2. T: "a full run to be all bosses all portals" (per run, nothing carries over). Beat the boss on each base: gunship (top) ✅, Queen (right) ✅, Sky Isles boss (left) ✅ THE MILLSTONE, zone 4 boss (bottom) ✅ T's SNAKE DRAGON. AND clear each zone's portal (linear segment): Sky Isles ✅, islands ✅ LAVA TUBES, hive ✅ DEEP SPACE, zone 4 ✅ SKYLINE.
 3. All 4 bases + all 4 portals -> the RAINBOW GATE opens (in the middle of the diamond).
 4. Through the gate: a SCRIPTED HARD linear section (fixed layout, hand-placed enemies, built on the rail system).
 5. FINAL BOSS -> victory, credits, a medal on your record.
@@ -17,7 +17,7 @@ A stranger opens the link, learns the controls, plays a run with a beginning, mi
 | # | Item | State |
 |---|---|---|
 | 1 | Run progress: bases + portals per run, minimap base marks, T's HEX PANEL shows it (4 zones, gate, hard section, final boss, allies, aces) | ✅ |
-| 1b | A portal + linear segment in the islands, the hive and zone 4: Sky Isles DONE as a hex gate + a 40 s level off the map (`docs/linear-segments.md`); hive + zone 4 need a theme + gate | 🟡 |
+| 1b | A portal + linear segment in every zone: LAVA TUBES (islands, ends in T's drill room), DEEP SPACE (hive), CLOUD RIVER (sky isles), SKYLINE (zone 4) (`docs/linear-segments.md`) | ✅ built, T tunes |
 | 1c | T's SPARKLING GREEN CARDS: the portal reward (pick 1 of 2, PERFECT 1 of 3), 4 slots, 7 cards, per run (`docs/green-cards.md`) | ✅ built, T tunes |
 | 2 | Sky Isles boss (left base): THE MILLSTONE | ✅ |
 | 3 | Zone 4 boss: T's SNAKE DRAGON (`docs/snake-dragon.md`). Zone 4 terrain theme still open | 🟡 boss done |

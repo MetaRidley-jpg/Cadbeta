@@ -234,7 +234,8 @@ func _process(_d: float) -> void:
 	m.set_shader_parameter("sky_top", sg.theme.sky_top if sg != null else w.cur.sky_top)
 	m.set_shader_parameter("sky_mid", sg.theme.sky_mid if sg != null else w.cur.sky_mid)
 	m.set_shader_parameter("horizon", sg.theme.horizon if sg != null else w.cur.horizon)
-	m.set_shader_parameter("seg_floor", 1 if sg != null else 0)
+	m.set_shader_parameter("seg_floor", int(sg.theme.get("mode", 1)) if sg != null else 0)
+	m.set_shader_parameter("seg_ceil", float(sg.theme.get("ceil", 0.0)) if sg != null else 0.0)
 	if sg != null:
 		m.set_shader_parameter("seg_a", sg.theme.floor[0])
 		m.set_shader_parameter("seg_b", sg.theme.floor[1])
@@ -1077,6 +1078,200 @@ func _draw_gate(ci: CanvasItem, c: Vector3, n: Vector3, open: bool, label := "PO
 		ci.draw_string_outline(font, Vector2(cp.x - 30, cp.y - focal / cp.z * R - 8), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0, 0, 0, fa))
 		ci.draw_string(font, Vector2(cp.x - 30, cp.y - focal / cp.z * R - 8), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(GATE_MINT, fa))
 
+## THE NEW SEGMENT THEMES (2026-12-01): cave stalactites, city towers + sky bridges, space
+## asteroids + a planet, and T's drill room (the cave's finale).
+var _chunk_t := {}                    # finale: chunk k -> the time it broke (for the fall)
+func _queue_segment_props(list: Array, sg: DfSegment, amb: Color) -> void:
+	var near := fog_end * 1.05
+	for h in sg.hangs:                                              # cave decor stalactites
+		var hp := project(h.pos)
+		if hp.z > 3.0 and hp.z < near:
+			list.append([hp.z, "stal", h.pos, Vector3(h.pos.x, float(h.top), h.pos.z), float(h.r), 0.0, sg])
+	for d in sg.drops:                                              # the droppers (shake = the tell)
+		if d.state == "gone":
+			continue
+		var tip: Vector3 = sg.drop_tip(d)
+		var dp := project(tip)
+		if dp.z > 3.0 and dp.z < near:
+			var shake := 1.0 if d.state == "tell" else 0.0
+			list.append([dp.z, "stal", tip, tip + Vector3.UP * DfSegment.DROP_LEN, DfSegment.DROP_R, shake, sg])
+	for tw in sg.towers:                                            # city towers (one box each)
+		var c: Vector3 = tw.pos + Vector3.UP * float(tw.h) * 0.5
+		var tp := project(c)
+		if tp.z > 3.0 and tp.z < near * 1.2:
+			list.append([tp.z, "box", c, (tw.r as Vector3) * float(tw.hx), Vector3.UP * float(tw.h) * 0.5, (tw.t as Vector3) * float(tw.hz), sg, int(tw.lit) + 1])
+	for b in sg.bridges:                                            # sky bridges across the avenue
+		var bp := project(b.pos)
+		if bp.z > 3.0 and bp.z < near:
+			list.append([bp.z, "box", b.pos, (b.r as Vector3) * float(b.w), Vector3.UP * DfSegment.BRIDGE_T * 0.5, (b.t as Vector3) * 6.0, sg, -1])
+	for rd in sg.roids:                                             # drifting asteroids
+		var rpos: Vector3 = sg.roid_pos(rd, game.RAIL_SPEED)
+		_queue_sprite(list, DfWeather.rock_sprites(), rpos, float(rd.spin) + _t * 0.6, float(rd.r) / (9.3 * DfWeather.asteroid_sprites.m_per_px), 0.0, amb * Color(0.85, 0.85, 1.0))
+	if sg.zone == 1:                                                # a ringed planet, far off (drawn first)
+		list.append([INF, "planet", sg])
+	if sg.finale:                                                   # T's DRILL ROOM
+		var sp := project(sg.room_c)
+		if sp.z > 3.0:
+			list.append([sp.z, "sun", sg.room_c, sg])
+			var left: float = sg.shell_left(game.rail_s)
+			var broken := int((1.0 - left) * DfSegment.SHELL_N)
+			for k in DfSegment.SHELL_N:
+				var gone_at: float = -1.0
+				if int(sg.shell_rank[k]) < broken:
+					if not _chunk_t.has(k):
+						_chunk_t[k] = _t
+					gone_at = _t - float(_chunk_t[k])
+					if gone_at > 2.0:
+						continue
+				elif _chunk_t.has(k):
+					_chunk_t.erase(k)
+				var dk := DfSegment.shell_dir(k)
+				var cpos: Vector3 = sg.room_c + dk * DfSegment.SUN_R * 1.0
+				if gone_at >= 0.0:                                     # breaking off: out, down, spinning
+					cpos += dk * 60.0 * gone_at + Vector3.DOWN * 40.0 * gone_at * gone_at
+				var cp := project(cpos)
+				if cp.z > 3.0:
+					list.append([cp.z - (0.0 if dk.dot(cam_pos - sg.room_c) > 0.0 else -DfSegment.SUN_R * 2.0), "chunk", cpos, k, gone_at])
+			var dtop := project(sg.room_c + Vector3.UP * (DfSegment.SUN_R + 40.0))
+			if dtop.z > 3.0:
+				list.append([dtop.z, "drill", sg])
+
+## A stalactite: a rock spike from the ceiling down to its tip (a jagged triangle, outlined).
+func _draw_stal(ci: CanvasItem, tip3: Vector3, top3: Vector3, r: float, shake: float, sg: DfSegment) -> void:
+	var a := project(tip3)
+	var b := project(top3)
+	if a.z <= 1.0 or b.z <= 1.0:
+		return
+	var w := focal / b.z * r
+	var jit := Vector2(sin(_t * 70.0) * 2.0, 0.0) * shake
+	var tip := Vector2(a.x, a.y) + jit
+	var top := Vector2(b.x, b.y) + jit
+	var side := (tip - top).orthogonal().normalized() * w
+	var fa := _fade(a.z)
+	var col: Color = sg.theme.stone
+	var dk: Color = sg.theme.stone_d
+	ci.draw_primitive(PackedVector2Array([top - side * 1.15, top + side * 1.15, tip]), PackedColorArray([Color(dk, fa), Color(dk, fa), Color(dk, fa)]), PackedVector2Array())
+	ci.draw_primitive(PackedVector2Array([top - side, top + side * 0.2, tip]), PackedColorArray([Color(col, fa), Color(col, fa), Color(col, fa)]), PackedVector2Array())
+	if shake > 0.0:                                                   # the tell: a hot crack at the root
+		ci.draw_line(top - side * 0.6, top + side * 0.6, Color(1.0, 0.55, 0.2, fa), maxf(1.0, w * 0.25))
+
+## A box (city towers, sky bridges): the faces you can see, flat colours, lit window rows.
+## lit = 0 none, 1..3 window pattern, -1 = a bridge (a hazard stripe).
+func _draw_box(ci: CanvasItem, c: Vector3, ax: Vector3, ay: Vector3, az: Vector3, sg: DfSegment, lit: int) -> void:
+	var fa := _fade(project(c).z)
+	var base: Color = sg.theme.stone
+	var dark: Color = sg.theme.stone_d
+	var faces := [[ay, ax, az, base.lightened(0.15)], [-ay, ax, az, dark], [ax, ay, az, base], [-ax, ay, az, base],
+		[az, ay, ax, base.darkened(0.25)], [-az, ay, ax, base.darkened(0.25)]]
+	for f in faces:
+		var n: Vector3 = f[0]
+		var fc := c + n
+		if (cam_pos - fc).dot(n) <= 0.0:
+			continue
+		var u: Vector3 = f[1]
+		var v: Vector3 = f[2]
+		var q := PackedVector2Array()
+		var ok := true
+		for cs in [[-1, -1], [1, -1], [1, 1], [-1, 1]]:
+			var pv := project(fc + u * float(cs[0]) + v * float(cs[1]))
+			if pv.z <= 1.0:
+				ok = false
+				break
+			q.append(Vector2(pv.x, pv.y).round())
+		if not ok:
+			continue
+		var col: Color = f[3]
+		ci.draw_primitive(q, PackedColorArray([Color(col, fa), Color(col, fa), Color(col, fa), Color(col, fa)]), PackedVector2Array())
+		ci.draw_polyline(PackedVector2Array([q[0], q[1], q[2], q[3], q[0]]), Color(dark.darkened(0.4), fa), 1.0)
+		if lit == -1 and absf(n.y) < 0.5:                             # a bridge's side: a hazard stripe
+			var m0 := project(fc - u * 0.0 - v * 1.0)
+			var m1 := project(fc - u * 0.0 + v * 1.0)
+			if m0.z > 1.0 and m1.z > 1.0:
+				ci.draw_line(Vector2(m0.x, m0.y), Vector2(m1.x, m1.y), Color(1.0, 0.8, 0.25, fa), maxf(1.0, focal / m0.z * 2.0))
+		elif lit > 0 and absf(n.y) < 0.5:                             # window rows (every ~16 m)
+			var rows := int(u.length() * 2.0 / 16.0)
+			for r in range(1, rows):
+				var yy := -1.0 + 2.0 * float(r) / rows
+				for k in 3:
+					if (r * 7 + k * 3 + lit) % 4 == 0:
+						continue
+					var x0 := -0.7 + k * 0.5
+					var w0 := project(fc + u * yy + v * x0)
+					var w1 := project(fc + u * yy + v * (x0 + 0.38))
+					if w0.z > 1.0 and w1.z > 1.0:
+						ci.draw_line(Vector2(w0.x, w0.y), Vector2(w1.x, w1.y), Color(1.0, 0.85, 0.45, fa * 0.9), maxf(1.0, focal / w0.z * 3.0))
+
+## DEEP SPACE: a ringed planet, far off (bands, a hard ring). Screen-fixed to the world's sky.
+func _draw_planet(ci: CanvasItem, sg: DfSegment) -> void:
+	var dirp := Vector3(0.55, 0.28, -1.0).normalized()
+	var pp := project(cam_pos + dirp * 50000.0)
+	if pp.z <= 0.0:
+		return
+	var c := Vector2(pp.x, pp.y)
+	var R := focal * 0.22
+	var bands := [Color("4a2f7a"), Color("7a4fb0"), Color("b07ad6"), Color("e8b6ff")]
+	for i in 4:
+		ci.draw_circle(c + Vector2(-R * 0.08, -R * 0.08) * i, R * (1.0 - i * 0.18), bands[i])
+	var ring := PackedVector2Array()
+	for k in 33:
+		var a := TAU * k / 32.0
+		ring.append(c + Vector2(cos(a) * R * 1.7, sin(a) * R * 0.32).rotated(-0.3))
+	ci.draw_polyline(ring, Color("ffcf6b"), maxf(1.0, R * 0.06))
+
+## T's SUN in the rock: hot bands, a flicker.
+func _draw_sun(ci: CanvasItem, c3: Vector3, sg: DfSegment) -> void:
+	var p := project(c3)
+	var R := focal / p.z * DfSegment.SUN_R
+	var c := Vector2(p.x, p.y)
+	var fl := 1.0 + 0.04 * sin(_t * 23.0)
+	ci.draw_circle(c, R * 1.35 * fl, Color(1.0, 0.55, 0.15, 0.18))
+	ci.draw_circle(c, R * 1.12 * fl, Color(1.0, 0.6, 0.2, 0.35))
+	ci.draw_circle(c, R, Color("ff8a1c"))
+	ci.draw_circle(c, R * 0.78, Color("ffc83d"))
+	ci.draw_circle(c, R * 0.5, Color("fff1c2"))
+
+## A rock chunk of the shell: a jagged dark blob with a hot rim (gone_at >= 0: breaking off).
+func _draw_chunk(ci: CanvasItem, c3: Vector3, k: int, gone_at: float) -> void:
+	var p := project(c3)
+	var R := focal / p.z * DfSegment.SUN_R * 0.55
+	var c := Vector2(p.x, p.y)
+	var spin := gone_at * 3.0 if gone_at >= 0.0 else 0.0
+	var poly := PackedVector2Array()
+	for i in 8:
+		var a := TAU * i / 8.0 + spin + k
+		var rr := R * (0.75 + 0.25 * fmod(float(hash(Vector2i(k, i)) % 100) / 100.0 + 0.3, 1.0))
+		poly.append(c + Vector2(cos(a), sin(a)) * rr)
+	var al := 1.0 if gone_at < 0.0 else clampf(1.0 - gone_at / 2.0, 0.0, 1.0)
+	ci.draw_colored_polygon(poly, Color(0.23, 0.13, 0.1, al))
+	poly.append(poly[0])
+	ci.draw_polyline(poly, Color(1.0, 0.5, 0.15, al * 0.8), maxf(1.0, R * 0.08))
+
+## T's BIG DRILL: a shaft from the ceiling, a spiral bit biting into the sun's top.
+func _draw_drill(ci: CanvasItem, sg: DfSegment) -> void:
+	var tip3: Vector3 = sg.room_c + Vector3.UP * DfSegment.SUN_R * 0.9
+	var base3: Vector3 = sg.room_c + Vector3.UP * (DfSegment.SUN_R + 55.0)
+	var top3: Vector3 = Vector3(sg.room_c.x, float(sg.theme.ceil), sg.room_c.z)
+	var a := project(tip3)
+	var b := project(base3)
+	var t := project(top3)
+	if a.z <= 1.0 or b.z <= 1.0 or t.z <= 1.0:
+		return
+	var tip := Vector2(a.x, a.y)
+	var bc := Vector2(b.x, b.y)
+	var tc := Vector2(t.x, t.y)
+	var side := (tip - bc).orthogonal().normalized()
+	var bw := focal / b.z * 30.0
+	var sw := focal / b.z * 13.0
+	ci.draw_primitive(PackedVector2Array([tc - side * sw, tc + side * sw, bc + side * sw, bc - side * sw]),
+		PackedColorArray([Color("3c4256"), Color("3c4256"), Color("5b6377"), Color("5b6377")]), PackedVector2Array())
+	ci.draw_primitive(PackedVector2Array([bc - side * bw, bc + side * bw, tip]), PackedColorArray([Color("8a93a6"), Color("8a93a6"), Color("c9d0dc")]), PackedVector2Array())
+	for i in 5:                                                       # the spiral: bands that run down the bit
+		var u := fmod(float(i) / 5.0 + _t * 1.6, 1.0)
+		var m := bc.lerp(tip, u)
+		var hw := bw * (1.0 - u)
+		ci.draw_line(m - side * hw, m + side * hw + (tip - bc) * 0.08, Color("ffc83d"), maxf(1.0, bw * 0.12))
+	ci.draw_polyline(PackedVector2Array([bc - side * bw, tip, bc + side * bw]), Color("2a2f3c"), maxf(1.0, bw * 0.08))
+
 ## A segment arch: 2 stone pillars + a lintel round the lane (the hallway).
 func _queue_arch(list: Array, ar: Dictionary, sg: DfSegment) -> void:
 	var pr := project(ar.pos)
@@ -1378,15 +1573,23 @@ func _draw_units() -> void:
 		for ar in sg.arches:
 			_queue_arch(list, ar, sg)
 		for rk in sg.rocks:
-			_queue_sprite(list, spr.isle_plain, rk.pos + Vector3.UP * float(rk.r) * 0.35, float(rk.r), float(rk.r) / 83.0 * 1.6, 0.0, amb, null, false, float(ISLE_TOP))
-		var ex: Array = sg.exit_gate()                              # the finish line: an EXIT hex gate
-		var xp := project(ex[0])
-		if xp.z > 1.0 and xp.z < light_end * 1.5:
-			list.append([xp.z, "gate", ex[0], -(ex[1] as Vector3), true, "EXIT", game.RAIL_BOX.x + 25.0])   # covers the whole lane
-	elif game.gate_center() != Vector3.INF:                           # the HEX GATE over the pool
-		var gp := project(game.gate_center())
-		if gp.z > 1.0 and gp.z < light_end * 1.5:
-			list.append([gp.z, "gate", game.gate_center(), game.gate_normal(), game.gate_open()])
+			if sg.zone == 2:
+				_queue_sprite(list, spr.isle_plain, rk.pos + Vector3.UP * float(rk.r) * 0.35, float(rk.r), float(rk.r) / 83.0 * 1.6, 0.0, amb, null, false, float(ISLE_TOP))
+			else:                                                   # cave boulders / space rocks
+				_queue_sprite(list, DfWeather.rock_sprites(), rk.pos, float(rk.r) + _t * 0.2, float(rk.r) / (9.3 * DfWeather.asteroid_sprites.m_per_px), 0.0, amb * (Color(0.75, 0.6, 0.55) if sg.zone == 0 else Color(0.85, 0.85, 1.0)))
+		_queue_segment_props(list, sg, amb)
+		if not sg.finale:
+			var ex: Array = sg.exit_gate()                              # the finish line: an EXIT hex gate
+			var xp := project(ex[0])
+			if xp.z > 1.0 and xp.z < light_end * 1.5:
+				list.append([xp.z, "gate", ex[0], -(ex[1] as Vector3), true, "EXIT", game.RAIL_BOX.x + 25.0])   # covers the whole lane
+	else:                                                             # a HEX GATE per zone (the label: its level)
+		_chunk_t.clear()
+		var gpts: Dictionary = game.gate_points()
+		for gz in gpts:
+			var gp := project(gpts[gz])
+			if gp.z > 1.0 and gp.z < light_end * 1.5:
+				list.append([gp.z, "gate", gpts[gz], game.gate_normal(gz), game.gate_open(gz), String(DfSegment.THEMES.get(gz, {}).get("name", "PORTAL"))])
 	if not world.fortress.is_empty() and not game.mill_done:          # THE MILLSTONE: sails + core
 		var sc2: Vector3 = game.mill_sail_center()
 		var nrm: Vector3 = game.mill_normal()
@@ -1676,6 +1879,18 @@ func _draw_units() -> void:
 				_draw_gate(ci, it[2], it[3], it[4], it[5] if it.size() > 5 else "PORTAL", it[6] if it.size() > 6 else 0.0)
 			"arch":
 				_draw_arch(ci, it[2], it[3])
+			"stal":
+				_draw_stal(ci, it[2], it[3], it[4], it[5], it[6])
+			"box":
+				_draw_box(ci, it[2], it[3], it[4], it[5], it[6], it[7])
+			"planet":
+				_draw_planet(ci, it[2])
+			"sun":
+				_draw_sun(ci, it[2], it[3])
+			"chunk":
+				_draw_chunk(ci, it[2], it[3], it[4])
+			"drill":
+				_draw_drill(ci, it[2])
 			"sail":                                                  # cloth panel on a timber arm + a dark hub
 				var pq2: Array = it[2]
 				var fa2 := _fade(pq2[0].z)
@@ -1873,7 +2088,7 @@ func _draw_flame(ci: CanvasItem, pl: DfPlane) -> void:
 			var a := TAU * i / n + _t * 3.0
 			var r := 1.7 * k * (1.9 if i % 2 == 0 else 0.9) * randf_range(0.8, 1.25)
 			spikes.append(c + Vector2(cos(a), sin(a)) * r)
-		ci.draw_colored_polygon(spikes, Color("1428c8", 0.75))
+		_fan(ci, c, spikes, Color("1428c8", 0.75))
 		var ring := fmod(_t * 3.5, 1.0)
 		ci.draw_arc(c, k * (1.4 + ring * 2.4), 0.0, TAU, 24, Color(0.0, 0.85, 1.0, 1.0 - ring), 1.0)
 	for layer in FLAME[stage]:
@@ -1889,7 +2104,23 @@ func _draw_flame(ci: CanvasItem, pl: DfPlane) -> void:
 			var p := c + d * r * jag
 			var along := maxf(0.0, d.dot(axis.normalized())) if axis.length() > 0.5 else 0.0
 			pts.append(p + axis * along * jag)
-		ci.draw_colored_polygon(pts, layer[2])
+		_fan(ci, c, pts, layer[2])
+
+## A star-shaped outline as a triangle fan from its centre: one call, no triangulation (the
+## flame's jagged outline can fold over itself; draw_colored_polygon then failed every frame).
+func _fan(ci: CanvasItem, c: Vector2, pts: PackedVector2Array, col: Color) -> void:
+	var n := pts.size()
+	if n < 3:
+		return
+	var verts := PackedVector2Array([c])
+	verts.append_array(pts)
+	var idx := PackedInt32Array()
+	for i in n:
+		idx.append_array([0, 1 + i, 1 + (i + 1) % n])
+	var cols := PackedColorArray()
+	cols.resize(n + 1)
+	cols.fill(col)
+	RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), idx, verts, cols)
 
 ## Super laser: a thick beam (glow, bright red edge, dark core, hot center) with
 ## 4 twisting strands. Width follows distance, so it is huge near the jet.

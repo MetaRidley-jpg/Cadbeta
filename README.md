@@ -444,3 +444,7 @@ Segment enemies now fly scripted lane paths (come, hold station, pincer, overtak
 ## T's sparkling green cards (2026-11-30)
 T: "Cards in 1.0 continue work" + "I understand yes portal reward".
 Clear a portal: pick 1 of 2 green cards (PERFECT: 1 of 3). 4 slots, 7 cards (Burst Gatling, Mag Slug, Swarm Rockets, Lance, Slingshot, Flares, Overcharge), each with a cost; they last one run. `docs/green-cards.md`.
+
+## A portal in every zone (2026-12-01)
+T (2026-12-01): "go portals" + "i want a city one and a cave one for sure" + "and a space one" + "cave ends with a big circle room of a big drill drilling into a sun like sphere peering through the rocks, more and more is uncovered as you circle, and eventually the rock explodes with a white flash and youre sent back unharmed" + "im not a fan of the arches though".
+Each zone has a hex gate to its own 40 s level: LAVA TUBES (ends in T's drill room), DEEP SPACE, CLOUD RIVER, SKYLINE. No arches. `docs/linear-segments.md`. Tests: dogfight 464.

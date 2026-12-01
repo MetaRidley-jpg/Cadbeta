@@ -26,7 +26,8 @@ uniform float fog_end = 2400.0;
 // the open sea already has per-weather colors; lava is light and ignores it
 uniform vec4 ambient : source_color = vec4(1.0, 1.0, 1.0, 1.0);
 // a LINEAR SEGMENT level (DfSegment, off the map): 1 = a sea of cloud in 3 hard bands
-uniform int seg_floor = 0;
+uniform int seg_floor = 0;           // 0 world, 1 cloud, 2 cave, 3 city, 4 space
+uniform float seg_ceil = 0.0;        // cave: the rock ceiling's height (0 = none)
 uniform vec4 seg_a : source_color = vec4(1.0, 0.82, 0.69, 1.0);
 uniform vec4 seg_b : source_color = vec4(0.95, 0.92, 1.0, 1.0);
 uniform vec4 seg_c : source_color = vec4(0.73, 0.65, 0.91, 1.0);
@@ -68,7 +69,25 @@ void fragment() {
 	vec2 pix = floor(UV * view_size) + 0.5;
 	vec2 s = pix - view_size * 0.5;
 	vec3 dir = normalize(cam_fwd * focal + cam_right * s.x - cam_up * s.y);
-	if (dir.y > -0.002) {
+	if (seg_floor == 4) {
+		// DEEP SPACE: no floor; the void, a nebula band, hard pixel stars
+		vec2 sp = floor(vec2(atan(dir.z, dir.x), asin(clamp(dir.y, -1.0, 1.0))) * 260.0);
+		float h = hash(sp);
+		float neb = sin(dir.x * 3.1 + dir.y * 5.3) + sin(dir.z * 4.7 - dir.y * 2.2);
+		vec3 c = neb > 1.1 ? seg_b.rgb : seg_a.rgb;
+		if (h > 0.996) { c = seg_c.rgb; } else if (h > 0.990) { c = mix(c, seg_c.rgb, 0.45); }
+		COLOR = vec4(c, 1.0);
+	} else if (dir.y > -0.002 && seg_ceil > 0.0) {
+		// CAVE: a rock ceiling (the floor's bands, darker), fogged to the cave dark
+		float tc = (seg_ceil - cam_pos.y) / max(dir.y, 0.0005);
+		vec3 hc = cam_pos + dir * tc;
+		vec2 cq = floor(hc.xz / 9.0);
+		float n = hash(floor(cq / 3.0)) + 0.35 * hash(cq);
+		vec3 cc = n < 0.55 ? sky_top.rgb : (n < 1.0 ? sky_mid.rgb : horizon.rgb);
+		float ck = clamp(tc / fog_end, 0.0, 1.0);
+		cc = mix(cc, fog.rgb, fog.a * ck);
+		COLOR = vec4(cc, 1.0);
+	} else if (dir.y > -0.002) {
 		// sky: flat bands, no gradients
 		float e = dir.y;
 		vec3 c = e < 0.05 ? horizon.rgb : (e < 0.22 ? sky_mid.rgb : sky_top.rgb);
@@ -76,7 +95,28 @@ void fragment() {
 	} else {
 		float t = cam_pos.y / -dir.y;
 		vec3 hit = cam_pos + dir * t;
-		if (seg_floor == 1) {
+		if (seg_floor == 2) {
+			// CAVE floor: basalt slabs, warm rock, glowing lava cracks that pulse
+			vec2 cq = floor(hit.xz / 7.0);
+			float n = hash(floor(cq / 4.0)) + 0.3 * hash(cq);
+			vec3 cc = n < 0.7 ? seg_a.rgb : seg_b.rgb;
+			float crack = abs(sin(hit.x * 0.021 + sin(hit.z * 0.013) * 2.0) + sin(hit.z * 0.017));
+			if (crack < 0.06) { cc = mix(seg_c.rgb, vec3(1.0, 0.85, 0.3), step(0.5, hash(cq + floor(TIME * 4.0)))); }
+			float ck = clamp(t / fog_end, 0.0, 1.0);
+			cc = mix(cc, fog.rgb, fog.a * ck);
+			COLOR = vec4(cc, 1.0);
+		} else if (seg_floor == 3) {
+			// CITY streets: a block grid, road paint dashes, dark lots
+			vec2 g = mod(hit.xz, 140.0);
+			bool road = g.x < 22.0 || g.y < 22.0;
+			vec3 cc = road ? seg_a.rgb : seg_b.rgb;
+			if (road && ((g.x > 10.0 && g.x < 12.0 && mod(hit.z, 14.0) < 7.0) || (g.y > 10.0 && g.y < 12.0 && mod(hit.x, 14.0) < 7.0))) { cc = seg_c.rgb; }
+			if (!road && hash(floor(hit.xz / 140.0)) > 0.6 && mod(g.x, 12.0) < 2.0) { cc = mix(cc, seg_a.rgb, 0.5); }
+			float ck = clamp(t / fog_end, 0.0, 1.0);
+			cc = mix(cc, fog.rgb, fog.a * ck * ck);
+			cc = mix(cc, horizon.rgb, smoothstep(0.75, 1.0, ck));
+			COLOR = vec4(cc, 1.0);
+		} else if (seg_floor == 1) {
 			vec2 cq = floor(hit.xz / 6.0);
 			float n = sin(cq.x * 0.045 + TIME * 0.25) + sin(cq.y * 0.031 + cq.x * 0.01 + TIME * 0.6) + 0.5 * sin((cq.x - cq.y) * 0.08 + TIME * 0.7);
 			vec3 cc = n < -0.9 ? seg_c.rgb : (n < 0.7 ? seg_b.rgb : seg_a.rgb);
