@@ -1662,6 +1662,25 @@ func _ready() -> void:
 	check(df._enemy_target(cd_f) == df.player, "the flares burn out: they find you again")
 	df.start(3)
 	check(df.cards.is_empty() and df.card_offer.is_empty(), "cards last one run (a new match clears them)")
+	# T (2026-12-01): "lots of issues with the instance after warping back bosses bug out"
+	df.start(6)
+	df.state = "wave"
+	df._spawn_boss()
+	var in_boss: DfPlane = df.boss
+	var in_hp: float = in_boss.hp
+	var in_n: int = df.enemies.size()
+	df.state = "break"
+	df._timer = 0.2
+	var in_wave: int = df.wave
+	df._enter_rail(DfWorld.SKY_ZONE)
+	check(not df.enemies.has(in_boss) and df._world_enemies.has(in_boss), "in a segment the open world waits: the boss is put aside, not wiped")
+	for in_i in 60:
+		df.sim_step(1.0 / 30.0)
+	check(df.wave == in_wave and df._timer > 0.0, "the world's wave timer pauses inside a segment (no wave spawns into it)")
+	df.rail_s = df.rail_total() + 1.0
+	df._rail_tick(0.1)
+	df.card_offer = []
+	check(not df.rail_on and df.enemies.has(in_boss) and df.boss == in_boss and in_boss.alive and in_boss.hp == in_hp and df.enemies.size() >= in_n, "warped back: the boss is there as it was (and can be hit)")
 	# 1.0 ITEM 4: THE RAINBOW GATE
 	df.start(4)
 	df.state = "wave"

@@ -159,6 +159,10 @@ var weather: DfWeather
 var fx: DfFx
 var player: DfPlane
 var enemies: Array = []
+## T (2026-12-01): "lots of issues with the instance after warping back bosses bug out". A segment
+## is an INSTANCE: on the way in, the open world's enemies (bosses too) are put aside here and the
+## world's wave timers + boss triggers pause; on the way out they come back as they were.
+var _world_enemies: Array = []
 var ships: Array = []           # {node, pos, hp, alive, cd, bob}
 var projectiles: Array = []     # {p, v, life, kind, dmg}
 var state := "idle"             # idle, intro, wave, break, crash, over
@@ -387,6 +391,7 @@ func start(seed_value := -1) -> void:
 	# segment: the crash ends the match, but rail_on / seg used to survive into the next one.
 	rail_on = false
 	seg = null
+	_world_enemies = []
 	ko_combo = 0
 	ko_cheers = 0
 	_ko_last_t = -INF
@@ -1148,7 +1153,8 @@ func _enter_rail(z := -1) -> void:
 	seg_spawned = 0
 	seg_kills = 0
 	rail_result = ""
-	enemies.clear()
+	_world_enemies = enemies                       # the open world waits (bosses keep their state)
+	enemies = []
 	projectiles.clear()
 	_white_flash = maxf(_white_flash, 0.8)
 	Sfx.play("power_up", -4.0, 0.0)
@@ -1442,7 +1448,11 @@ func _exit_rail() -> void:
 	Game.add_marrow(got)
 	rail_result = ("%d/%d DOWN · " % [down, seg_spawned] if seg != null else "") + ("PERFECT! " if perfect else "") + "+%d MARROW" % got
 	seg_clear_at = sim_time
-	enemies.clear()
+	enemies = []                                   # the segment's own are gone...
+	for we in _world_enemies:                      # ...the open world's come back, bosses included
+		if we.alive:
+			enemies.append(we)
+	_world_enemies = []
 	projectiles.clear()
 	seg = null
 	if gate_center(_seg_zone) != Vector3.INF:     # teleported back: out through the gate, the way you went in
@@ -1661,11 +1671,11 @@ func sim_step(dt: float) -> void:
 	if (demo == "" or demo == "dragon") and state in ["wave", "break"] and dragon == null and not dragon_done and not rail_on:
 		if player.position.distance_to(dragon_lair()) < DfDragon.SPOT:
 			_dragon_spawn()
-	if (demo == "" or demo == "mill") and state in ["wave", "break"] and mill == null and not mill_done and not world.fortress.is_empty():
+	if (demo == "" or demo == "mill") and state in ["wave", "break"] and mill == null and not mill_done and not world.fortress.is_empty() and not rail_on:
 		var mb: Vector3 = world.fortress.pos
 		if DfWorld.zone_of(player.position) == DfWorld.SKY_ZONE and Vector2(player.position.x - mb.x, player.position.z - mb.z).length() < MILL_SPOT:
 			_mill_spawn()
-	if (demo == "" or demo == "queen") and state in ["wave", "break"] and queen == null and not queen_done:
+	if (demo == "" or demo == "queen") and state in ["wave", "break"] and queen == null and not queen_done and not rail_on:
 		if hive_kills >= QUEEN_TRIGGER_KILLS or Vector2(player.position.x - world.mound.pos.x, player.position.z - world.mound.pos.z).length() < QUEEN_TRIGGER_DIST:
 			_queen_hatch()
 	if demo == "" and state in ["wave", "break"]:       # radio: zone changes (T: the text box carries the dogfight)
@@ -1687,11 +1697,13 @@ func sim_step(dt: float) -> void:
 	_zaps_step(dt)
 	match state:
 		"intro":
-			_timer -= dt
+			if not rail_on:                       # the open world waits while you are in a segment
+				_timer -= dt
 			if _timer <= 0.0:
 				_next_wave()
 		"break":
-			_timer -= dt
+			if not rail_on:
+				_timer -= dt
 			if _timer <= 0.0:
 				_next_wave()
 		"crash":
