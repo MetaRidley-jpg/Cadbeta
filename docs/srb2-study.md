@@ -32,3 +32,9 @@ T (2026-12-01): "All of the above make sure 5 is done consistently across the wh
   - **Our own pixel font**: `tools/ui/make_pixel_font.py` -> `art/ui/pixel_font.png/.fnt` (5x7, proportional, 98 glyphs, whole-number scaling only). No third-party font.
   - `DfPix`: `font()`, `size()` (text at whole multiples: 27 / 54 / 81 UI units = 9 / 18 / 27 px), `w()` (lines in whole pixels), `snap()`. Label outlines became 1 px dark shadows (a bitmap font has no outline). KO badge and card pick scale in whole HUD pixels; card text rows in text-line units. The gate labels in the world use the font at 1 px = 1 world px.
 - Tests: dogfight 482 (the HUD layer, the font, the snapping, the pop-up layer in landscape and back in portrait).
+
+## Built: islands as geometry (2026-12-01)
+T (2026-12-01): "All of the above" (SRB2 study item 1: big things are geometry, not sprites).
+- **Floating islands are GEOMETRY** (`DfRender._queue_isle3d / _draw_isle3d`): the old voxel shape (`_isle_model`) rebuilt as projected faces: a flat grass top (rock rim, two greens, a stone path; drawn only from above), an underside cone in chunky alternating rock bands (sun-lit / shaded sides), the mine path winding round, tunnel mouths; the windmill's stone tower + wooden cap; the portal island's basin ring + 3 cottages with red roofs (`_draw_box_c`). Back faces skipped, one batched call per island, 10 x 3 faces when far (16 x 5 near). Sky isles, the Millstone's island, Cloud River's isles and rocks.
+- They NEVER snap between baked angles (the "jarring" islands). The 4 island atlases are gone (~600 KB less to download).
+- Cost: ~+0.4 ms script in the Millstone fight (desktop).

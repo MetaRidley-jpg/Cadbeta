@@ -13,6 +13,7 @@ Order = what I do next, top first. **P0** blocks shipping or is T's direct ask. 
 ## P0: now
 0a. ✅ **Widescreen first + HUD pass** (2026-11-30): PC wide, rotate cover on upright phones, wide cluster (map + hexes above, bars below), touch buttons 1.3 / 0.8 / none on PC, hex panel on T's design. T: phone-test sideways.
 0c. ✅ **Hex gate + 40 s segment levels + island bobble fix** (2026-11-30, `docs/linear-segments.md`). T: phone-test the gate, CLOUD RIVER, and the full-screen fix (or Add to Home Screen).
+0o. ✅ **Islands as geometry** (no angle snaps). T: judge the low-poly look; T's tiles / colours can replace the bands.
 0n. ✅ **SRB2 set + the pixel-true HUD** (`docs/srb2-study.md`). Next: islands as geometry.
 0m. ✅ **Smooth motion: a fixed 30 Hz game clock + camera** (`docs/motion.md`). T: compare `?fps=60` on the phone; choose sprite smooth vs crisp.
 0l. ✅ **Segment instance fix + performance pass** (bosses survive a segment; sort, trails, koi). T: replay with `?prof`.

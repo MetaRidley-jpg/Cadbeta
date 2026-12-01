@@ -99,10 +99,7 @@ static func bake_all() -> void:
 	spr["hydra"] = DfSprites.bake_art("hydra", _hydra_model, 16, [8, 25, 50, 80], 1.4)
 	spr["mound"] = DfSprites.bake_art("mound", _mound_model, 1, [2, 12, 25, 45, 75], 4.0)
 	# slice 16z sky isles (placeholders; T redraws later). Island models are 26 px radius.
-	spr["isle_plain"] = DfSprites.bake_art("isle_plain", func(): return _isle_model(""), ISLE_YAWS, ISLE_ELEVS, 3.2)
-	spr["isle_windmill"] = DfSprites.bake_art("isle_windmill", func(): return _isle_model("windmill"), ISLE_YAWS, ISLE_ELEVS, 3.2)
-	spr["isle_portal"] = DfSprites.bake_art("isle_portal", func(): return _isle_model("portal"), ISLE_YAWS, ISLE_ELEVS, 3.2)
-	spr["isle_sniper"] = DfSprites.bake_art("isle_sniper", func(): return _isle_model("sniper"), ISLE_YAWS, ISLE_ELEVS, 3.2)
+	# the floating islands are GEOMETRY now (`_draw_isle3d`); `_isle_model` stays as the shape reference
 	spr["blades"] = DfSprites.bake_art("blades", _blades_model, 1, [0], 1.6)
 	spr["sniper"] = DfSprites.bake_art("sniper", _sniper_model, 8, [8, 25, 50, 80], 1.4)
 	spr["egg"] = DfSprites.bake_art("egg", _egg_model, 1, [2, 12, 25, 45, 75], 2.0)
@@ -1068,11 +1065,10 @@ func _draw_dragon_beam(ci: CanvasItem) -> void:
 
 ## One floating island (open world or a segment), pinned at its top surface.
 func _queue_isle(list: Array, isl: Dictionary, amb: Color) -> void:
-	var ik: String = "isle_" + (String(isl.kind) if isl.kind != "plain" else "plain")
-	if isl.kind == "fortress":
-		ik = "isle_windmill"                                       # THE MILLSTONE's island (its sails: below)
 	var sc: float = float(isl.r) / 83.0                             # model radius 26 px x 3.2 m
-	_queue_sprite(list, spr[ik], isl.pos, float(isl.yaw), sc * 1.0, 0.0, amb, null, false, float(ISLE_TOP))   # pinned at the top surface
+	# SRB2 study (T 2026-12-01: "All of the above"): BIG things are GEOMETRY, not sprites. A sprite
+	# snapped between its 16 baked angles (the "jarring" islands); real geometry never snaps.
+	_queue_isle3d(list, isl.pos, float(isl.r), float(isl.r) * 30.0 / 26.0, String(isl.kind), float(isl.yaw), amb)
 	if isl.kind == "windmill":                                       # blades turn (screen rotation)
 		var hub: Vector3 = isl.pos + Vector3(0.0, 44.0 * sc, 0.0) + Vector3(sin(float(isl.yaw)), 0, cos(float(isl.yaw))) * 6.0 * sc
 		_queue_sprite(list, spr.blades, hub - Vector3.UP * 14.0 * sc, 0.0, sc, _t * 1.4, amb)
@@ -1080,6 +1076,156 @@ func _queue_isle(list: Array, isl: Dictionary, amb: Color) -> void:
 		var pp := project(isl.pos + Vector3.UP * 1.5)
 		if pp.z > 1.0 and pp.z < light_end:
 			list.append([pp.z - 2.0, "pool", isl, pp])
+
+## FLOATING ISLANDS AS GEOMETRY. The same shape as the old voxel model (`_isle_model`): a flat
+## grass top (rock rim, a stone path), an underside cone (R x t^0.6) in chunky alternating rock
+## bands with the mine path winding round and dark tunnel mouths; the windmill's stone tower; the
+## portal island's basin + 3 cottages. Faces that look away are skipped; the top only from above.
+## One batched triangle call per island (+ the props' boxes). Far islands use fewer faces.
+const ISLE_ROCK := Color("6b5a4a")
+const ISLE_ROCK_D := Color("4a3c32")
+const ISLE_GRASS := Color("4fae4a")
+const ISLE_GRASS_D := Color("3a8a3c")
+const ISLE_STONE := Color("a8a49c")
+const ISLE_WOOD := Color("8a5a32")
+const ISLE_DARK := Color("1a1410")
+func _queue_isle3d(list: Array, top: Vector3, r: float, depth: float, kind: String, yaw: float, amb: Color) -> void:
+	var pr := project(top + Vector3.DOWN * depth * 0.4)
+	if pr.z <= 2.0 or pr.z > fog_end * 1.05:
+		return
+	if not on_screen(Vector2(pr.x, pr.y), focal / pr.z * r * 1.6 + 8.0):
+		return
+	list.append([pr.z, "isle3d", top, r, depth, kind, yaw, amb])
+
+func _draw_isle3d(ci: CanvasItem, top: Vector3, r: float, depth: float, kind: String, yaw: float, amb: Color) -> void:
+	var zc := project(top).z
+	var fa := step_alpha(_fade(zc))
+	if fa <= 0.0:
+		return
+	var far := zc > 1400.0
+	var ns := 10 if far else 16                       # segments round
+	var nr := 3 if far else 5                         # rings down
+	var sun := Vector3(-0.5, 0.0, -0.6).normalized()  # light from one side: chunky lit / shaded faces
+	# the rings (t = 1 at the top rim, 0 at the tip)
+	var rings: Array = []
+	for k in nr + 1:
+		var t := 1.0 - float(k) / nr
+		var rr := r * pow(t, 0.6)
+		var yy := top.y - depth * (1.0 - t)
+		var ring: Array = []
+		for sgi in ns:
+			var a := yaw + TAU * sgi / ns
+			ring.append(Vector3(top.x + cos(a) * rr, yy, top.z + sin(a) * rr))
+		rings.append(ring)
+	var pts: Array = []
+	for ring in rings:
+		var pr: Array = []
+		for p in ring:
+			pr.append(project(p))
+		pts.append(pr)
+	for k in nr:                                      # the underside: quads between rings
+		var y0: float = (rings[k][0] as Vector3).y
+		for sgi in ns:
+			var j := (sgi + 1) % ns
+			var p0: Vector3 = rings[k][sgi]
+			var p1: Vector3 = rings[k][j]
+			var p2: Vector3 = rings[k + 1][j]
+			var mid := (p0 + p1 + p2) / 3.0
+			var rad := Vector3(mid.x - top.x, 0.0, mid.z - top.z).normalized()
+			var n := (rad + Vector3.DOWN * 0.45).normalized()
+			if n.dot(cam_pos - mid) <= 0.0:
+				continue
+			var q0: Vector3 = pts[k][sgi]
+			var q1: Vector3 = pts[k][j]
+			var q2: Vector3 = pts[k + 1][j]
+			var q3: Vector3 = pts[k + 1][sgi]
+			if q0.z <= 1.0 or q1.z <= 1.0 or q2.z <= 1.0 or q3.z <= 1.0:
+				continue
+			var ang := yaw + TAU * (sgi + 0.5) / ns
+			var c := ISLE_ROCK if (k + sgi / 2) % 2 == 0 else ISLE_ROCK_D      # chunky bands
+			var spiral := fposmod((ang - yaw) * 4.0 - (top.y - y0) / depth * 13.0, TAU)
+			if k > 0 and k < nr - 1 and spiral < 0.6:
+				c = ISLE_WOOD                                                  # the mine path winding round
+			elif k == 2 and sgi % 5 == 1:
+				c = ISLE_DARK                                                  # a tunnel mouth
+			if rad.dot(sun) > 0.25:
+				c = c.lightened(0.12)
+			elif rad.dot(sun) < -0.25:
+				c = c.darkened(0.18)
+			c = Color(c * amb, fa)
+			_qb_quad(Vector2(q0.x, q0.y), Vector2(q1.x, q1.y), Vector2(q2.x, q2.y), Vector2(q3.x, q3.y), c, c, c, c)
+	_qb_flush(ci)
+	if cam_pos.y > top.y:                             # the top, seen from above
+		var cp := project(top)
+		if cp.z > 1.0:
+			var rim := PackedVector2Array()
+			var grass := PackedVector2Array()
+			var ok := true
+			for sgi in ns:
+				var q: Vector3 = pts[0][sgi]
+				if q.z <= 1.0:
+					ok = false
+					break
+				rim.append(Vector2(q.x, q.y))
+				var a2 := yaw + TAU * sgi / ns
+				var g := project(top + Vector3(cos(a2), 0.0, sin(a2)) * r * 0.9)
+				grass.append(Vector2(g.x, g.y))
+			if ok:
+				var c0 := Vector2(cp.x, cp.y)
+				_fan(ci, c0, rim, Color(ISLE_ROCK * amb, fa))
+				_fan(ci, c0, grass, Color(ISLE_GRASS * amb, fa))
+				var inner := PackedVector2Array()                      # a darker inner disc: two greens
+				for sgi in ns:
+					var a3 := yaw + TAU * sgi / ns + 0.3
+					var g2 := project(top + Vector3(cos(a3), 0.0, sin(a3)) * r * 0.55 + Vector3(r * 0.12, 0, 0))
+					inner.append(Vector2(g2.x, g2.y))
+				_fan(ci, c0 + (inner[0] - inner[0]), inner, Color(ISLE_GRASS_D * amb, fa))
+				var pa := project(top + Vector3(cos(yaw + 0.3), 0.0, sin(yaw + 0.3)) * r * 0.85)     # the stone path
+				var pb := project(top - Vector3(cos(yaw + 0.3), 0.0, sin(yaw + 0.3)) * r * 0.85)
+				if pa.z > 1.0 and pb.z > 1.0:
+					ci.draw_line(Vector2(pa.x, pa.y), Vector2(pb.x, pb.y), Color(ISLE_STONE * amb, fa), maxf(1.0, focal / cp.z * r * 0.07))
+	var k1 := r / 26.0                                # model px -> m
+	match kind:
+		"windmill", "fortress":
+			var tc := top + Vector3.UP * 7.5 * k1
+			_draw_box_c(ci, tc, Vector3(4.0 * k1, 0, 0), Vector3(0, 7.5 * k1, 0), Vector3(0, 0, 4.0 * k1), ISLE_STONE * amb, Color("8e8a82") * amb, fa)
+			_draw_box_c(ci, top + Vector3.UP * 15.5 * k1, Vector3(3.2 * k1, 0, 0), Vector3(0, 0.6 * k1, 0), Vector3(0, 0, 3.2 * k1), ISLE_WOOD * amb, ISLE_WOOD.darkened(0.3) * amb, fa)
+		"portal":
+			var ring := PackedVector2Array()
+			for sgi in 12:
+				var a4 := TAU * sgi / 12.0
+				var q4 := project(top + Vector3(cos(a4), 0.05, sin(a4)) * 7.5 * k1)
+				if q4.z <= 1.0:
+					ring.clear()
+					break
+				ring.append(Vector2(q4.x, q4.y))
+			if ring.size() == 12:
+				ring.append(ring[0])
+				ci.draw_polyline(ring, Color(ISLE_STONE * amb, fa), maxf(1.0, focal / zc * 1.5 * k1))
+			for hk in 3:                                                   # 3 cottages, red roofs
+				var a5 := TAU * hk / 3.0 + 0.6 + yaw
+				var hc := top + Vector3(cos(a5), 0.0, sin(a5)) * 15.0 * k1
+				_draw_box_c(ci, hc + Vector3.UP * 2.0 * k1, Vector3(3.0 * k1, 0, 0), Vector3(0, 2.0 * k1, 0), Vector3(0, 0, 3.0 * k1), Color("e8dcc0") * amb, Color("c8bca0") * amb, fa)
+				_draw_box_c(ci, hc + Vector3.UP * 5.0 * k1, Vector3(3.3 * k1, 0, 0), Vector3(0, 1.0 * k1, 0), Vector3(0, 0, 3.3 * k1), Color("b8302c") * amb, Color("8a2020") * amb, fa)
+
+## A box with explicit colours (top / sides lit from one side), drawn face by face (visible only).
+func _draw_box_c(ci: CanvasItem, c: Vector3, ax: Vector3, ay: Vector3, az: Vector3, col: Color, col_d: Color, fa: float) -> void:
+	var faces := [[ay, ax, az, col.lightened(0.12)], [ax, ay, az, col], [-ax, ay, az, col_d], [az, ay, ax, col_d], [-az, ay, ax, col]]
+	for f in faces:
+		var n: Vector3 = f[0]
+		var fc := c + n
+		if (cam_pos - fc).dot(n) <= 0.0:
+			continue
+		var u: Vector3 = f[1]
+		var v: Vector3 = f[2]
+		var q := PackedVector2Array()
+		for cs in [[-1, -1], [1, -1], [1, 1], [-1, 1]]:
+			var pv := project(fc + u * float(cs[0]) + v * float(cs[1]))
+			if pv.z <= 1.0:
+				return
+			q.append(Vector2(pv.x, pv.y))
+		var cc: Color = Color(f[3], fa)
+		ci.draw_primitive(q, PackedColorArray([cc, cc, cc, cc]), PackedVector2Array())
 
 ## THE HEX GATE (T's portal: a hexagon, mint green + blue, grey frame). Upright, facing you,
 ## a light column down to the pool so it reads from far away. Closed (grey, no swirl) once cleared.
@@ -1757,7 +1903,7 @@ func _draw_units() -> void:
 			_queue_arch(list, ar, sg)
 		for rk in sg.rocks:
 			if sg.zone == 2:
-				_queue_sprite(list, spr.isle_plain, rk.pos + Vector3.UP * float(rk.r) * 0.35, float(rk.r), float(rk.r) / 83.0 * 1.6, 0.0, amb, null, false, float(ISLE_TOP))
+				_queue_isle3d(list, rk.pos + Vector3.UP * float(rk.r) * 0.35, float(rk.r) * 1.3, float(rk.r) * 1.5, "plain", float(rk.r), amb)
 			else:                                                   # cave boulders / space rocks
 				_queue_sprite(list, DfWeather.rock_sprites(), rk.pos, float(rk.r) + _t * 0.2, float(rk.r) / (9.3 * DfWeather.asteroid_sprites.m_per_px), 0.0, amb * (Color(0.75, 0.6, 0.55) if sg.zone == 0 else Color(0.85, 0.85, 1.0)))
 		_queue_segment_props(list, sg, amb)
@@ -2082,6 +2228,8 @@ func _draw_units() -> void:
 				_draw_arch(ci, it[2], it[3])
 			"stal":
 				_draw_stal(ci, it[2], it[3], it[4], it[5], it[6])
+			"isle3d":
+				_draw_isle3d(ci, it[2], it[3], it[4], it[5], it[6], it[7])
 			"box":
 				_draw_box(ci, it[2], it[3], it[4], it[5], it[6], it[7])
 			"planet":

@@ -464,3 +464,7 @@ A fixed 30 Hz game clock (the display locked to it), frame-rate-independent came
 ## SRB2 set + pixel-true HUD (2026-12-01)
 T (2026-12-01): "All of the above make sure 5 is done consistently across the whole hud".
 Sub-pixel sprites, 10 % alpha steps, boost afterimages, a trailing camera; the whole HUD (radio box, cards, touch buttons included) draws at the world's pixel size with our own pixel font. `docs/srb2-study.md`. Tests: dogfight 482.
+
+## Islands as geometry (2026-12-01)
+T (2026-12-01): "All of the above" (SRB2 study item 1: big things are geometry, not sprites).
+The floating islands are real 3D faces now (no sprite angle snaps), same shape and colours. `docs/srb2-study.md`.
