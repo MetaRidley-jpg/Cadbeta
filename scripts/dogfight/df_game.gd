@@ -1071,6 +1071,12 @@ func rail_point(s: float) -> Vector3:
 	var l1 := rail_len[i]
 	return rail_pts[i - 1].lerp(rail_pts[i], clampf((s - l0) / maxf(0.01, l1 - l0), 0.0, 1.0))
 
+## The rail's speed now: slower in the cave's drill room (T: "its slower sequence").
+func rail_speed() -> float:
+	if seg != null and seg.finale and rail_s > seg.lane_len:
+		return RAIL_SPEED * DfSegment.ROOM_SPEED_K
+	return RAIL_SPEED
+
 func rail_total() -> float:
 	return rail_len[rail_len.size() - 1] if not rail_len.is_empty() else 0.0
 
@@ -1091,6 +1097,7 @@ func _enter_rail(z := -1) -> void:
 	rail_off = Vector2.ZERO
 	rail_kills0 = kills
 	_shell_broken = 0
+	_pack_next = 0
 	_finale_said = false
 	_rail_spawn_t = 1.5
 	_seg_next = 0
@@ -1105,7 +1112,7 @@ func _enter_rail(z := -1) -> void:
 	Game.radio_say("Through the gate. %s. Stay in the lane, pilot." % seg.theme.name)
 
 func _rail_move(dt: float) -> void:
-	rail_s += RAIL_SPEED * dt
+	rail_s += rail_speed() * dt
 	var s2 := minf(rail_s, rail_total())
 	var p := rail_point(s2)
 	var t := (rail_point(minf(s2 + 6.0, rail_total())) - p)
@@ -1132,7 +1139,7 @@ func _rail_move(dt: float) -> void:
 	var look := (t + right * player.turn * 0.25 + up * player.pitch_in * 0.2).normalized()
 	if seg != null and seg.finale and rail_s > seg.lane_len:      # T's drill room: face in, toward the sun
 		var k_in := clampf((rail_s - seg.lane_len) / 250.0, 0.0, 1.0)
-		look = (look + right * 2.2 * k_in).normalized()
+		look = (look + right * 1.0 * k_in).normalized()      # the sun on the right, the packs ahead
 	player.basis = Basis.looking_at(look, Vector3.UP) * Basis(Vector3(0, 0, -1), -player.turn * 0.6 + roll_a)
 	_rail_hit_cd = maxf(0.0, _rail_hit_cd - dt)
 	var rock := seg.hit(np, 3.0) if seg != null else world.sky_hit(np, 3.0)
@@ -1143,6 +1150,7 @@ func _rail_move(dt: float) -> void:
 		_shake = maxf(_shake, 0.6)
 
 var _shell_broken := 0                       # finale: chunks broken so far
+var _pack_next := 0                          # finale: the next pack in DfSegment.ROOM_PACKS
 var _finale_said := false
 func _rail_tick(dt: float) -> void:
 	if seg != null:                                   # the segment's own spawn list (Star Fox style)
@@ -1196,15 +1204,21 @@ func _finale_tick(dt: float) -> void:
 	if not _finale_said:
 		_finale_said = true
 		enemies.clear()
+		_pack_next = 0
 		Game.radio_say("What IS that? They're drilling into a SUN. Circle it, pilot.")
 		Sfx.play("impact_rumble", -2.0, 0.0)
+	var in_room := (rail_s - seg.lane_len) / (RAIL_SPEED * DfSegment.ROOM_SPEED_K)
+	while _pack_next < DfSegment.ROOM_PACKS.size() and in_room >= float(DfSegment.ROOM_PACKS[_pack_next][0]):
+		var pk: Array = DfSegment.ROOM_PACKS[_pack_next]
+		_seg_spawn([0.0, "pack", pk[1], pk[2], pk[3]])     # T: "enemies hover and attack you in packs"
+		_pack_next += 1
 	var want := int((1.0 - seg.shell_left(rail_s)) * DfSegment.SHELL_N)
 	while _shell_broken < want:
 		_shell_broken += 1
 		Sfx.play("crunch", -8.0, 0.15)
 		_shake = maxf(_shake, 0.25)
 	if rng.randf() < dt * 30.0:                       # drill sparks
-		var tipp: Vector3 = seg.room_c + Vector3.UP * DfSegment.SUN_R * 0.95
+		var tipp: Vector3 = seg.room_c + Vector3.UP * DfSegment.SUN_R * 0.97
 		fx.puff(tipp, Color("ffd23f") if rng.randf() < 0.5 else Color("fff1c2"), 1.4, 0.4, 0.7,
 			Vector3(rng.randf_range(-1, 1), rng.randf_range(0.2, 1.2), rng.randf_range(-1, 1)) * 70.0, 60.0, 6.0)
 	if seg.shell_left(rail_s) <= 0.0 and int(sim_time * 4.0) % 2 == 0:
@@ -1222,7 +1236,7 @@ func _finale_burst() -> void:
 
 func _seg_spawn(ev: Array) -> void:
 	var form := String(ev[1])
-	var s0 := clampf(rail_s + (-260.0 if form == "tail" else DfSegment.AHEAD), 0.0, seg.total())
+	var s0 := clampf(rail_s + (-260.0 if form == "tail" else (DfSegment.PACK_AHEAD if form == "pack" else DfSegment.AHEAD)), 0.0, seg.total())
 	var fr0: Array = seg.frame_at(s0)
 	for f in seg.formation(ev, rail_s, RAIL_BOX, rng):
 		var e := DfPlane.new()
@@ -1252,6 +1266,11 @@ func _seg_spawn(ev: Array) -> void:
 			mode = "pincer"
 			e.set_meta2("tx", signf(lx) * rng.randf_range(0.25, 0.8) * RAIL_BOX.x)
 			e.set_meta2("ty", clampf(ly, -RAIL_BOX.y, RAIL_BOX.y) * 0.6)
+		elif form == "pack":                           # the drill room: hover ahead, attack, then go
+			mode = "station"
+			e.set_meta2("st_off", d.dot(fr0[1]))
+			e.set_meta2("st_t", DfSegment.PACK_HOLD)
+			e.set_meta2("pack", true)
 		elif e.kind == "fighter":
 			mode = "station"
 			e.set_meta2("st_off", d.dot(fr0[1]))       # keeps the V's shape while it holds station
@@ -1304,7 +1323,7 @@ func _seg_enemy_step(e: DfPlane, dt: float) -> bool:
 			pass
 		"come":
 			rs -= SEG_CLOSE * dt
-			if e.kind == "kamikaze" and not flared(e):
+			if (e.kind == "kamikaze" or e.get_meta2("pack", false)) and not flared(e):
 				lx = move_toward(lx, rail_off.x, SEG_HOME * dt)
 				ly = move_toward(ly, rail_off.y, SEG_HOME * dt)
 			elif e.kind == "drone":
@@ -1315,8 +1334,8 @@ func _seg_enemy_step(e: DfPlane, dt: float) -> bool:
 				rs = want                                  # flies with you, facing you
 				lx += sin(age * 1.6 + ph) * 14.0 * dt
 				ly += cos(age * 1.3 + ph) * 8.0 * dt
-				if mt > SEG_STATION_T:
-					mode = "leave"
+				if mt > float(e.get_meta2("st_t", SEG_STATION_T)):
+					mode = "come" if (e.get_meta2("pack", false) and e.kind != "fighter") else "leave"   # pack drones dive at you
 					mt = 0.0
 			else:
 				rs -= SEG_CLOSE * dt

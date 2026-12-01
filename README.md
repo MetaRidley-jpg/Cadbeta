@@ -447,4 +447,4 @@ Clear a portal: pick 1 of 2 green cards (PERFECT: 1 of 3). 4 slots, 7 cards (Bur
 
 ## A portal in every zone (2026-12-01)
 T (2026-12-01): "go portals" + "i want a city one and a cave one for sure" + "and a space one" + "cave ends with a big circle room of a big drill drilling into a sun like sphere peering through the rocks, more and more is uncovered as you circle, and eventually the rock explodes with a white flash and youre sent back unharmed" + "im not a fan of the arches though".
-Each zone has a hex gate to its own 40 s level: LAVA TUBES (ends in T's drill room), DEEP SPACE, CLOUD RIVER, SKYLINE. No arches. `docs/linear-segments.md`. Tests: dogfight 464.
+Each zone has a hex gate to its own 40 s level: LAVA TUBES (ends in T's drill room), DEEP SPACE, CLOUD RIVER, SKYLINE. No arches. Cave pass 2: hex tunnel, a huge sun dome buried in the floor, beacons, packs in a slower drill room. `docs/linear-segments.md`. Tests: dogfight 467.

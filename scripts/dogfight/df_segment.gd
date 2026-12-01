@@ -57,21 +57,37 @@ const DROP_EVERY := 300.0            # cave: m between dropping stalactites
 const DROP_TELL := 1.0               # s of shake before it falls
 const DROP_WAKE := 320.0             # m ahead of you: it starts to shake
 const DROP_G := 140.0                # m/s^2 fall
-const DROP_LEN := 46.0               # m long
-const DROP_R := 8.0                  # m hit radius
+const DROP_LEN := 26.0               # m long (T: "smaller spikes")
+const DROP_R := 6.0                  # m hit radius
 const BRIDGE_EVERY := 330.0          # city: m between sky bridges
 const BRIDGE_T := 9.0                # m thick (half: 4.5)
 const ROID_EVERY := 210.0            # space: m between drifting asteroids
 const ROID_DRIFT := 38.0             # m/s across the lane
-const FINALE_S := 13.0               # cave: s of the circle round the sphere
-const ROOM_R := 300.0                # m: the circle you fly
-const SUN_R := 75.0                  # m: the sphere (its foot sits on the cave floor)
-const SHELL_N := 26                  # rock chunks on the sphere
+## T (2026-12-01): "tighter hexagon tunnel smaller spikes, bigger longer driller, thicker metal pipe
+## connector ... its slower sequence and enemies hover and attack you in packs" + "sun should be way
+## bigger and more obscured, buried in the floor, beacons of light slowly fill the room coming from
+## the semisphere in the floor".
+const CAVE_LANE_S := 27.0            # cave: s of tunnel
+const FINALE_S := 30.0               # cave: s in the drill room (slower: ROOM_SPEED_K)
+const ROOM_SPEED_K := 0.7            # the rail slows to this in the room
+const ROOM_R := 520.0                # m: the circle you fly (wide: the sun is huge)
+const SUN_R := 200.0                 # m: the sun, a DOME half buried in the floor (centre at floor level)
+const SHELL_N := 40                  # rock chunks over the dome
+const HEX_A := 84.0                  # m: the hex tunnel's apothem (flat top + floor; tight round the move box)
+const PACK_AHEAD := 420.0            # m: a pack arrives this far ahead...
+const PACK_HOLD := 7.0               # ...hovers and attacks this long (fighters then leave, drones dive)
+## The room's packs: [s after you enter the room, kind, count, radio]
+const ROOM_PACKS := [
+	[2.0, "fighter", 3, "They're guarding it! Packs coming in."],
+	[7.5, "drone", 5, ""],
+	[12.0, "fighter", 4, "More of them!"],
+	[17.0, "drone", 6, "Drones diving!"],
+	[21.0, "fighter", 3, "The rock's cracking. Hold on!"],
+]
 ## T: "should be a tall cylindrical room with the drill in it, cave is mostly enclosed" + "going
 ## through a tunnel". The cave is a STRAIGHT tunnel (the shader draws its walls: two planes, exact
 ## per pixel, no draw calls) into a tall CYLINDER room (the shader draws its wall too).
-const TUNNEL_PAD := 45.0             # m from the move box to a tunnel wall
-const ROOM_WALL := 115.0             # m from your circle to the room's wall
+const ROOM_WALL := 140.0             # m from your circle to the room's wall
 
 ## SPAWN LISTS (T, 2026-11-30: "Create a spawn list"). One timed script per theme, Star Fox style:
 ## [t (s into the segment), formation, kind, count, radio line ("" = none)]. A group appears
@@ -152,8 +168,9 @@ var room_c := Vector3.ZERO           # the sphere centre
 var lane_len := 0.0                  # m of lane before the finale circle
 var shell_rank: Array = []           # finale: chunk k breaks as number shell_rank[k]
 var t := 0.0                         # s into the segment (DfGame: tick)
-var tunnel_x := Vector2.ZERO         # cave: the tunnel walls' x (world)
+var tunnel_c := Vector2.ZERO         # cave: the hex tunnel's axis (world x, y)
 var tunnel_z := Vector2.ZERO         # cave: the tunnel from z (start) to z (the room's centre line)
+var ceil_y := 0.0                    # cave: the tunnel's flat roof
 var room_wall := 0.0                 # cave: the cylinder's radius
 
 static func center_of(arena_center: Vector3) -> Vector3:
@@ -170,9 +187,10 @@ func build(z: int, arena_center: Vector3, speed: float, box: Vector2, seed_v: in
 	rng.seed = seed_v
 	finale = z == 0
 	shell_rank = []
-	var total := speed * (SECONDS - (FINALE_S if finale else 0.0))
+	ceil_y = float(theme.get("alt", ALT)) + HEX_A
+	var total := speed * (CAVE_LANE_S if finale else SECONDS)
 	var alt: float = theme.get("alt", ALT)
-	var wob := 15.0 if finale else 45.0     # the cave's ceiling is low: a flatter lane
+	var wob := 0.0 if finale else 45.0      # the hex tunnel is straight and level
 	var sway := 0.0 if finale else 220.0    # the tunnel is straight (its walls are shader planes)
 	pts = PackedVector3Array()
 	lens = PackedFloat32Array()
@@ -193,7 +211,7 @@ func build(z: int, arena_center: Vector3, speed: float, box: Vector2, seed_v: in
 		var er := et.cross(Vector3.UP).normalized()
 		room_c = e + er * ROOM_R
 		var a0 := atan2((e - room_c).z, (e - room_c).x)
-		var lap := speed * FINALE_S
+		var lap := speed * ROOM_SPEED_K * FINALE_S
 		var steps := int(lap / 8.0)
 		for k in range(1, steps + 1):
 			var ang := a0 + (float(k) * 8.0 / ROOM_R)          # keeps turning right (the sun stays on your right)
@@ -202,9 +220,8 @@ func build(z: int, arena_center: Vector3, speed: float, box: Vector2, seed_v: in
 			tot += q2.distance_to(pts[pts.size() - 1])
 			pts.append(q2)
 			lens.append(tot)
-		room_c.y = SUN_R                                # it rests on the floor, half in the rock
-		var tw := box.x + TUNNEL_PAD
-		tunnel_x = Vector2(origin.x - tw, origin.x + tw)
+		room_c.y = 0.0                                  # the dome: half buried, its centre at floor level
+		tunnel_c = Vector2(origin.x, alt)
 		tunnel_z = Vector2(origin.z + 200.0, room_c.z)
 		room_wall = ROOM_R + ROOM_WALL
 		var ang0 := a0
@@ -230,11 +247,11 @@ func build(z: int, arena_center: Vector3, speed: float, box: Vector2, seed_v: in
 	if finale:                              # stalactites over the drill room
 		for k in 40:
 			var a3 := rng.randf() * TAU
-			var rr := rng.randf_range(90.0, ROOM_R + ROOM_WALL - 15.0)
+			var rr := rng.randf_range(SUN_R + 20.0, ROOM_R + ROOM_WALL - 15.0)
 			var tip3 := room_c + Vector3(cos(a3) * rr, 0.0, sin(a3) * rr)
 			var roof := float(theme.ceil_room)
-			tip3.y = roof - rng.randf_range(60.0, 260.0)                 # the tall room: long spikes, far above you
-			hangs.append({"pos": tip3, "top": roof, "r": rng.randf_range(12.0, 26.0)})
+			tip3.y = roof - rng.randf_range(40.0, 140.0)                 # the tall room: spikes far above you
+			hangs.append({"pos": tip3, "top": roof, "r": rng.randf_range(8.0, 16.0)})
 	if z != 2:
 		_build_theme(z, rng, box, alt)
 		return
@@ -273,7 +290,6 @@ func _build_theme(z: int, rng: RandomNumberGenerator, box: Vector2, alt: float) 
 		a += ARCH_EVERY * (1.0 if z != 3 else 1.6)
 	match z:
 		0:                                                  # LAVA TUBES
-			var ceil_y: float = theme.ceil
 			var k := LEAD_IN + 150.0
 			while k < end - 200.0:                           # the droppers: in the lane, they fall when you come
 				var fr2 := frame_at(k)
@@ -286,10 +302,10 @@ func _build_theme(z: int, rng: RandomNumberGenerator, box: Vector2, alt: float) 
 			while h2 < end + 300.0:                           # decor: stalactites over the lane edges
 				var fr3 := frame_at(minf(h2, end))
 				for sd in [-1.0, 1.0]:
-					var tip2: Vector3 = fr3[0] + fr3[2] * sd * rng.randf_range(box.x * 0.6, box.x + TUNNEL_PAD - 8.0)
-					var ln := rng.randf_range(20.0, 45.0)
+					var tip2: Vector3 = fr3[0] + fr3[2] * sd * rng.randf_range(4.0, HEX_A * 0.577 - 6.0)   # on the flat roof
+					var ln := rng.randf_range(8.0, 18.0)
 					tip2.y = ceil_y - ln
-					hangs.append({"pos": tip2, "top": ceil_y, "r": rng.randf_range(6.0, 12.0)})
+					hangs.append({"pos": tip2, "top": ceil_y, "r": rng.randf_range(3.0, 6.0)})
 				h2 += rng.randf_range(45.0, 80.0)
 			var b := LEAD_IN + 130.0
 			while b < end - 200.0:                           # boulders in the lane (cost hull)
@@ -375,7 +391,7 @@ func shell_left(s_here: float) -> float:
 
 ## The direction of shell chunk k from the sphere centre (fixed, spread over the sphere).
 static func shell_dir(k: int) -> Vector3:
-	var y := 1.0 - 2.0 * (k + 0.5) / SHELL_N
+	var y := 1.0 - (k + 0.5) / SHELL_N                      # the upper half: the dome above the floor
 	var rr := sqrt(maxf(0.0, 1.0 - y * y))
 	var a := k * 2.399963                                  # golden angle: an even spread
 	return Vector3(cos(a) * rr, y, sin(a) * rr)
@@ -396,7 +412,7 @@ func formation(ev: Array, s_here: float, box: Vector2, rng: RandomNumberGenerato
 	var kind: String = ev[2]
 	var n: int = ev[3]
 	var tail := form == "tail"
-	var fr := frame_at(clampf(s_here + (-260.0 if tail else AHEAD), 0.0, total()))
+	var fr := frame_at(clampf(s_here + (-260.0 if tail else (PACK_AHEAD if form == "pack" else AHEAD)), 0.0, total()))
 	var c: Vector3 = fr[0]
 	var t: Vector3 = fr[1]
 	var r: Vector3 = fr[2]
@@ -436,6 +452,9 @@ func formation(ev: Array, s_here: float, box: Vector2, rng: RandomNumberGenerato
 		"tail":
 			for k in n:
 				out.append([kind, c + r * (k * 2 - 1) * 20.0, yaw, false])
+		"pack":                                             # the drill room: a tight cluster, inner side
+			for k in n:
+				out.append([kind, c + r * rng.randf_range(0.0, box.x * 0.8) + Vector3.UP * rng.randf_range(-box.y, box.y) * 0.6 + t * rng.randf_range(-40.0, 40.0), yaw, false])
 	return out
 
 ## The finish line: an EXIT hex gate on the lane at the very end. [centre, tangent]

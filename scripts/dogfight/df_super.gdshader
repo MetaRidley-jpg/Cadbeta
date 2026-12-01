@@ -28,7 +28,7 @@ uniform vec4 ambient : source_color = vec4(1.0, 1.0, 1.0, 1.0);
 // a LINEAR SEGMENT level (DfSegment, off the map): 1 = a sea of cloud in 3 hard bands
 uniform int seg_floor = 0;           // 0 world, 1 cloud, 2 cave, 3 city, 4 space
 uniform float seg_ceil = 0.0;        // cave: the rock ceiling's height (0 = none)
-uniform vec2 cave_x = vec2(0.0);     // cave tunnel walls (world x)
+uniform vec3 cave_hex = vec3(0.0);   // cave HEX tunnel: axis x, axis y, apothem (flat roof + floor)
 uniform vec2 cave_z = vec2(0.0);     // tunnel from z (start) to z (the room's centre line)
 uniform vec3 cave_room = vec3(0.0);  // the cylinder room: centre x, centre z, radius
 uniform float cave_roof = 700.0;     // the room's (tall) roof
@@ -93,43 +93,61 @@ void fragment() {
 		if (h > 0.996) { c = seg_c.rgb; } else if (h > 0.990) { c = mix(c, seg_c.rgb, 0.45); }
 		COLOR = vec4(c, 1.0);
 	} else if (seg_floor == 2) {
-		// CAVE: an enclosed tunnel (2 wall planes, a ceiling) into a tall cylinder room. The
-		// nearest surface wins: floor, ceiling / roof, tunnel walls, the room's wall.
+		// CAVE (T: "tighter hexagon tunnel" + "a tall cylindrical room"): a HEX tunnel (6 planes
+		// round its axis, flat roof + floor) into a tall cylinder room. The nearest surface wins.
 		float best = 1e9;
 		vec3 col = fog.rgb;
-		if (dir.y < 0.0) {
-			best = -cam_pos.y / dir.y;
-			vec3 h = cam_pos + dir * best;
-			col = cave_rock(h.xz, 1.0);
-		} else if (dir.y > 0.0) {
-			float tc = (seg_ceil - cam_pos.y) / dir.y;
-			vec3 h = cam_pos + dir * tc;
-			if (in_room(h.xz)) { tc = (cave_roof - cam_pos.y) / dir.y; h = cam_pos + dir * tc; }
-			best = tc;
-			col = cave_rock(h.xz * 1.3, 0.55);
+		vec2 o2 = vec2(cam_pos.x - cave_hex.x, cam_pos.y - cave_hex.y);
+		vec2 d2 = vec2(dir.x, dir.y);
+		float th = 1e9;
+		int face = -1;
+		float inside = -1e9;
+		for (int k = 0; k < 6; k++) {
+			float a = radians(90.0 + 60.0 * float(k));
+			vec2 n = vec2(cos(a), sin(a));
+			inside = max(inside, dot(o2, n));
+			float dn = dot(d2, n);
+			if (dn > 0.00001) {
+				float tk = (cave_hex.z - dot(o2, n)) / dn;
+				if (tk < th) { th = tk; face = k; }
+			}
 		}
-		for (int i = 0; i < 2; i++) {
-			float wx = i == 0 ? cave_x.x : cave_x.y;
-			if (abs(dir.x) > 0.00001) {
-				float tw = (wx - cam_pos.x) / dir.x;
-				vec3 h = cam_pos + dir * tw;
-				if (tw > 0.0 && tw < best && h.z <= cave_z.x && h.z >= cave_z.y - 5.0 && h.y >= 0.0 && h.y <= seg_ceil && !in_room(h.xz)) {
-					best = tw;
-					col = cave_rock(vec2(h.z, h.y * 1.4), 0.78);
-				}
+		if (face >= 0 && inside < cave_hex.z) {
+			vec3 h = cam_pos + dir * th;
+			if (h.z <= cave_z.x && h.z >= cave_z.y - 5.0 && !in_room(h.xz)) {
+				best = th;
+				float a = radians(90.0 + 60.0 * float(face));
+				vec2 tg = vec2(-sin(a), cos(a));
+				float v = dot(vec2(h.x - cave_hex.x, h.y - cave_hex.y), tg);
+				float shade = face == 0 ? 0.5 : (face == 3 ? 1.0 : ((face == 1 || face == 5) ? 0.62 : 0.8));
+				col = cave_rock(vec2(h.z, v * 1.3), shade);
 			}
 		}
 		if (cave_room.z > 0.0) {
+			if (dir.y < 0.0) {
+				float tf = -cam_pos.y / dir.y;
+				vec3 h = cam_pos + dir * tf;
+				if (tf < best && in_room(h.xz)) { best = tf; col = cave_rock(h.xz, 1.0); }
+			} else if (dir.y > 0.0) {
+				float tr2 = (cave_roof - cam_pos.y) / dir.y;
+				vec3 h = cam_pos + dir * tr2;
+				if (tr2 < best && in_room(h.xz)) { best = tr2; col = cave_rock(h.xz * 1.3, 0.5); }
+			}
 			vec2 o = cam_pos.xz - cave_room.xy;
-			vec2 d2 = dir.xz;
-			float a = dot(d2, d2);
-			float b = dot(o, d2);
-			float c = dot(o, o) - cave_room.z * cave_room.z;
-			float disc = b * b - a * c;
-			if (a > 0.000001 && disc > 0.0) {
-				float tr = (-b + sqrt(disc)) / a;               // the far side: the wall you see from inside
+			vec2 dd = dir.xz;
+			float a2 = dot(dd, dd);
+			float b2 = dot(o, dd);
+			float c2 = dot(o, o) - cave_room.z * cave_room.z;
+			float disc = b2 * b2 - a2 * c2;
+			if (a2 > 0.000001 && disc > 0.0) {
+				float tr = (-b2 + sqrt(disc)) / a2;               // the far side: the wall you see from inside
 				vec3 h = cam_pos + dir * tr;
-				bool mouth = h.x > cave_x.x && h.x < cave_x.y && h.z > cave_room.y && h.y < seg_ceil;
+				float hin = -1e9;
+				for (int k = 0; k < 6; k++) {
+					float a = radians(90.0 + 60.0 * float(k));
+					hin = max(hin, dot(vec2(h.x - cave_hex.x, h.y - cave_hex.y), vec2(cos(a), sin(a))));
+				}
+				bool mouth = hin < cave_hex.z && h.z > cave_room.y;   // the tunnel's mouth: no wall there
 				if (tr > 0.0 && tr < best && h.y >= 0.0 && h.y <= cave_roof && !mouth) {
 					best = tr;
 					float ang = atan(h.z - cave_room.y, h.x - cave_room.x) * cave_room.z;

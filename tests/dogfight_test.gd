@@ -1686,7 +1686,7 @@ func _ready() -> void:
 	var pz_sc_ok := true
 	for pz_z3 in [0, 1, 2, 3]:
 		var pz_sc: Array = DfSegment.SCRIPTS[pz_z3]
-		var pz_end := DfSegment.SECONDS - (DfSegment.FINALE_S if pz_z3 == 0 else 0.0) - 2.0
+		var pz_end := (DfSegment.CAVE_LANE_S if pz_z3 == 0 else DfSegment.SECONDS) - 2.0
 		for pz_i in pz_sc.size():
 			if float(pz_sc[pz_i][0]) > pz_end or (pz_i > 0 and float(pz_sc[pz_i][0]) < float(pz_sc[pz_i - 1][0])):
 				pz_sc_ok = false
@@ -1694,7 +1694,13 @@ func _ready() -> void:
 	# CAVE: stalactites drop as you come (a shake first)
 	var cv := DfSegment.new()
 	cv.build(0, DfWorld.center(), df.RAIL_SPEED, df.RAIL_BOX, 7)
-	check(cv.finale and cv.drops.size() >= 4 and absf(cv.total() - df.RAIL_SPEED * DfSegment.SECONDS) < df.RAIL_SPEED * DfSegment.SECONDS * 0.035, "LAVA TUBES: droppers in the lane; 40 s with the drill room (%d drops)" % cv.drops.size())
+	var cv_len: float = df.RAIL_SPEED * (DfSegment.CAVE_LANE_S + DfSegment.ROOM_SPEED_K * DfSegment.FINALE_S)
+	check(cv.finale and cv.drops.size() >= 4 and absf(cv.total() - cv_len) < cv_len * 0.03, "LAVA TUBES: droppers in a straight tunnel, then the slower drill room (%d drops)" % cv.drops.size())
+	var cv_straight := true
+	for cv_q in range(0, int(cv.lens.bsearch(cv.lane_len))):
+		if absf(cv.pts[cv_q].x - cv.tunnel_c.x) > 0.5 or absf(cv.pts[cv_q].y - cv.tunnel_c.y) > 0.5:
+			cv_straight = false
+	check(cv_straight and DfSegment.HEX_A > df.RAIL_BOX.x * 0.866 + df.RAIL_BOX.y * 0.5, "the hex tunnel is straight, and tight but round the whole move box")
 	var cv_d: Dictionary = cv.drops[0]
 	var cv_s := float(cv_d.s) - DfSegment.DROP_WAKE + 10.0
 	cv.tick(cv_s / df.RAIL_SPEED, cv_s, 0.1)
@@ -1720,6 +1726,28 @@ func _ready() -> void:
 	df._rail_tick(0.1)
 	df.card_offer = []
 	check(not df.rail_on and df._white_flash > 1.0 and df.player.hp == cv_hp and df.portals_done.has(0), "the rock bursts: a white flash, you are back, unharmed")
+	# T: "its slower sequence and enemies hover and attack you in packs"
+	df.portals_done.clear()
+	df._enter_rail(0)
+	df.rail_s = df.seg.lane_len - 1.0
+	var pk_v0: float = df.rail_speed()
+	df.rail_s = df.seg.lane_len + 1.0
+	check(df.rail_speed() < pk_v0 * 0.8, "the drill room is slower (%.0f -> %.0f m/s)" % [pk_v0, df.rail_speed()])
+	df.enemies.clear()
+	var pk_held := false
+	var pk_seen := 0
+	for pk_i in 30 * 12:
+		df.rail_s += df.rail_speed() / 30.0
+		df._rail_tick(1.0 / 30.0)
+		df._enemies_step(1.0 / 30.0)
+		pk_seen = maxi(pk_seen, df.enemies.size())
+		for pk_e in df.enemies:
+			if pk_e.get_meta2("pack", false) and pk_e.get_meta2("held", false) and float(pk_e.get_meta2("rs", 0.0)) > df.rail_s:
+				pk_held = true
+	check(df._pack_next >= 3 and pk_seen >= 3 and pk_held, "packs arrive in the room and hover ahead of you (%d packs, up to %d at once)" % [df._pack_next, pk_seen])
+	df.rail_s = df.rail_total() + 1.0
+	df._rail_tick(0.1)
+	df.card_offer = []
 	# SPACE: asteroids cross the lane when you get there; alien rammers
 	var sp := DfSegment.new()
 	sp.build(1, DfWorld.center(), df.RAIL_SPEED, df.RAIL_BOX, 8)

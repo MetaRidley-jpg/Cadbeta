@@ -612,3 +612,9 @@ T: "should be a tall cylindrical room with the drill in it, cave is mostly enclo
 - LAVA TUBES is a straight tunnel now: the shader draws its 2 walls, floor and ceiling per pixel (no draw calls), into a cylinder room (radius 415 m, roof 700 m) with the drill shaft up to the roof. Long stalactites hang from the tall roof.
 - Also: the EXIT gate shows only near the end (space showed it from the start).
 
+## Cave pass 2: hex tunnel, buried sun, beacons, packs (2026-12-01)
+T (2026-12-01): "tighter hexagon tunnel smaller spikes, bigger llonger driller, thicker metal pipe connector, you enter the room not with a flash, and its slower sequence and enemies hover and attack you in packs" + "sun should be way bigger and more obscured, buried in the floor, beacons of light slowly fill the room coming from the semisphere in the floor".
+- A straight HEX tunnel (84 m apothem, shader-drawn), small stalactites. The room: wider (520 m circle), slower (0.7 x for 30 s), a 200 m sun DOME half in the floor under 40 rock chunks, a long drill on a thick riveted pipe, beacons of light from each opening, the air warms to gold. Packs hover ahead and attack (fighters leave, drones dive).
+- Room props are hidden while you are in the tunnel (the drill showed through the walls).
+- Tests: dogfight 467.
+

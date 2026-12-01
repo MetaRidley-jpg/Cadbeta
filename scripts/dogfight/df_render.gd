@@ -218,6 +218,8 @@ func _process(_d: float) -> void:
 	var w: DfWeather = game.weather
 	var sg: DfSegment = game.seg if game.rail_on else null      # in a segment: its own sky + floor
 	var fogc: Color = sg.theme.fog if sg != null else w.cur.fog
+	if sg != null and sg.finale:                   # T: "beacons of light slowly fill the room": the air warms to gold
+		fogc = fogc.lerp(Color(1.0, 0.78, 0.42, 0.72), (1.0 - sg.shell_left(game.rail_s)) * 0.75)
 	fog_end = lerpf(2600.0, 700.0, fogc.a * fogc.a)
 	light_end = maxf(3200.0, fog_end * 3.0)
 	fog_k = clampf(fogc.a, 0.0, 1.0)
@@ -237,7 +239,7 @@ func _process(_d: float) -> void:
 	m.set_shader_parameter("seg_floor", int(sg.theme.get("mode", 1)) if sg != null else 0)
 	m.set_shader_parameter("seg_ceil", float(sg.theme.get("ceil", 0.0)) if sg != null else 0.0)
 	if sg != null and sg.finale:                                   # the cave: tunnel walls + the cylinder room
-		m.set_shader_parameter("cave_x", sg.tunnel_x)
+		m.set_shader_parameter("cave_hex", Vector3(sg.tunnel_c.x, sg.tunnel_c.y, DfSegment.HEX_A))
 		m.set_shader_parameter("cave_z", sg.tunnel_z)
 		m.set_shader_parameter("cave_room", Vector3(sg.room_c.x, sg.room_c.z, sg.room_wall))
 		m.set_shader_parameter("cave_roof", float(sg.theme.get("ceil_room", 700.0)))
@@ -1088,7 +1090,10 @@ func _draw_gate(ci: CanvasItem, c: Vector3, n: Vector3, open: bool, label := "PO
 var _chunk_t := {}                    # finale: chunk k -> the time it broke (for the fall)
 func _queue_segment_props(list: Array, sg: DfSegment, amb: Color) -> void:
 	var near := fog_end * 1.05
+	var in_tunnel: bool = sg.finale and game.rail_s < sg.lane_len - 15.0
 	for h in sg.hangs:                                              # cave decor stalactites
+		if in_tunnel and float(h.top) > sg.ceil_y + 1.0:
+			continue                                                # the room's (behind the tunnel walls)
 		var hp := project(h.pos)
 		if hp.z > 3.0 and hp.z < near:
 			list.append([hp.z, "stal", h.pos, Vector3(h.pos.x, float(h.top), h.pos.z), float(h.r), 0.0, sg])
@@ -1114,10 +1119,10 @@ func _queue_segment_props(list: Array, sg: DfSegment, amb: Color) -> void:
 		_queue_sprite(list, DfWeather.rock_sprites(), rpos, float(rd.spin) + _t * 0.6, float(rd.r) / (9.3 * DfWeather.asteroid_sprites.m_per_px), 0.0, amb * Color(0.85, 0.85, 1.0))
 	if sg.zone == 1:                                                # a ringed planet, far off (drawn first)
 		list.append([INF, "planet", sg])
-	if sg.finale:                                                   # T's DRILL ROOM
+	if sg.finale and game.rail_s > sg.lane_len - 15.0:              # T's DRILL ROOM (only from the mouth: the walls are background)
 		var sp := project(sg.room_c)
 		if sp.z > 3.0:
-			list.append([sp.z, "sun", sg.room_c, sg])
+			list.append([sp.z + DfSegment.SUN_R * 0.3, "sun", sg.room_c, sg])
 			var left: float = sg.shell_left(game.rail_s)
 			var broken := int((1.0 - left) * DfSegment.SHELL_N)
 			for k in DfSegment.SHELL_N:
@@ -1132,10 +1137,15 @@ func _queue_segment_props(list: Array, sg: DfSegment, amb: Color) -> void:
 					_chunk_t.erase(k)
 				var dk := DfSegment.shell_dir(k)
 				var cpos: Vector3 = sg.room_c + dk * DfSegment.SUN_R * 1.0
-				if gone_at >= 0.0:                                     # breaking off: out, down, spinning
-					cpos += dk * 60.0 * gone_at + Vector3.DOWN * 40.0 * gone_at * gone_at
+				if gone_at >= 0.0:                                     # breaking off: it slides DOWN the dome and fades
+					cpos += dk * 12.0 * gone_at + Vector3.DOWN * 70.0 * gone_at * gone_at
+				if int(sg.shell_rank[k]) < broken:                     # T: a BEACON of light from the opening
+					var since: float = _t - float(_chunk_t.get(k, _t))
+					var b0: Vector3 = sg.room_c + dk * DfSegment.SUN_R
+					var bd := (dk + Vector3.UP * 1.6).normalized()
+					_queue_beam(list, "beacon", b0, b0 + bd * 700.0, 5, 16.0, 16.0, bd.cross(Vector3.UP), clampf(since / 3.0, 0.0, 1.0))
 				var cp := project(cpos)
-				if cp.z > 3.0:
+				if cp.z > 90.0:                                           # never a giant flat shape at the lens
 					list.append([cp.z - (0.0 if dk.dot(cam_pos - sg.room_c) > 0.0 else -DfSegment.SUN_R * 2.0), "chunk", cpos, k, gone_at])
 			var dtop := project(sg.room_c + Vector3.UP * (DfSegment.SUN_R + 40.0))
 			if dtop.z > 3.0:
@@ -1223,22 +1233,40 @@ func _draw_planet(ci: CanvasItem, sg: DfSegment) -> void:
 		ring.append(c + Vector2(cos(a) * R * 1.7, sin(a) * R * 0.32).rotated(-0.3))
 	ci.draw_polyline(ring, Color("ffcf6b"), maxf(1.0, R * 0.06))
 
-## T's SUN in the rock: hot bands, a flicker.
+## T's SUN: a DOME half buried in the floor (T: "way bigger ... buried in the floor"). Drawn as
+## latitude bands (hot core colours, outside in), only the faces that look at you; it sits on the floor.
+const SUN_BANDS := [Color("fff1c2"), Color("ffe08a"), Color("ffc83d"), Color("ffa62e"), Color("ff8a1c"), Color("f2662a")]
 func _draw_sun(ci: CanvasItem, c3: Vector3, sg: DfSegment) -> void:
-	var p := project(c3)
-	var R := focal / p.z * DfSegment.SUN_R
-	var c := Vector2(p.x, p.y)
-	var fl := 1.0 + 0.04 * sin(_t * 23.0)
-	ci.draw_circle(c, R * 1.35 * fl, Color(1.0, 0.55, 0.15, 0.18))
-	ci.draw_circle(c, R * 1.12 * fl, Color(1.0, 0.6, 0.2, 0.35))
-	ci.draw_circle(c, R, Color("ff8a1c"))
-	ci.draw_circle(c, R * 0.78, Color("ffc83d"))
-	ci.draw_circle(c, R * 0.5, Color("fff1c2"))
+	var R := DfSegment.SUN_R
+	var fl := 1.0 + 0.02 * sin(_t * 23.0)
+	var rings := 6
+	var segs := 16
+	for i in rings:                                   # i = 0 at the top
+		var p0 := PI * 0.5 * (1.0 - float(i) / rings)
+		var p1 := PI * 0.5 * (1.0 - float(i + 1) / rings)
+		var col: Color = SUN_BANDS[mini(i, SUN_BANDS.size() - 1)]
+		for k in segs:
+			var a0 := TAU * k / segs
+			var a1 := TAU * (k + 1) / segs
+			var mid := Vector3(cos((a0 + a1) * 0.5) * cos((p0 + p1) * 0.5), sin((p0 + p1) * 0.5), sin((a0 + a1) * 0.5) * cos((p0 + p1) * 0.5))
+			if mid.dot(cam_pos - (c3 + mid * R)) <= 0.0:
+				continue
+			var q := PackedVector2Array()
+			var ok := true
+			for v in [[a0, p0], [a1, p0], [a1, p1], [a0, p1]]:
+				var dv := Vector3(cos(v[0]) * cos(v[1]), sin(v[1]), sin(v[0]) * cos(v[1]))
+				var pv := project(c3 + dv * R * fl)
+				if pv.z <= 1.0:
+					ok = false
+					break
+				q.append(Vector2(pv.x, pv.y))
+			if ok:
+				ci.draw_primitive(q, PackedColorArray([col, col, col, col]), PackedVector2Array())
 
 ## A rock chunk of the shell: a jagged dark blob with a hot rim (gone_at >= 0: breaking off).
 func _draw_chunk(ci: CanvasItem, c3: Vector3, k: int, gone_at: float) -> void:
 	var p := project(c3)
-	var R := focal / p.z * DfSegment.SUN_R * 0.55
+	var R := focal / p.z * DfSegment.SUN_R * 0.42
 	var c := Vector2(p.x, p.y)
 	var spin := gone_at * 3.0 if gone_at >= 0.0 else 0.0
 	var poly := PackedVector2Array()
@@ -1251,11 +1279,15 @@ func _draw_chunk(ci: CanvasItem, c3: Vector3, k: int, gone_at: float) -> void:
 	poly.append(poly[0])
 	ci.draw_polyline(poly, Color(1.0, 0.5, 0.15, al * 0.8), maxf(1.0, R * 0.08))
 
-## T's BIG DRILL: a shaft from the ceiling, a spiral bit biting into the sun's top.
+## T's BIG DRILL (T: "bigger longer driller, thicker metal pipe connector"): a long spiral bit
+## biting the dome's top, a collar, and a THICK riveted metal pipe up to the roof.
+const DRILL_LEN := 190.0               # m: the bit
+const DRILL_R := 62.0                  # m: the bit's base radius
+const PIPE_R := 34.0                   # m: the pipe
 func _draw_drill(ci: CanvasItem, sg: DfSegment) -> void:
-	var tip3: Vector3 = sg.room_c + Vector3.UP * DfSegment.SUN_R * 0.9
-	var base3: Vector3 = sg.room_c + Vector3.UP * (DfSegment.SUN_R + 55.0)
-	var top3: Vector3 = Vector3(sg.room_c.x, float(sg.theme.get("ceil_room", sg.theme.ceil)), sg.room_c.z)   # up to the tall roof
+	var tip3: Vector3 = sg.room_c + Vector3.UP * DfSegment.SUN_R * 0.93
+	var base3: Vector3 = tip3 + Vector3.UP * DRILL_LEN
+	var top3: Vector3 = Vector3(sg.room_c.x, float(sg.theme.get("ceil_room", 700.0)), sg.room_c.z)   # up to the tall roof
 	var a := project(tip3)
 	var b := project(base3)
 	var t := project(top3)
@@ -1265,17 +1297,31 @@ func _draw_drill(ci: CanvasItem, sg: DfSegment) -> void:
 	var bc := Vector2(b.x, b.y)
 	var tc := Vector2(t.x, t.y)
 	var side := (tip - bc).orthogonal().normalized()
-	var bw := focal / b.z * 30.0
-	var sw := focal / b.z * 13.0
-	ci.draw_primitive(PackedVector2Array([tc - side * sw, tc + side * sw, bc + side * sw, bc - side * sw]),
-		PackedColorArray([Color("3c4256"), Color("3c4256"), Color("5b6377"), Color("5b6377")]), PackedVector2Array())
+	var bw := focal / b.z * DRILL_R
+	var pw := focal / b.z * PIPE_R
+	var pwt := focal / t.z * PIPE_R
+	# the pipe: dark edges, a mid body, one light stripe (stepped, no gradient), ring bands + rivets
+	ci.draw_primitive(PackedVector2Array([tc - side * pwt, tc + side * pwt, bc + side * pw, bc - side * pw]),
+		PackedColorArray([Color("2a2f3c"), Color("2a2f3c"), Color("2a2f3c"), Color("2a2f3c")]), PackedVector2Array())
+	ci.draw_primitive(PackedVector2Array([tc - side * pwt * 0.8, tc + side * pwt * 0.8, bc + side * pw * 0.8, bc - side * pw * 0.8]),
+		PackedColorArray([Color("5b6377"), Color("5b6377"), Color("5b6377"), Color("5b6377")]), PackedVector2Array())
+	ci.draw_primitive(PackedVector2Array([tc - side * pwt * 0.35, tc - side * pwt * 0.15, bc - side * pw * 0.15, bc - side * pw * 0.35]),
+		PackedColorArray([Color("9aa3b6"), Color("9aa3b6"), Color("9aa3b6"), Color("9aa3b6")]), PackedVector2Array())
+	for r in 12:                                                      # ring bands every ~40 m
+		var u := float(r) / 12.0
+		var m := bc.lerp(tc, u)
+		var w := lerpf(pw, pwt, u)
+		ci.draw_line(m - side * w * 1.06, m + side * w * 1.06, Color("1e222c"), maxf(1.0, w * 0.12))
+		ci.draw_circle(m + side * w * 0.6, maxf(1.0, w * 0.06), Color("c9d0dc"))
+	ci.draw_primitive(PackedVector2Array([bc - side * bw * 1.1, bc + side * bw * 1.1, bc + side * bw * 1.1 + (tip - bc) * 0.06, bc - side * bw * 1.1 + (tip - bc) * 0.06]),
+		PackedColorArray([Color("3c4256"), Color("3c4256"), Color("3c4256"), Color("3c4256")]), PackedVector2Array())   # the collar
 	ci.draw_primitive(PackedVector2Array([bc - side * bw, bc + side * bw, tip]), PackedColorArray([Color("8a93a6"), Color("8a93a6"), Color("c9d0dc")]), PackedVector2Array())
-	for i in 5:                                                       # the spiral: bands that run down the bit
-		var u := fmod(float(i) / 5.0 + _t * 1.6, 1.0)
+	for i in 7:                                                       # the spiral: bands that run down the bit
+		var u := fmod(float(i) / 7.0 + _t * 0.9, 1.0)
 		var m := bc.lerp(tip, u)
 		var hw := bw * (1.0 - u)
-		ci.draw_line(m - side * hw, m + side * hw + (tip - bc) * 0.08, Color("ffc83d"), maxf(1.0, bw * 0.12))
-	ci.draw_polyline(PackedVector2Array([bc - side * bw, tip, bc + side * bw]), Color("2a2f3c"), maxf(1.0, bw * 0.08))
+		ci.draw_line(m - side * hw, m + side * hw + (tip - bc) * 0.06, Color("ffc83d"), maxf(1.0, bw * 0.1))
+	ci.draw_polyline(PackedVector2Array([bc - side * bw, tip, bc + side * bw]), Color("2a2f3c"), maxf(1.0, bw * 0.06))
 
 ## A segment arch: 2 stone pillars + a lintel round the lane (the hallway).
 func _queue_arch(list: Array, ar: Dictionary, sg: DfSegment) -> void:
@@ -1892,6 +1938,10 @@ func _draw_units() -> void:
 				_draw_planet(ci, it[2])
 			"sun":
 				_draw_sun(ci, it[2], it[3])
+			"beacon":                                              # a slow column of sunlight (fades in over 3 s)
+				var bk: float = it[6]
+				_draw_beam_piece(ci, it[2], it[3], it[4] * (0.5 + 0.5 * bk), it[5] * (0.5 + 0.5 * bk),
+					[[1.6, Color(1.0, 0.85, 0.45, 0.10)], [1.0, Color(1.0, 0.9, 0.55, 0.22)], [0.4, Color(1.0, 0.97, 0.8, 0.35)]], bk, false)
 			"chunk":
 				_draw_chunk(ci, it[2], it[3], it[4])
 			"drill":
