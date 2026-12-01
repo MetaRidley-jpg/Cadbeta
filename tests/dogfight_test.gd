@@ -777,7 +777,9 @@ func _ready() -> void:
 	check(df._msg_t < 2.0 and df._msg_t >= 0.45, "messages hold shorter (%.2f s for a 2.5 s ask)" % df._msg_t)
 	var mc: Color = df.center_msg.get_theme_color("font_color")
 	check(absf(mc.r - 1.0) < 0.01 and absf(mc.g - 0.882) < 0.01 and absf(mc.b - 0.29) < 0.01, "dogfight text is yellow (%s)" % str(mc))
-	check(df.center_msg.get_theme_constant("outline_size") >= 8, "dogfight text has a black outline")
+	check(df.center_msg.get_theme_color("font_shadow_color").get_luminance() < 0.2 and df.center_msg.get_theme_constant("shadow_offset_x") == int(DfPix.PX), "dogfight text has a dark 1 px shadow (the pixel-true HUD: a bitmap font has no outline)")
+	check(df.hud.get_parent() == df.hud_vp and df.hud_box.stretch_shrink == df.SHRINK and df.center_msg.get_theme_font("font") == DfPix.font(), "the HUD draws in its own 1/3-res layer, the pixel font (T: \"consistently across the whole hud\")")
+	check(DfPix.size(16) == 27 and DfPix.size(50) == 54 and DfPix.w(1.0) == 3.0, "HUD text and lines snap to whole HUD pixels")
 	df.stop()
 	# phones: no cinematic bars, the replay director judges the full frame
 	Game.force_phone = true
@@ -2162,13 +2164,16 @@ func _ready() -> void:
 
 	# landscape layout (T: "Landscape test")
 	main._apply_orientation(1)
-	var ls_stage: Control = main.get_node("Root/Stage")
-	check(main.landscape and ls_stage.top_level, "landscape: the radio box leaves the layout (a pop-up), the game fills the screen")
+	var ls_stage: Control = main.get_node_or_null("Root/Stage")
+	if ls_stage == null and main._popup_vp != null:
+		ls_stage = main._popup_vp.get_child(0)
+	var ls_pop: Control = main._popup_pix if main._popup_pix != null else ls_stage
+	check(main.landscape and ls_pop.top_level and ls_stage.get_parent() == main._popup_vp, "landscape: the radio box leaves the layout (a pop-up in its own pixel layer), the game fills the screen")
 	Game.radio_say("pop-up test")
 	main._radio_popup_tick(0.1)
 	check(ls_stage.visible and ls_stage.modulate.a > 0.9, "a radio line pops the box up")
 	var ls_vw: float = main.get_viewport_rect().size.x
-	check(ls_stage.size.y <= main.POPUP_SIZE.y + 0.5 and absf(ls_stage.position.x + ls_stage.size.x * 0.5 - ls_vw * 0.5) < 2.0, "landscape: the radio box is small and centred (Star Fox) (%s)" % str(ls_stage.size))
+	check(ls_pop.size.y <= main.POPUP_SIZE.y + 0.5 and absf(ls_pop.position.x + ls_pop.size.x * 0.5 - ls_vw * 0.5) < 2.0, "landscape: the radio box is small and centred (Star Fox) (%s)" % str(ls_pop.size))
 	main.get_node("%DialogueBox").complete()
 	for k in 40:
 		main._radio_popup_tick(0.2)
@@ -2178,7 +2183,7 @@ func _ready() -> void:
 	df._update_hud(1.0 / 30.0)
 	check(hb_top.size.x <= df.HUD_MAX_W + 1.0 or hb_top.offset_right < 0.0, "wide screen: the top HUD stays compact (%.0f wide)" % hb_top.size.x)
 	main._apply_orientation(-1)
-	check(not main.landscape and not ls_stage.top_level and ls_stage.visible and ls_stage.modulate.a == 1.0, "portrait: the box sits at the top again")
+	check(not main.landscape and not ls_stage.top_level and ls_stage.visible and ls_stage.modulate.a == 1.0 and main.get_node_or_null("Root/Stage") == ls_stage, "portrait: the box sits at the top again (back in the layout)")
 
 	# 1.0 item 1: run progress (all bases + all portals, per run)
 	df.start(110)

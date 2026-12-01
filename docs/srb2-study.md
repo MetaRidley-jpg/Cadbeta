@@ -22,3 +22,13 @@ T (2026-12-01): "All of the above make sure 5 is done consistently across the wh
 - **Alpha in 10 % steps** (`DfRender.step_alpha`): sprites, smoke / embers, contrails.
 - **Afterimages** (`DfRender.ghosts`): at boost stage 2+ or a drift boost, cyan copies of the jet every 0.035 s, 40 % -> 0 over 0.14 s.
 - **The camera trails turns** (`DfGame._cam_f`, `CAM_TURN_K` 6): the "behind" direction catches up with the nose a little late.
+
+## Built: the pixel-true HUD (2026-12-01)
+T (2026-12-01): "All of the above make sure 5 is done consistently across the whole hud".
+- **The pixel-true HUD** (SRB2 study item 5): one HUD pixel = one world pixel, everywhere.
+  - `DfGame._build_pixel_hud`: the HUD, the card pick and the touch controls' drawing render in their own SubViewport at the world's 1/3 resolution (`SHRINK`), nearest-upscaled. The layout stays in UI units (`size_2d_override` = the dogfight rect, `_fit_pixel_hud`), so the HUD code did not move.
+  - The touch controls keep their INPUT in the main view (touch is not touched); `DfControlsView` draws them in the layer (`DfControls.draw_into`).
+  - `main._popup_pixel`: in the landscape dogfight the radio pop-up moves into its own 1/3 layer too (the app theme copied, the font swapped); portrait puts it back.
+  - **Our own pixel font**: `tools/ui/make_pixel_font.py` -> `art/ui/pixel_font.png/.fnt` (5x7, proportional, 98 glyphs, whole-number scaling only). No third-party font.
+  - `DfPix`: `font()`, `size()` (text at whole multiples: 27 / 54 / 81 UI units = 9 / 18 / 27 px), `w()` (lines in whole pixels), `snap()`. Label outlines became 1 px dark shadows (a bitmap font has no outline). KO badge and card pick scale in whole HUD pixels; card text rows in text-line units. The gate labels in the world use the font at 1 px = 1 world px.
+- Tests: dogfight 482 (the HUD layer, the font, the snapping, the pop-up layer in landscape and back in portrait).

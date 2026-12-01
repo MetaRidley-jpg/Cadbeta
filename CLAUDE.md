@@ -44,7 +44,7 @@ Read this first. Then `docs/build-log.md` (what was built, slice by slice) and `
 **One command: `bash tools/run_tests.sh`** — runs all 8 suites in parallel (~20 s), prints a PASS/FAIL table, exits 1 on any failure. Logs: `build/test-logs/<name>.log`. Pick suites: `bash tools/run_tests.sh rules df`. CI gate only: `CI=1 bash tools/run_tests.sh`. Timings: `SERIAL=1`. A broken suite is killed after 120 s.
 
 Suites (name: scene, about how many checks). A pass prints `N passed, 0 failed` (ui: `ALL PASSED`).
-`rules` test_runner 366 · `df` dogfight_test 480 · `touch` touch_test 27 · `ui` ui_smoke · `cards` cards_test 57 · `pool` pool_test 19 · `chal` challenges_test 116 · `holdem` holdem_test 54 (seeded: the same hands every run).
+`rules` test_runner 366 · `df` dogfight_test 482 · `touch` touch_test 27 · `ui` ui_smoke · `cards` cards_test 57 · `pool` pool_test 19 · `chal` challenges_test 116 · `holdem` holdem_test 54 (seeded: the same hands every run).
 - To add a suite: add one line to `SUITES` in `tools/run_tests.sh`.
 - cards_test prints one harmless "Drawing is only allowed inside _draw" error: the test times `_draw_room()` directly.
 - One suite by hand: `godot --headless --path . res://tests/<scene>.tscn --quit-after 30000 -- --fresh`.
@@ -92,6 +92,7 @@ Useful ARGS:
 - **HUD markers are drawn in GAME-VIEW coordinates:** never offset the whole HUD layer (the notch fix did; every marker sat ~110 px off on iPhone). Move edge items only. Beams: use `DfRender._queue_beam` (near-plane clipping, cross-section width), `docs/beams-and-markers.md`.
 - **A segment is an INSTANCE:** the open world's enemies wait in `_world_enemies` and the world's timers / boss triggers pause while `rail_on`. Never `enemies.clear()` on the way in or out (bosses were lost).
 - **The game clock** (`docs/motion.md`): sim + camera run in fixed ticks (`tick_hz` 30, `?fps=60`); the renderer redraws only when `render_due`. Use `frame_dt` for per-frame effects in DfRender, never the raw delta.
+- **The pixel-true HUD** (`DfPix`, `docs/srb2-study.md`): HUD nodes live in `DfGame.hud_vp` (1/3 res, layout in UI units). New HUD text: `DfPix.font()` + `DfPix.size(s)`; lines: `DfPix.w(w)`; never `ThemeDB.fallback_font` or a raw small size. The landscape radio pop-up is in `main._popup_vp` (not `Root/Stage`). Font: `python3 tools/ui/make_pixel_font.py`.
 - **Draw-list sort:** packed keys (native), not `sort_custom` with a lambda. Contrails: one item per run.
 - **Draw call count:** the card room crashed iPhone Safari at ~14k draw calls; batch with `RenderingServer.canvas_item_add_triangle_array`.
 

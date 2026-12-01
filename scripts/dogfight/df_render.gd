@@ -1137,9 +1137,10 @@ func _draw_gate(ci: CanvasItem, c: Vector3, n: Vector3, open: bool, label := "PO
 	_band(ci, r1, r2, Color(GATE_MINT if open else GATE_GREY.lightened(0.25), fa))
 	_band(ci, r2, r3, Color(GATE_BLUE if open else GATE_GREY.darkened(0.2), fa))
 	if open and cp.z > 600.0:                    # far: a label so you know what it is
-		var font := ThemeDB.fallback_font
-		ci.draw_string_outline(font, Vector2(cp.x - 30, cp.y - focal / cp.z * R - 8), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0, 0, 0, fa))
-		ci.draw_string(font, Vector2(cp.x - 30, cp.y - focal / cp.z * R - 8), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(GATE_MINT, fa))
+		var font := DfPix.font()                    # the pixel font at its native size (1 px = 1 world px)
+		var lp0 := Vector2(cp.x - 20, cp.y - focal / cp.z * R - 4).round()
+		ci.draw_string(font, lp0 + Vector2.ONE, label, HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.FONT_PX, Color(0, 0, 0, fa))
+		ci.draw_string(font, lp0, label, HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.FONT_PX, Color(GATE_MINT, fa))
 
 ## 1.0 ITEM 4: THE RAINBOW GATE. Sealed: a grey iris and 8 rim lamps (4 bases in the zone colours,
 ## 4 portals as bright cores) that light as the run goes. Open: 7 hard rainbow bands unfurl from
@@ -1204,15 +1205,16 @@ func _draw_rainbow(ci: CanvasItem, c: Vector3, n: Vector3) -> void:
 				hexi.append(Vector2(lp.x, lp.y) + Vector2(cos(TAU * v / 6.0), sin(TAU * v / 6.0)) * lr * 0.7)
 			ci.draw_colored_polygon(hexi, Color(lc, fa))
 	if cp.z > 700.0:                                                   # far: a label (sealed: its count)
-		var font := ThemeDB.fallback_font
+		var font := DfPix.font()
 		var lit_n := 0
 		for l in locks:
 			if l:
 				lit_n += 1
 		var txt := "RAINBOW GATE" if open else "SEALED %d/8" % lit_n
 		var lpos := Vector2(cp.x - 45, cp.y - focal / cp.z * R * 1.2 - 8)
-		ci.draw_string_outline(font, lpos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0, 0, 0, fa))
-		ci.draw_string(font, lpos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.85, 0.3, fa) if open else Color(0.8, 0.84, 0.9, fa))
+		lpos = lpos.round()
+		ci.draw_string(font, lpos + Vector2.ONE, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.FONT_PX, Color(0, 0, 0, fa))
+		ci.draw_string(font, lpos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.FONT_PX, Color(1.0, 0.85, 0.3, fa) if open else Color(0.8, 0.84, 0.9, fa))
 
 ## THE NEW SEGMENT THEMES (2026-12-01): cave stalactites, city towers + sky bridges, space
 ## asteroids + a planet, and T's drill room (the cave's finale).

@@ -146,21 +146,28 @@ func release_all() -> void:
 	roll_queued = false
 	queue_redraw()
 
+## Drawn on the PIXEL-TRUE HUD layer (DfPix): input stays here in the main view (touch is not
+## touched), a DfControlsView in the HUD layer calls draw_into(itself) every frame.
+var draw_proxy: Control = null
 func _draw() -> void:
+	if draw_proxy == null:
+		draw_into(self)
+
+func draw_into(ci: CanvasItem) -> void:
 	if not enabled or not touch_ui():
 		return
-	var font := get_theme_default_font()
+	var font := DfPix.font()
 	var white := Color(1, 1, 1, 0.85)
 	var dim := Color(1, 1, 1, 0.22)
 	if _stick_index >= 0:
-		draw_arc(_stick_origin, STICK_RADIUS, 0, TAU, 40, white, 3.0)
+		ci.draw_arc(_stick_origin, STICK_RADIUS, 0, TAU, 40, white, DfPix.w(3.0))
 		var k := _stick_origin + (_stick_pos - _stick_origin).limit_length(STICK_RADIUS)
-		draw_circle(k, 34.0 * ui_scale, Color(1, 1, 1, 0.5))
+		ci.draw_circle(k, 34.0 * ui_scale, Color(1, 1, 1, 0.5))
 	else:
 		var c := Vector2(size.x * 0.25, size.y - 120.0 * ui_scale)
-		draw_arc(c, STICK_RADIUS, 0, TAU, 40, dim, 2.0)
-		draw_string(font, c + Vector2(-70, 6), "DRAG TO STEER", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, dim)
-		draw_string(font, c + Vector2(-70, 28), "DOUBLE-TAP: SPIN", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, dim)
+		ci.draw_arc(c, STICK_RADIUS, 0, TAU, 40, dim, DfPix.w(2.0))
+		ci.draw_string(font, c + Vector2(-70, 6), "DRAG TO STEER", HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(27), dim)
+		ci.draw_string(font, c + Vector2(-70, 6 + 42), "DOUBLE-TAP: SPIN", HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(27), dim)
 	var bc := button_centers()
 	var BR := BUTTON_R
 	var cols := {"boost": Color("f26a1b"), "drift": Color("43c6b8"), "spin": Color("b48cff"), "laser": Color("39f3ff") if laser_cyan else Color("ff1f4b")}
@@ -168,13 +175,13 @@ func _draw() -> void:
 	var on := {"boost": boost, "drift": drift, "spin": spin_lit > 0.0, "laser": ready and laser_locked}
 	for k in bc:
 		var col: Color = cols[k]
-		draw_circle(bc[k], BR[k], Color(col, 0.55 if on[k] else 0.22))
-		draw_arc(bc[k], BR[k], 0, TAU, 40, Color(col, 0.95), 3.0)
+		ci.draw_circle(bc[k], BR[k], Color(col, 0.55 if on[k] else 0.22))
+		ci.draw_arc(bc[k], BR[k], 0, TAU, 40, Color(col, 0.95), DfPix.w(3.0))
 		if k == "laser":   # charge ring
-			draw_arc(bc[k], BR[k] + 7.0, -PI * 0.5, -PI * 0.5 + TAU * laser_charge, 40,
-				Color(col, 1.0 if ready else 0.6), 5.0)
+			ci.draw_arc(bc[k], BR[k] + 7.0, -PI * 0.5, -PI * 0.5 + TAU * laser_charge, 40,
+				Color(col, 1.0 if ready else 0.6), DfPix.w(5.0))
 		var t: String = k.to_upper()
 		if k == "laser" and ready:
 			t = ("CHAIN!" if laser_cyan else "FIRE!") if laser_locked else ("CYAN" if laser_cyan else "READY")
-		var tw := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-		draw_string(font, bc[k] + Vector2(-tw / 2.0, 6), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, white)
+		var tw := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(27)).x
+		ci.draw_string(font, bc[k] + Vector2(-tw / 2.0, 6), t, HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(27), white)

@@ -246,6 +246,74 @@ var _flare_decoy: DfPlane = null
 var _gat_heat := 0.0                 # BURST GATLING: s of fire in this burst
 var _gat_cool := 0.0                 # > 0: cooling between bursts
 
+# ---------------------------------------------------------------- THE PIXEL-TRUE HUD (DfPix)
+## T (2026-12-01): "All of the above make sure 5 is done consistently across the whole hud". The
+## HUD, the card pick and the touch controls' drawing render in their own SubViewport at the
+## world's 1/3 resolution (SHRINK), with the layout still in UI units (size_2d_override): one HUD
+## pixel = one world pixel. Labels get the pixel font at whole sizes; outlines become 1 px shadows.
+var hud_box: SubViewportContainer
+var hud_vp: SubViewport
+var _pix_theme: Theme
+func _build_pixel_hud() -> void:
+	hud_box = SubViewportContainer.new()
+	hud_box.name = "PixelHud"
+	hud_box.stretch = true
+	hud_box.stretch_shrink = SHRINK
+	hud_box.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	hud_box.mouse_filter = Control.MOUSE_FILTER_PASS
+	hud_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(hud_box)
+	move_child(hud_box, hud.get_index())
+	hud_vp = SubViewport.new()
+	hud_vp.name = "PixelHudView"
+	hud_vp.transparent_bg = true
+	hud_vp.disable_3d = true
+	hud_vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	hud_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	hud_vp.size_2d_override_stretch = true
+	hud_box.add_child(hud_vp)
+	_pix_theme = Theme.new()
+	_pix_theme.default_font = DfPix.font()
+	_pix_theme.default_font_size = DfPix.size(27)
+	hud.reparent(hud_vp)
+	var cv := DfControlsView.new()
+	cv.name = "ControlsView"
+	cv.src = controls
+	controls.set("draw_proxy", cv)
+	hud_vp.add_child(cv)
+	card_pick.reparent(hud_vp)
+	for c in [hud, cv, card_pick]:
+		(c as Control).theme = _pix_theme
+	_pixelize(hud)
+	get_tree().node_added.connect(func(n: Node) -> void:
+		if hud_vp != null and is_instance_valid(hud_vp) and hud_vp.is_ancestor_of(n):
+			_pixelize(n))
+	_fit_pixel_hud()
+
+## Labels / buttons: the pixel font at a whole size; an outline becomes a 1 px drop shadow
+## (a bitmap font has no outline).
+func _pixelize(n: Node) -> void:
+	if n is Label or n is Button or n is RichTextLabel:
+		var c := n as Control
+		var fs := c.get_theme_font_size("font_size") if c.has_theme_font_size_override("font_size") else 27
+		c.add_theme_font_override("font", DfPix.font())
+		c.add_theme_font_size_override("font_size", DfPix.size(fs))
+		if c.has_theme_constant_override("outline_size") and c.get_theme_constant("outline_size") > 0:
+			c.add_theme_color_override("font_shadow_color", c.get_theme_color("font_outline_color"))
+			c.add_theme_constant_override("shadow_offset_x", int(DfPix.PX))
+			c.add_theme_constant_override("shadow_offset_y", int(DfPix.PX))
+			c.add_theme_constant_override("outline_size", 0)
+	for ch in n.get_children():
+		_pixelize(ch)
+
+## The HUD layer's 2D size = the container's size in UI units (rendered at 1 / SHRINK).
+func _fit_pixel_hud() -> void:
+	if hud_box == null:
+		return
+	var want := Vector2i(size)                     # the dogfight's own rect (hud_box fills it)
+	if want.x > 0 and want.y > 0 and hud_vp.size_2d_override != want:
+		hud_vp.size_2d_override = want
+
 func has_card(id: String) -> bool:
 	return cards.values().has(id)
 
@@ -340,6 +408,7 @@ func _ready() -> void:
 	card_pick.name = "CardPick"
 	card_pick.game = self
 	add_child(card_pick)                             # after Controls: on top, gets the taps first
+	_build_pixel_hud()
 	hex_panel = DfHexPanel.new()                     # T's hex panel = run completion (phone: right of the minimap)
 	hex_panel.game = self
 	hud.add_child(hex_panel)
@@ -587,6 +656,7 @@ func _process(delta: float) -> void:
 		_letterbox(delta)
 		return
 	pt = DfProf.t0()
+	_fit_pixel_hud()
 	_update_hud(delta)
 	DfProf.add("camera+hud", pt)
 	DfProf.tick()
@@ -4886,6 +4956,7 @@ func _show_msg(text: String, time: float, sub := "") -> void:
 	sub_msg.text = sub
 
 func _update_hud(delta: float) -> void:
+	_fit_pixel_hud()
 	var real := delta / maxf(Engine.time_scale, 0.01)
 	wave_label.text = "WAVE %d" % maxi(wave, 1)
 	_update_enemies_left(real)
@@ -5022,11 +5093,11 @@ func _draw_hud() -> void:
 	_draw_hud_body()
 	DfProf.add("hud draw", pt)
 	if DfProf.on and world != null:
-		var font := get_theme_default_font()
+		var font := DfPix.font()
 		var y := hud.size.y * 0.2
 		for line in DfProf.readout():
-			hud.draw_string_outline(font, Vector2(34, y), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color(0, 0, 0, 0.85))
-			hud.draw_string(font, Vector2(34, y), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("7dffb0"))
+			hud.draw_string(font, (Vector2(34, y)) + Vector2(DfPix.PX, DfPix.PX), line, HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(13), Color(0, 0, 0, 0.85))
+			hud.draw_string(font, Vector2(34, y), line, HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(13), Color("7dffb0"))
 			y += 15.0
 
 func _draw_hud_body() -> void:
@@ -5036,7 +5107,7 @@ func _draw_hud_body() -> void:
 	# edge arrows stay clear of the notch; on-screen markers use the full view (they sit ON targets)
 	var arrow_rect := Rect2(Vector2(Game.safe_lr.x, 0.0), hud.size - Vector2(Game.safe_lr.x + Game.safe_lr.y, 0.0))
 	var _center := hud.size * 0.5
-	var font := get_theme_default_font()
+	var font := DfPix.font()
 	var items: Array = []
 	for e in enemies:
 		if e.alive:
@@ -5078,17 +5149,17 @@ func _draw_hud_body() -> void:
 			var asp: Vector2 = render.world_to_screen(ae.position) * SHRINK
 			if rect.grow(-30.0).has_point(asp):
 				var at: String = ae.ace.name if ae.is_ally else "%s  R%d" % [ae.ace.name, int(ae.ace.rank)]
-				var aw := font.get_string_size(at, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
-				hud.draw_string_outline(font, asp + Vector2(-aw * 0.5, -30), at, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0, 0, 0, 0.9))
-				hud.draw_string(font, asp + Vector2(-aw * 0.5, -30), at, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("39f3ff") if ae.is_ally else Color("ffc83d"))
+				var aw := font.get_string_size(at, HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(14)).x
+				hud.draw_string(font, (asp + Vector2(-aw * 0.5, -30)) + Vector2(DfPix.PX, DfPix.PX), at, HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(14), Color(0, 0, 0, 0.9))
+				hud.draw_string(font, asp + Vector2(-aw * 0.5, -30), at, HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(14), Color("39f3ff") if ae.is_ally else Color("ffc83d"))
 	# ALLY roster: name + small hull (green, red when low) and shield (orange) bars, T's colours
 	var ry := 300.0
 	var rx := 34.0 + Game.safe_lr.x
 	for al2 in allies:
 		if not al2.alive:
 			continue
-		hud.draw_string_outline(font, Vector2(rx, ry), String(al2.ace.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color(0, 0, 0, 0.9))
-		hud.draw_string(font, Vector2(rx, ry), String(al2.ace.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("39f3ff"))
+		hud.draw_string(font, (Vector2(rx, ry)) + Vector2(DfPix.PX, DfPix.PX), String(al2.ace.name), HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(12), Color(0, 0, 0, 0.9))
+		hud.draw_string(font, Vector2(rx, ry), String(al2.ace.name), HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(12), Color("39f3ff"))
 		var bw := 90.0
 		hud.draw_rect(Rect2(rx, ry + 4, bw, 4), DfStatusBars.C_GREY)
 		hud.draw_rect(Rect2(rx, ry + 4, roundf(bw * al2.shield / ALLY_SHIELD), 4), DfStatusBars.C_ORANGE)
@@ -5139,15 +5210,15 @@ func _draw_hud_body() -> void:
 	hud.draw_rect(Rect2(14 + sl, gy, 10, bot_y - gy), Color("ffd23f") if g > 0.0 else Color("21b6ff"))
 	var py := lerpf(bot_y, top_y, clampf(player.position.y / CEILING, 0.0, 1.0))
 	hud.draw_rect(Rect2(8 + sl, py - 3, 22, 6), Color("ff6a00"))
-	hud.draw_string(font, Vector2(8 + sl, top_y - 8), "ALT", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+	hud.draw_string(font, Vector2(8 + sl, top_y - 8), "ALT", HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(16), Color.WHITE)
 	if boss != null and boss.alive:
 		_draw_beam_glow(rect)
 		_draw_boss_meters(rect, font)
 	if weather.asteroid_active:
 		var left := weather.asteroid_time - weather.asteroid_t
 		var txt := "ASTEROID  %.1f" % left
-		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
-		hud.draw_string(font, Vector2((rect.size.x - tw) / 2.0, 190.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color("ff3c00"))
+		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(26)).x
+		hud.draw_string(font, Vector2((rect.size.x - tw) / 2.0, 190.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(26), Color("ff3c00"))
 
 ## While the beam fires it is often behind the camera (a good dodge puts the gunship off to
 ## your side). A blue glow on the screen edge shows where it is; brighter = closer.
@@ -5188,23 +5259,23 @@ func _draw_boss_meters(rect: Rect2, font: Font) -> void:
 	var y := 128.0
 	var p2: bool = boss_st.get("phase2", false)
 	var name_txt := "QUAD GUNSHIP · ENRAGED" if p2 else "QUAD GUNSHIP"
-	var nw := font.get_string_size(name_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+	var nw := font.get_string_size(name_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(20)).x
 	var nc := Color(1.0, 0.35 + 0.3 * sin(Time.get_ticks_msec() * 0.012), 0.35) if p2 else Color.WHITE
-	hud.draw_string(font, Vector2((rect.size.x - nw) * 0.5, y), name_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, nc)
+	hud.draw_string(font, Vector2((rect.size.x - nw) * 0.5, y), name_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(20), nc)
 	y += 8.0
 	var hpk := clampf(boss.hp / boss.max_hp, 0.0, 1.0)
 	hud.draw_rect(Rect2(x - 3, y - 3, w + 6, 22), Color(0, 0, 0, 0.6))
 	hud.draw_rect(Rect2(x, y, w, 16), Color("3a0d18"))
 	hud.draw_rect(Rect2(x, y, w * hpk, 16), Color("ff2e4a"))
 	hud.draw_rect(Rect2(x, y, w * hpk, 4), Color("ff8fa0"))
-	hud.draw_line(Vector2(x + w * BOSS_PHASE2_HP, y - 2), Vector2(x + w * BOSS_PHASE2_HP, y + 18), Color(1, 1, 1, 0.45), 1.0)
+	hud.draw_line(Vector2(x + w * BOSS_PHASE2_HP, y - 2), Vector2(x + w * BOSS_PHASE2_HP, y + 18), Color(1, 1, 1, 0.45), DfPix.w(1.0))
 	for i in 4:                          # rotor pips, right of the hull bar: cyan = up, red X = down
 		var rp := Vector2(x + w + 10.0 + (i % 2) * 14.0, y - 2.0 + (1 - i / 2) * 10.0)
 		var up: bool = float(boss_st.rotors[i]) > 0.0
 		hud.draw_rect(Rect2(rp, Vector2(10, 8)), Color("2fa8ff") if up else Color("5a1020"))
 		if not up:
-			hud.draw_line(rp, rp + Vector2(10, 8), Color("ff2e4a"), 2.0)
-			hud.draw_line(rp + Vector2(0, 8), rp + Vector2(10, 0), Color("ff2e4a"), 2.0)
+			hud.draw_line(rp, rp + Vector2(10, 8), Color("ff2e4a"), DfPix.w(2.0))
+			hud.draw_line(rp + Vector2(0, 8), rp + Vector2(10, 0), Color("ff2e4a"), DfPix.w(2.0))
 	y += 22.0
 	var ch: float = boss_st.get("charge", 0.0)
 	var phase: String = boss_st.get("phase", "charge")
@@ -5217,7 +5288,7 @@ func _draw_boss_meters(rect: Rect2, font: Font) -> void:
 	hud.draw_rect(Rect2(x - 3, y - 3, w + 6, 14), Color(0, 0, 0, 0.6))
 	hud.draw_rect(Rect2(x, y, w, 8), Color("0d2340"))
 	hud.draw_rect(Rect2(x, y, w * (1.0 if phase == "fire" else ch), 8), cc)
-	hud.draw_line(Vector2(x + w * boss_lock_at(), y - 2), Vector2(x + w * boss_lock_at(), y + 10), Color(1, 1, 1, 0.6), 1.0)
+	hud.draw_line(Vector2(x + w * boss_lock_at(), y - 2), Vector2(x + w * boss_lock_at(), y + 10), Color(1, 1, 1, 0.6), DfPix.w(1.0))
 	var tag := "CANNON"
 	var tagc := Color("7fd0ff")
 	if phase == "lock":
@@ -5226,7 +5297,7 @@ func _draw_boss_meters(rect: Rect2, font: Font) -> void:
 	elif phase == "fire":
 		tag = "FIRING"
 		tagc = Color("9df4ff")
-	hud.draw_string(font, Vector2(x, y + 26), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, tagc)
+	hud.draw_string(font, Vector2(x, y + 26), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(16), tagc)
 
 ## Off-screen marker: an arrow that slides around the screen border and points at the
 ## enemy. Direction comes from camera space, so enemies behind you still point the right way.
@@ -5268,8 +5339,8 @@ func draw_reticle(c: Vector2, h: float, col: Color) -> void:
 	for sx in [-1.0, 1.0]:
 		for sy in [-1.0, 1.0]:
 			var corner := c + Vector2(sx * h, sy * h)
-			hud.draw_line(corner, corner - Vector2(sx * l, 0), col, 5.0)
-			hud.draw_line(corner, corner - Vector2(0, sy * l), col, 5.0)
+			hud.draw_line(corner, corner - Vector2(sx * l, 0), col, DfPix.w(5.0))
+			hud.draw_line(corner, corner - Vector2(0, sy * l), col, DfPix.w(5.0))
 	hud.draw_circle(c, 5.0, col)
 
 ## Electric sparks inside the reticle (new random bolts every frame).
@@ -5282,12 +5353,12 @@ func draw_sparks(c: Vector2, r: float, col: Color) -> void:
 			a += randf_range(-1.2, 1.2)
 			p += Vector2(cos(a), sin(a)) * r * 0.22
 			pts.append(p)
-		hud.draw_polyline(pts, Color(1, 1, 1, 0.9) if k == 0 else col, 2.0)
+		hud.draw_polyline(pts, Color(1, 1, 1, 0.9) if k == 0 else col, DfPix.w(2.0))
 
 func draw_bracket(c: Vector2, h: float, col: Color) -> void:
 	var l := h * 0.45
 	for sx in [-1.0, 1.0]:
 		for sy in [-1.0, 1.0]:
 			var corner := c + Vector2(sx * h, sy * h)
-			hud.draw_line(corner, corner - Vector2(sx * l, 0), col, 2.0)
-			hud.draw_line(corner, corner - Vector2(0, sy * l), col, 2.0)
+			hud.draw_line(corner, corner - Vector2(sx * l, 0), col, DfPix.w(2.0))
+			hud.draw_line(corner, corner - Vector2(0, sy * l), col, DfPix.w(2.0))

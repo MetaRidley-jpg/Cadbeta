@@ -98,9 +98,9 @@ func _draw() -> void:
 	var lh := float(FILL.get_height())
 	var full := minf(size.x / lw, size.y / (lh + ROW_GAP + 10.0))
 	# T: "I meant 60% size -> 100%": x1 = 60 %, the rainbow tier = 100 % (whole-pixel steps: crisp)
-	var px := maxf(2.0, floorf(full * grow_k(count)))
+	var px := maxf(DfPix.PX, floorf(full * grow_k(count) / DfPix.PX) * DfPix.PX)   # whole HUD pixels (pixel-true HUD)
 	var logo := Vector2(lw, lh) * px
-	var dp := maxf(2.0, roundf(px * 1.2))                             # the count (~30% smaller than the old 2x)
+	var dp := maxf(DfPix.PX, roundf(px * 1.2 / DfPix.PX) * DfPix.PX)                             # the count (~30% smaller than the old 2x)
 	var block_h := logo.y + ROW_GAP * px + GH * dp
 	var k := 1.0 + 0.3 * (_punch / PUNCH_T)                           # the punch on each KO
 	var shake := Vector2.ZERO

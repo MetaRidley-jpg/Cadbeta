@@ -48,7 +48,7 @@ func _hex(c: Vector2, r: float) -> PackedVector2Array:
 func _outline(poly: PackedVector2Array, w: float) -> void:
 	var ring := poly.duplicate()
 	ring.append(ring[0])
-	draw_polyline(ring, FRAME, w, false)
+	draw_polyline(ring, FRAME, DfPix.w(w), false)
 
 func _draw() -> void:
 	var s := size
@@ -81,10 +81,10 @@ func _draw() -> void:
 		r = Rect2(r.position.round(), r.size.round())
 		var fill := seg_fill if k == 0 else (Color("5bba90") if ace_beat else (Color("ffc83d") if ace_out else Color(0, 0, 0, 0)))
 		if k == 0 and seg_glow > 0.0:                             # the shine: a halo round the square
-			draw_rect(r.grow(lw * 2.0), Color(SEG_GREEN, 0.5 * seg_glow), false, lw * 2.0)
+			draw_rect(r.grow(lw * 2.0), Color(SEG_GREEN, 0.5 * seg_glow), false, DfPix.w(lw * 2.0))
 		if fill.a > 0.0:
 			draw_rect(r.grow(-lw), fill)
-		draw_rect(r.grow(-lw * 0.5), FRAME, false, lw)
+		draw_rect(r.grow(-lw * 0.5), FRAME, false, DfPix.w(lw))
 		draw_rect(Rect2((o + Vector2(36.3, 16.6 + k * 34.9) * u).round(), Vector2(maxf(lw, roundf(1.4 * u)), roundf(30.2 * u))), FRAME)
 	# the ring of 6 hexes round the capsule: hollow = not done, filled = done
 	for k in 6:

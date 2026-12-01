@@ -208,8 +208,8 @@ func _draw_pick() -> void:
 	var offer: Array = game.card_offer
 	var n := offer.size()
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.1, 0.06, 0.62))
-	var font := get_theme_default_font()
-	var P := maxf(3.0, floorf(size.y * 0.5 / CH))
+	var font := DfPix.font()
+	var P := maxf(DfPix.PX, floorf(size.y * 0.5 / CH / DfPix.PX) * DfPix.PX)   # whole HUD pixels
 	var cw := CW * P
 	var ch := CH * P
 	var gap := P * 12.0
@@ -217,8 +217,8 @@ func _draw_pick() -> void:
 	var x0 := roundf((size.x - total) * 0.5)
 	var y0 := roundf(size.y * 0.5 - ch * 0.5 + P * 4.0)
 	var title := "PERFECT!  PICK 1 OF 3" if n >= 3 else "PORTAL CLEAR  ·  PICK A CARD"
-	var ts := int(P * 4.0)
-	draw_string_outline(font, Vector2(0, y0 - P * 7.0), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, ts, int(P * 1.2), DEEP)
+	var ts := DfPix.size(P * 4.0)
+	draw_string(font, Vector2(0, y0 - P * 7.0) + Vector2(DfPix.PX, DfPix.PX), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, ts, DEEP)
 	draw_string(font, Vector2(0, y0 - P * 7.0), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, ts, MINT)
 	_rects = []
 	for i in n:
@@ -239,15 +239,20 @@ func _draw_pick() -> void:
 		# text: the slot tag, the name, what it does, what it costs, what it replaces
 		var tw := cw - P * 8.0
 		var tx := org.x + P * 4.0
-		draw_string(font, Vector2(org.x, org.y + P * 10.5), String(d.slot), HORIZONTAL_ALIGNMENT_CENTER, cw, int(P * 2.6), Color(MINT, a))
-		draw_string_outline(font, Vector2(tx, org.y + P * 48.0), String(d.name), HORIZONTAL_ALIGNMENT_CENTER, tw, int(P * 3.2), int(P * 0.9), Color(DEEP, a))
-		draw_string(font, Vector2(tx, org.y + P * 48.0), String(d.name), HORIZONTAL_ALIGNMENT_CENTER, tw, int(P * 3.2), Color(CREAM, a))
-		draw_multiline_string(font, Vector2(tx, org.y + P * 54.0), String(d.fx), HORIZONTAL_ALIGNMENT_CENTER, tw, int(P * 2.3), 3, Color(CREAM, a))
-		draw_multiline_string(font, Vector2(tx, org.y + P * 66.0), "- " + String(d.cost), HORIZONTAL_ALIGNMENT_CENTER, tw, int(P * 2.1), 2, Color(AMBER, a))
+		draw_string(font, Vector2(org.x, org.y + P * 10.5), String(d.slot), HORIZONTAL_ALIGNMENT_CENTER, cw, DfPix.size(P * 2.6), Color(MINT, a))
+		# rows in TEXT-LINE units (the pixel font: 10 HUD px a line), not card units: no overlap at any size
+		var lh := (DfPix.FONT_PX + 1) * DfPix.PX
+		var ny := org.y + P * 45.0
+		var fy := ny + lh * 1.15
+		var cy2 := fy + lh * 3.1
+		draw_string(font, Vector2(tx, ny) + Vector2(DfPix.PX, DfPix.PX), String(d.name), HORIZONTAL_ALIGNMENT_CENTER, tw, DfPix.size(27), Color(DEEP, a))
+		draw_string(font, Vector2(tx, ny), String(d.name), HORIZONTAL_ALIGNMENT_CENTER, tw, DfPix.size(27), Color(CREAM, a))
+		draw_multiline_string(font, Vector2(tx, fy), String(d.fx), HORIZONTAL_ALIGNMENT_CENTER, tw, DfPix.size(27), 3, Color(CREAM, a))
+		draw_multiline_string(font, Vector2(tx, cy2), "- " + String(d.cost), HORIZONTAL_ALIGNMENT_CENTER, tw, DfPix.size(27), 2, Color(AMBER, a))
 		var old: String = game.cards.get(String(d.slot), "")
 		if old != "":
-			draw_string(font, Vector2(org.x, org.y + ch + P * 4.5), "REPLACES " + String(DfCards.CARDS[old].name), HORIZONTAL_ALIGNMENT_CENTER, cw, int(P * 2.3), Color(AMBER, a))
-		draw_string(font, Vector2(org.x, org.y + ch + (P * 9.0 if old != "" else P * 4.5)), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, cw, int(P * 2.6), Color(MINT, 0.7 * a))
+			draw_string(font, Vector2(org.x, org.y + ch + P * 4.5), "REPLACES " + String(DfCards.CARDS[old].name), HORIZONTAL_ALIGNMENT_CENTER, cw, DfPix.size(P * 2.3), Color(AMBER, a))
+		draw_string(font, Vector2(org.x, org.y + ch + (P * 9.0 if old != "" else P * 4.5)), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, cw, DfPix.size(P * 2.6), Color(MINT, 0.7 * a))
 
 ## The foil shine: a stepped diagonal band that sweeps across the card (one rect per card row).
 func _draw_shine(org: Vector2, P: float, i: int, a: float) -> void:
@@ -288,7 +293,7 @@ func _draw_chips() -> void:
 	var inv := get_global_transform().affine_inverse()
 	var tl: Vector2 = inv * hr.position
 	var br: Vector2 = inv * hr.end
-	var P := maxf(2.0, floorf((br.y - tl.y) * 0.42 / 20.0))
+	var P := maxf(DfPix.PX, floorf((br.y - tl.y) * 0.42 / 20.0 / DfPix.PX) * DfPix.PX)
 	var x := br.x + P * 3.0
 	var k := 0
 	for slot in DfCards.SLOTS:

@@ -39,7 +39,7 @@ func _draw() -> void:
 			var gl: float = ZONE_TINT[z].get_luminance()
 			draw_colored_polygon(gp, Color(gl, gl, gl, 0.55))
 			gp.append(gp[0])
-			draw_polyline(gp, Color(EDGE, 0.6), 2.0)
+			draw_polyline(gp, Color(EDGE, 0.6), DfPix.w(2.0))
 		return
 	for z in 4:                                              # 4 diamond quadrants, dark rim
 		var poly := _quad_poly(z)
@@ -47,7 +47,7 @@ func _draw() -> void:
 	for z in 4:
 		var poly2 := _quad_poly(z)
 		poly2.append(poly2[0])
-		draw_polyline(poly2, EDGE, 2.0)
+		draw_polyline(poly2, EDGE, DfPix.w(2.0))
 	var w: DfWorld = game.world
 	for isl in w.islands:                                    # land islands: small light blobs
 		var c := to_map(isl.pos)
@@ -94,4 +94,4 @@ func _draw() -> void:
 	var pc2 := to_map(p)
 	var n := d.orthogonal()
 	draw_colored_polygon(PackedVector2Array([pc2 + d * 6.0, pc2 - d * 3.0 + n * 3.5, pc2 - d * 3.0 - n * 3.5]), Color.WHITE)
-	draw_polyline(PackedVector2Array([pc2 + d * 6.0, pc2 - d * 3.0 + n * 3.5, pc2 - d * 3.0 - n * 3.5, pc2 + d * 6.0]), EDGE, 1.0)
+	draw_polyline(PackedVector2Array([pc2 + d * 6.0, pc2 - d * 3.0 + n * 3.5, pc2 - d * 3.0 - n * 3.5, pc2 + d * 6.0]), EDGE, DfPix.w(1.0))

@@ -1007,6 +1007,7 @@ func _apply_orientation(force := 0) -> void:      # force: 1 landscape, -1 portr
 			stage.modulate.a = 1.0
 			stage.visible = true
 	_popup_shape(land)
+	_popup_pixel(land)
 	if stage_box:
 		stage_box.vertical = false
 	var pages := get_node_or_null("Root/Pages") as Control
@@ -1060,6 +1061,81 @@ func _popup_shape(land: bool) -> void:
 		stage.size = POPUP_SIZE
 		stage.position.x = roundf((get_viewport_rect().size.x - stage.size.x) * 0.5)
 
+## THE PIXEL-TRUE HUD (T 2026-12-01: "make sure 5 is done consistently across the whole hud"):
+## in the landscape dogfight the radio pop-up renders in its own 1/3-resolution layer (like the
+## world and DfGame's HUD layer): one pop-up pixel = one world pixel, the pixel font. Portrait
+## (the old screens) puts it back where it was.
+var _popup_pix: SubViewportContainer
+var _popup_vp: SubViewport
+var _stage_home: Node = null
+var _stage_index := 0
+func _popup_pixel(land: bool) -> void:
+	var stage := get_node_or_null("Root/Stage") as Control
+	if stage == null and _popup_vp != null and _popup_vp.get_child_count() > 0:
+		stage = _popup_vp.get_child(0) as Control
+	if stage == null:
+		return
+	var want := land and Game.dogfight_focus
+	if want:
+		if _popup_pix == null:
+			_popup_pix = SubViewportContainer.new()
+			_popup_pix.name = "PopupPixel"
+			_popup_pix.top_level = true
+			_popup_pix.stretch = true
+			_popup_pix.stretch_shrink = 3
+			_popup_pix.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			_popup_pix.mouse_filter = Control.MOUSE_FILTER_PASS
+			_popup_vp = SubViewport.new()
+			_popup_vp.transparent_bg = true
+			_popup_vp.disable_3d = true
+			_popup_vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+			_popup_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+			_popup_vp.size_2d_override_stretch = true
+			_popup_pix.add_child(_popup_vp)
+			add_child(_popup_pix)
+		if stage.get_parent() != _popup_vp:
+			_stage_home = stage.get_parent()
+			_stage_index = stage.get_index()
+			stage.reparent(_popup_vp, false)
+			var base_th: Theme = null                 # keep the app theme's look (the cream radio panel)
+			var up: Node = _stage_home
+			while up != null and base_th == null:
+				if up is Control and (up as Control).theme != null:
+					base_th = (up as Control).theme
+				up = up.get_parent()
+			if base_th == null:
+				base_th = ThemeDB.get_project_theme()
+			var th: Theme = base_th.duplicate() if base_th != null else Theme.new()
+			th.default_font = DfPix.font()
+			th.default_font_size = DfPix.size(27)
+			stage.theme = th
+			_pixelize_popup(stage)
+		stage.top_level = false
+		stage.position = Vector2.ZERO
+		stage.size = POPUP_SIZE
+		_popup_pix.size = POPUP_SIZE
+		_popup_pix.position = Vector2(roundf((get_viewport_rect().size.x - POPUP_SIZE.x) * 0.5), POPUP_TOP)
+		_popup_vp.size_2d_override = Vector2i(POPUP_SIZE)
+		_popup_pix.visible = true
+	elif _popup_vp != null and stage.get_parent() == _popup_vp and _stage_home != null:
+		stage.theme = null
+		stage.reparent(_stage_home, false)
+		_stage_home.move_child(stage, _stage_index)
+		_popup_pix.visible = false
+
+func _pixelize_popup(n: Node) -> void:
+	if n is Label or n is Button or n is RichTextLabel:
+		var c := n as Control
+		var fs := c.get_theme_font_size("font_size")
+		c.add_theme_font_override("font", DfPix.font())
+		c.add_theme_font_override("normal_font", DfPix.font())
+		c.add_theme_font_size_override("font_size", DfPix.size(fs))
+		c.add_theme_font_size_override("normal_font_size", DfPix.size(fs))
+		if c.get_theme_constant("outline_size") > 0:
+			c.add_theme_constant_override("outline_size", 0)
+	for ch in n.get_children():
+		_pixelize_popup(ch)
+
 func _on_radio_popup(_t: String) -> void:
 	_radio_vis = RADIO_HOLD
 
@@ -1068,11 +1144,14 @@ func _radio_popup_tick(delta: float) -> void:
 	if not landscape:
 		return
 	var stage := get_node_or_null("Root/Stage") as Control
+	if stage == null and _popup_vp != null and _popup_vp.get_child_count() > 0:
+		stage = _popup_vp.get_child(0) as Control
 	if stage == null:
 		return
 	if stage.size != POPUP_SIZE:      # a Control grows to its min size but never shrinks back by itself
 		stage.size = POPUP_SIZE
-		stage.position = Vector2(roundf((get_viewport_rect().size.x - stage.size.x) * 0.5), POPUP_TOP)
+		if stage.get_parent() != _popup_vp:
+			stage.position = Vector2(roundf((get_viewport_rect().size.x - stage.size.x) * 0.5), POPUP_TOP)
 	if %DialogueBox.is_busy():
 		_radio_vis = RADIO_HOLD
 	_radio_vis = maxf(0.0, _radio_vis - delta)

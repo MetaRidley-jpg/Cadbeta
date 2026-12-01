@@ -460,3 +460,7 @@ Bosses and the open world wait while you are in a segment and come back as they 
 ## Smooth motion (2026-12-01)
 T (2026-12-01): "We need to smooth the motion and camera totally" + "Maybe a locked framerate?" + "Research it more it's open source" + "Don't copy it explicitly understand it mechanically".
 A fixed 30 Hz game clock (the display locked to it), frame-rate-independent camera smoothing, a smoothed look direction, a smooth shake. `?fps=60` to compare. `docs/motion.md`. Tests: dogfight 480.
+
+## SRB2 set + pixel-true HUD (2026-12-01)
+T (2026-12-01): "All of the above make sure 5 is done consistently across the whole hud".
+Sub-pixel sprites, 10 % alpha steps, boost afterimages, a trailing camera; the whole HUD (radio box, cards, touch buttons included) draws at the world's pixel size with our own pixel font. `docs/srb2-study.md`. Tests: dogfight 482.
