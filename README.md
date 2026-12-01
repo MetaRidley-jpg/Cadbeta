@@ -452,3 +452,7 @@ Each zone has a hex gate to its own 40 s level: LAVA TUBES (ends in T's drill ro
 ## The RAINBOW GATE (2026-12-01)
 T (2026-12-01): "go rainbow gate". The 1.0 list: "All 4 bases + all 4 portals -> the RAINBOW GATE opens (in the middle of the diamond)."
 A hex gate in the middle of the map: sealed, with 8 lamps that light per base / portal; at 8/8 it opens in rainbow bands. `docs/rainbow-gate.md`. Tests: dogfight 474.
+
+## Instance fix + performance (2026-12-01)
+T (2026-12-01): "lots of issues with the instance after warping back bosses bug out. fix performance this is the version ive played the most so far".
+Bosses and the open world wait while you are in a segment and come back as they were. Frame cost down ~20-30 % (native sort, trail runs, koi). `docs/dogfight-performance.md`.

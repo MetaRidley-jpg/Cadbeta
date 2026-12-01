@@ -310,22 +310,35 @@ func _step_trails(dt: float) -> void:
 		else:
 			trails[key] = keep
 
+## PERF: one sorted item per unbroken RUN of a trail side (one draw_polyline_colors), not one per
+## segment (a sky of contrails was ~500 sorted items).
 func _queue_trails(list: Array) -> void:
+	var pid: int = game.player.get_instance_id()
 	for key in trails:
 		var pts: Array = trails[key]
-		for i in range(pts.size() - 1):
-			var p0: Dictionary = pts[i]
-			var p1: Dictionary = pts[i + 1]
-			for side in ["l", "r"]:
+		for side in ["l", "r"]:
+			var run := PackedVector2Array()
+			var cols := PackedColorArray()
+			var zsum := 0.0
+			var wmax := 1.0
+			for i in pts.size():
+				var p0: Dictionary = pts[i]
 				var a := project(p0[side])
-				var b := project(p1[side])
-				if a.z <= 0.5 or b.z <= 0.5 or a.z > fog_end:
-					continue
-				var fade := 1.0 - float(p0.t) / float(p0.get("life", TRAIL_LIFE))
-				var col: Color = p1.col
-				col.a = float(p1.a) * fade * _fade(a.z) * smoothstep(8.0, 28.0, a.z)   # thin out next to the lens
-				var w := clampf(focal / ((a.z + b.z) * 0.5) * (1.6 if p1.col != Color.WHITE and key != game.player.get_instance_id() else 0.9), 1.0, 4.0)
-				list.append([(a.z + b.z) * 0.5, "trail", Vector2(a.x, a.y), Vector2(b.x, b.y), col, w])
+				var ok := a.z > 0.5 and a.z <= fog_end
+				if ok:
+					var fade := 1.0 - float(p0.t) / float(p0.get("life", TRAIL_LIFE))
+					var col: Color = p0.col
+					col.a = float(p0.a) * fade * _fade(a.z) * smoothstep(8.0, 28.0, a.z)   # thin out next to the lens
+					run.append(Vector2(a.x, a.y))
+					cols.append(col)
+					zsum += a.z
+					wmax = maxf(wmax, clampf(focal / a.z * (1.6 if p0.col != Color.WHITE and key != pid else 0.9), 1.0, 4.0))
+				if (not ok or i == pts.size() - 1) and run.size() >= 2:
+					list.append([zsum / run.size(), "trail2", run, cols, wmax])
+				if not ok:
+					run = PackedVector2Array()
+					cols = PackedColorArray()
+					zsum = 0.0
 
 # ------------------------------------------------------------------ sky koi
 var _koi_threats: Array = []     # queued by signals (lightning, asteroid impact)
@@ -355,6 +368,7 @@ func _draw_koi_layer(glow: bool) -> void:
 	var pt := DfProf.t0()
 	_draw_koi_layer_body(glow)
 	DfProf.add("koi draw", pt)
+	DfProf.add("koi glow" if glow else "koi body", pt)
 
 func _draw_koi_layer_body(glow: bool) -> void:
 	if game == null or game.world == null:
@@ -375,9 +389,10 @@ func _draw_koi_layer_body(glow: bool) -> void:
 			seen = seen or on_screen(Vector2(a.x, a.y), 260.0)
 		if ok and seen:
 			items.append([pr[SEGS_HALF].z, f, pr])
+	DfProf.val("n_koi", items.size())
 	items.sort_custom(func(x, y): return x[0] > y[0])
-	for it in items:
-		_draw_holo_koi(ci, it[1], it[2], glow)
+	for ii in items.size():                            # PERF: full detail for the 2 nearest only
+		_draw_holo_koi(ci, items[ii][1], items[ii][2], glow, 2 if ii >= items.size() - 2 else 1)
 
 const SEGS_HALF := DfKoi.SEGS / 2
 
@@ -391,7 +406,7 @@ func koi_dark() -> float:
 ## membranes and markings; strongest by day), glow=true on the ADDITIVE layer (halo,
 ## bright edge light, scale lattice, scan bands, glowing fin rays, eyes, whiskers,
 ## sparkles; strongest at night, when it turns to neon).
-func _draw_holo_koi(ci: CanvasItem, f: Dictionary, pr: Array, glow: bool) -> void:
+func _draw_holo_koi(ci: CanvasItem, f: Dictionary, pr: Array, glow: bool, lod_cap := 2) -> void:
 	var n := pr.size()
 	var zm: float = pr[n / 2].z
 	var fade := 1.0 - smoothstep(fog_end * 0.75, fog_end * 1.2, zm)
@@ -408,60 +423,30 @@ func _draw_holo_koi(ci: CanvasItem, f: Dictionary, pr: Array, glow: bool) -> voi
 	var t := _t
 	var ph: float = f.phase
 	var wig: float = f.wig
-	# --- spine in screen space
-	var pts := PackedVector2Array()
-	var rad: Array = []
-	for i in n:
-		pts.append(Vector2(pr[i].x, pr[i].y))
-		rad.append(maxf(1.0, DfKoi.width(f, i) * focal / pr[i].z))
-	var side: Array = []
-	for i in n:
-		var tg: Vector2 = pts[maxi(i - 1, 0)] - pts[mini(i + 1, n - 1)]
-		tg = tg.normalized() if tg.length() > 0.001 else Vector2.RIGHT
-		side.append(Vector2(-tg.y, tg.x))
-	var left := PackedVector2Array()
-	var right := PackedVector2Array()
-	for i in n:
-		left.append(pts[i] + side[i] * rad[i])
-		right.append(pts[i] - side[i] * rad[i])
-	var len_px: float = pts[0].distance_to(pts[n - 1])
-	var lod := 2 if len_px > 70.0 else (1 if len_px > 22.0 else 0)
-	var hf: Vector2 = (pts[0] - pts[1]).normalized()
-	var back: Vector2 = (pts[n - 1] - pts[n - 3]).normalized()
+	# PERF (T 2026-12-01): the geometry is computed ONCE per frame and shared by both passes
+	var fr_n := Engine.get_process_frames()
+	var kc: Dictionary = f.get("_kc", {})
+	if int(kc.get("f", -1)) != fr_n:
+		kc = _koi_geom(f, pr, haze, hz, lod_cap)
+		kc["f"] = fr_n
+		f["_kc"] = kc
+	var pts: PackedVector2Array = kc.pts
+	var rad: Array = kc.rad
+	var side: Array = kc.side
+	var left: PackedVector2Array = kc.left
+	var right: PackedVector2Array = kc.right
+	var lod: int = kc.lod
+	var hf: Vector2 = kc.hf
+	var back: Vector2 = kc.back
+	var cols: Array = kc.cols
 	var glitch := fmod(t * 0.7 + ph, 4.0) < 0.08
-	# --- fins first (behind the body). Each fin = a fan of curved rays + membrane between.
-	var fins: Array = []    # [root, dirs, lens, wave, phase, membrane_alpha]
 	var tl: float = rad[3] * 2.6
-	var ntail := 13 if lod == 2 else (7 if lod == 1 else 4)
-	var tdirs: Array = []
-	var tlens: Array = []
-	for k in ntail:
-		var u := float(k) / (ntail - 1)
-		var a := lerpf(-1.05, 1.05, u)
-		tdirs.append(back.rotated(a * 0.85 + sin(wig - 2.5) * 0.15))
-		var fork := 1.0 - 0.35 * exp(-pow(a / 0.25, 2.0))         # a soft fork in the middle
-		tlens.append(tl * (1.0 + 0.25 * absf(a)) * fork * (0.9 + 0.1 * sin(k * 2.3)))
-	fins.append([pts[n - 2], tdirs, tlens, 0.22, wig * 1.1 + ph, 1.0])
-	if lod >= 1:
-		for sgn in [-1.0, 1.0]:
-			var pd: Array = []
-			var pl: Array = []
-			var np := 6 if lod == 2 else 3
-			for k in np:
-				var a := lerpf(-0.45, 0.45, float(k) / (np - 1))
-				pd.append((side[4] * sgn * 0.7 - hf * 0.7).normalized().rotated(a * sgn))
-				pl.append(rad[4] * (1.9 + 0.35 * k / np))
-			fins.append([pts[4] + side[4] * sgn * rad[4] * 0.75, pd, pl, 0.3, wig * 0.9 + sgn, 0.8])
-			if lod == 2:
-				var vd: Array = []
-				var vl: Array = []
-				for k in 4:
-					vd.append((side[10] * sgn * 0.55 + back * 0.85).normalized().rotated(0.18 * k * sgn))
-					vl.append(rad[10] * (1.6 + 0.2 * k))
-				fins.append([pts[10] + side[10] * sgn * rad[10] * 0.7, vd, vl, 0.3, wig - sgn, 0.6])
-	for fn in fins:
-		_fin_fan(ci, fn[0], fn[1], fn[2], fn[3], fn[4], finc, edge, fn[5] * fade, dark, glow)
-	if lod == 2:   # dorsal crest: short swept strands along the back
+	# PERF: by day the light pass is "only a gleam" (30 %): draw just its rim lines + eyes
+	var day_glow := glow and dark < 0.35
+	if not day_glow:
+		for fn in kc.fins:
+			_fin_fan_rays(ci, fn[0], finc, edge, fn[1] * fade, dark, glow)
+	if lod == 2 and not day_glow:   # dorsal crest: short swept strands along the back
 		for i in range(3, 11):
 			var dir: Vector2 = (side[i] * 0.7 + back * 0.7).normalized()
 			if glow:
@@ -470,20 +455,21 @@ func _draw_holo_koi(ci: CanvasItem, f: Dictionary, pr: Array, glow: bool) -> voi
 	if not glow:
 		# colored glass: one smooth hue, solid by day, thin at night (the light takes over)
 		for i in n - 1:
-			var c0 := DfKoi.color(f, i, t).lerp(haze, hz)
-			var c1 := DfKoi.color(f, i + 1, t).lerp(haze, hz)
+			var c0: Color = cols[i]
+			var c1: Color = cols[i + 1]
 			var a := lerpf(0.8, 0.14, dark) * (0.85 + 0.15 * sin(t * 2.2 - i * 0.7 + ph)) * fade
 			c0.a = a
 			c1.a = a
 			var o: Vector2 = side[i] * 2.0 if glitch and i > 5 and i < 10 else Vector2.ZERO
-			ci.draw_primitive(PackedVector2Array([left[i] + o, left[i + 1] + o, right[i + 1] + o, right[i] + o]), PackedColorArray([c0, c1, c1, c0]), PackedVector2Array())
-		var hc := DfKoi.color(f, 0, t).lerp(haze, hz)
+			_qb_quad(left[i] + o, left[i + 1] + o, right[i + 1] + o, right[i] + o, c0, c1, c1, c0)
+		_qb_flush(ci)
+		var hc: Color = cols[0]
 		hc.a = lerpf(0.8, 0.14, dark) * fade
 		ci.draw_circle(pts[0] + hf * rad[0] * 0.25, rad[0] * 0.98, hc)
 		# markings: soft patches on the back (edge color)
 		if lod >= 1:
 			for i in range(1, n - 4):
-				for u in [-0.4, 0.15]:
+				for u in [-0.1]:
 					var pw := DfKoi.patch(f, i, u)
 					if pw > 0.0:
 						ci.draw_circle(pts[i] + side[i] * rad[i] * u, rad[i] * 0.42 * pw, Color(edge, 0.35 * pw * fade * (1.0 - 0.6 * dark)))
@@ -501,8 +487,8 @@ func _draw_holo_koi(ci: CanvasItem, f: Dictionary, pr: Array, glow: bool) -> voi
 	# halo: soft glow that fades from the body edge out to nothing (a cheap bloom);
 	# wider and stronger at night. Flat-alpha halos looked like a muddy box on a black sky.
 	var hw := lerpf(1.6, 2.6, dark)
-	for i in n - 1:
-		var c := DfKoi.color(f, i, t).lerp(haze, hz)
+	for i in (0 if day_glow else n - 1):
+		var c: Color = cols[i]
 		c.a = lerpf(0.10, 0.28, dark) * gl
 		var c0 := Color(c, 0.0)
 		for sgn in [1.0, -1.0]:
@@ -510,7 +496,7 @@ func _draw_holo_koi(ci: CanvasItem, f: Dictionary, pr: Array, glow: bool) -> voi
 			var e1: Vector2 = pts[i + 1] + side[i + 1] * rad[i + 1] * sgn
 			var h0: Vector2 = pts[i] + side[i] * rad[i] * hw * sgn
 			var h1: Vector2 = pts[i + 1] + side[i + 1] * rad[i + 1] * hw * sgn
-			ci.draw_primitive(PackedVector2Array([e0, e1, h1, h0]), PackedColorArray([c, c, c0, c0]), PackedVector2Array())
+			_qb_quad(e0, e1, h1, h0, c, c, c0, c0)
 	# head glow
 	var hgc := Color(DfKoi.color(f, 0, t), lerpf(0.10, 0.28, dark) * gl)
 	var hpts := PackedVector2Array()
@@ -518,14 +504,14 @@ func _draw_holo_koi(ci: CanvasItem, f: Dictionary, pr: Array, glow: bool) -> voi
 	for k in 9:
 		var ang := hf.angle() - PI * 0.5 + PI * k / 8.0
 		hpts.append(pts[0] + hf * rad[0] * 0.25 + Vector2(cos(ang), sin(ang)) * rad[0])
-	for k in 8:
+	for k in (0 if day_glow else 8):
 		var a0: Vector2 = hpts[k]
 		var a1: Vector2 = hpts[k + 1]
 		var c2: Vector2 = pts[0] + hf * rad[0] * 0.25
-		ci.draw_primitive(PackedVector2Array([a0, a1, c2 + (a1 - c2) * hw, c2 + (a0 - c2) * hw]), PackedColorArray([hgc, hgc, Color(hgc, 0.0), Color(hgc, 0.0)]), PackedVector2Array())
+		_qb_quad(a0, a1, c2 + (a1 - c2) * hw, c2 + (a0 - c2) * hw, hgc, hgc, Color(hgc, 0.0), Color(hgc, 0.0))
 	# body light: dim in the middle, BRIGHT at the edges (a hologram's fresnel rim)
-	for i in n - 1:
-		var c := DfKoi.color(f, i, t).lerp(haze, hz)
+	for i in (0 if day_glow else n - 1):
+		var c: Color = cols[i]
 		var mid := Color(c, lerpf(0.06, 0.55, dark) * gl)      # saturated body light (the neon core)
 		var rimc := Color(edge.lerp(c, 0.35 * (1.0 - dark)), 0.8 * gl)
 		var band := fmod((pts[i].y + pts[i + 1].y) * 0.5 + t * 22.0 + ph * 10.0, 9.0) < 2.0
@@ -535,9 +521,10 @@ func _draw_holo_koi(ci: CanvasItem, f: Dictionary, pr: Array, glow: bool) -> voi
 		for sgn in [1.0, -1.0]:
 			var e0: Vector2 = pts[i] + side[i] * rad[i] * sgn + o
 			var e1: Vector2 = pts[i + 1] + side[i + 1] * rad[i + 1] * sgn + o
-			ci.draw_primitive(PackedVector2Array([e0, e1, pts[i + 1] + o, pts[i] + o]), PackedColorArray([rimc, rimc, mid, mid]), PackedVector2Array())
+			_qb_quad(e0, e1, pts[i + 1] + o, pts[i] + o, rimc, rimc, mid, mid)
+	_qb_flush(ci)                                      # halo + head glow + body light: one call
 	# scale lattice: little chevrons pointing at the head, twinkling in a wave
-	if lod >= 1:
+	if lod >= 1 and not day_glow:
 		for i in range(2, n - 4):
 			for u in ([-0.5, 0.0, 0.5] if lod == 2 else [0.0]):
 				var tw := 0.5 + 0.5 * sin(t * 2.6 - i * 0.8 + u * 4.0 + ph)
@@ -567,7 +554,7 @@ func _draw_holo_koi(ci: CanvasItem, f: Dictionary, pr: Array, glow: bool) -> voi
 			_strand(ci, wroot, (side[0] * sgn * 0.45 - hf * 0.3 + hf * 0.15).normalized(), rad[0] * 1.9, 0.3, t * 2.0 + sgn, Color(edge, 0.8 * gl), 5)
 			_strand(ci, wroot, (side[0] * sgn * 0.8 + hf * 0.2).normalized(), rad[0] * 0.9, 0.2, t * 2.3 - sgn, Color(edge, 0.6 * gl), 3)
 	# sparkles shed from the fins, drifting back and fading
-	if lod == 2:
+	if lod == 2 and not day_glow:
 		for k in 14:
 			var life := fmod(t * 0.7 + k * 0.137 + ph, 1.0)
 			var src: Vector2 = pts[n - 2] if k % 2 else pts[4] + side[4] * (1.0 if k % 4 == 0 else -1.0) * rad[4] * 1.4
@@ -580,19 +567,84 @@ func _draw_holo_koi(ci: CanvasItem, f: Dictionary, pr: Array, glow: bool) -> voi
 ## One fin: rays fan out from root along dirs; each ray is a wavy line (the wave lags down
 ## the ray so the fin flows). Normal layer: translucent membrane between the rays.
 ## Additive layer: a faint membrane glow + bright rays fading to the tips + a lit edge.
-func _fin_fan(ci: CanvasItem, root: Vector2, dirs: Array, lens: Array, wave: float, phase: float, finc: Color, edge: Color, a: float, dark: float, glow: bool) -> void:
-	var nr := dirs.size()
-	var segs := 5
+## PERF: one fish's screen geometry for this frame (spine, widths, sides, colours, fin rays).
+func _koi_geom(f: Dictionary, pr: Array, haze: Color, hz: float, lod_cap := 2) -> Dictionary:
+	var n := pr.size()
+	var t := _t
+	var ph: float = f.phase
+	var wig: float = f.wig
+	var pts := PackedVector2Array()
+	var rad: Array = []
+	var cols: Array = []
+	for i in n:
+		pts.append(Vector2(pr[i].x, pr[i].y))
+		rad.append(maxf(1.0, DfKoi.width(f, i) * focal / pr[i].z))
+		cols.append(DfKoi.color(f, i, t).lerp(haze, hz))
+	var side: Array = []
+	for i in n:
+		var tg: Vector2 = pts[maxi(i - 1, 0)] - pts[mini(i + 1, n - 1)]
+		tg = tg.normalized() if tg.length() > 0.001 else Vector2.RIGHT
+		side.append(Vector2(-tg.y, tg.x))
+	var left := PackedVector2Array()
+	var right := PackedVector2Array()
+	for i in n:
+		left.append(pts[i] + side[i] * rad[i])
+		right.append(pts[i] - side[i] * rad[i])
+	var len_px: float = pts[0].distance_to(pts[n - 1])
+	var lod := mini(lod_cap, 2 if len_px > 70.0 else (1 if len_px > 22.0 else 0))
+	var hf: Vector2 = (pts[0] - pts[1]).normalized()
+	var back: Vector2 = (pts[n - 1] - pts[n - 3]).normalized()
+	var fins: Array = []    # [rays, membrane_alpha]
+	var tl: float = rad[3] * 2.6
+	var ntail := 9 if lod == 2 else (5 if lod == 1 else 4)
+	var tdirs: Array = []
+	var tlens: Array = []
+	for k in ntail:
+		var u := float(k) / (ntail - 1)
+		var a := lerpf(-1.05, 1.05, u)
+		tdirs.append(back.rotated(a * 0.85 + sin(wig - 2.5) * 0.15))
+		var fork := 1.0 - 0.35 * exp(-pow(a / 0.25, 2.0))         # a soft fork in the middle
+		tlens.append(tl * (1.0 + 0.25 * absf(a)) * fork * (0.9 + 0.1 * sin(k * 2.3)))
+	fins.append([_fin_rays(pts[n - 2], tdirs, tlens, 0.22, wig * 1.1 + ph), 1.0])
+	if lod >= 1:
+		for sgn in [-1.0, 1.0]:
+			var pd: Array = []
+			var pl: Array = []
+			var np := 4 if lod == 2 else 3
+			for k in np:
+				var a := lerpf(-0.45, 0.45, float(k) / (np - 1))
+				pd.append((side[4] * sgn * 0.7 - hf * 0.7).normalized().rotated(a * sgn))
+				pl.append(rad[4] * (1.9 + 0.35 * k / np))
+			fins.append([_fin_rays(pts[4] + side[4] * sgn * rad[4] * 0.75, pd, pl, 0.3, wig * 0.9 + sgn), 0.8])
+			if lod == 2:
+				var vd: Array = []
+				var vl: Array = []
+				for k in 3:
+					vd.append((side[10] * sgn * 0.55 + back * 0.85).normalized().rotated(0.18 * k * sgn))
+					vl.append(rad[10] * (1.6 + 0.2 * k))
+				fins.append([_fin_rays(pts[10] + side[10] * sgn * rad[10] * 0.7, vd, vl, 0.3, wig - sgn), 0.6])
+	return {"pts": pts, "rad": rad, "side": side, "left": left, "right": right, "lod": lod, "hf": hf, "back": back, "cols": cols, "fins": fins}
+
+const FIN_SEGS := 4
+func _fin_rays(root: Vector2, dirs: Array, lens: Array, wave: float, phase: float) -> Array:
 	var rays: Array = []
-	for k in nr:
+	for k in dirs.size():
 		var d: Vector2 = dirs[k]
 		var perp := Vector2(-d.y, d.x)
 		var ln: float = lens[k]
 		var pts := PackedVector2Array()
-		for s in segs + 1:
-			var u := float(s) / segs
+		for s in FIN_SEGS + 1:
+			var u := float(s) / FIN_SEGS
 			pts.append(root + d * ln * u + perp * sin(phase - u * 3.0 + k * 0.25) * wave * u * u * ln)
 		rays.append(pts)
+	return rays
+
+func _fin_fan(ci: CanvasItem, root: Vector2, dirs: Array, lens: Array, wave: float, phase: float, finc: Color, edge: Color, a: float, dark: float, glow: bool) -> void:
+	_fin_fan_rays(ci, _fin_rays(root, dirs, lens, wave, phase), finc, edge, a, dark, glow)
+
+func _fin_fan_rays(ci: CanvasItem, rays: Array, finc: Color, edge: Color, a: float, dark: float, glow: bool) -> void:
+	var nr := rays.size()
+	var segs := FIN_SEGS
 	for k in nr - 1:
 		var r0: PackedVector2Array = rays[k]
 		var r1: PackedVector2Array = rays[k + 1]
@@ -609,7 +661,8 @@ func _fin_fan(ci: CanvasItem, root: Vector2, dirs: Array, lens: Array, wave: flo
 				m1 = lerpf(0.34, 0.1, dark) * (1.0 - u1 * 0.7)
 			var c0 := Color(finc, m0 * a * (1.0 + dark if glow else 1.0))
 			var c1 := Color(finc, m1 * a * (1.0 + dark if glow else 1.0))
-			ci.draw_primitive(PackedVector2Array([r0[s], r0[s + 1], r1[s + 1], r1[s]]), PackedColorArray([c0, c1, c1, c0]), PackedVector2Array())
+			_qb_quad(r0[s], r0[s + 1], r1[s + 1], r1[s], c0, c1, c1, c0)
+	_qb_flush(ci)
 	if not glow:
 		return
 	var ga := a * lerpf(0.5, 1.3, dark)
@@ -1216,7 +1269,7 @@ func _queue_segment_props(list: Array, sg: DfSegment, amb: Color) -> void:
 					var since: float = _t - float(_chunk_t.get(k, _t))
 					var b0: Vector3 = sg.room_c + dk * DfSegment.SUN_R
 					var bd := (dk + Vector3.UP * 1.6).normalized()
-					_queue_beam(list, "beacon", b0, b0 + bd * 700.0, 5, 16.0, 16.0, bd.cross(Vector3.UP), clampf(since / 3.0, 0.0, 1.0))
+					_queue_beam(list, "beacon", b0, b0 + bd * 700.0, 3, 16.0, 16.0, bd.cross(Vector3.UP), clampf(since / 3.0, 0.0, 1.0))
 				var cp := project(cpos)
 				if cp.z > 90.0:                                           # never a giant flat shape at the lens
 					list.append([cp.z - (0.0 if dk.dot(cam_pos - sg.room_c) > 0.0 else -DfSegment.SUN_R * 2.0), "chunk", cpos, k, gone_at])
@@ -1276,8 +1329,8 @@ func _draw_box(ci: CanvasItem, c: Vector3, ax: Vector3, ay: Vector3, az: Vector3
 			var m1 := project(fc - u * 0.0 + v * 1.0)
 			if m0.z > 1.0 and m1.z > 1.0:
 				ci.draw_line(Vector2(m0.x, m0.y), Vector2(m1.x, m1.y), Color(1.0, 0.8, 0.25, fa), maxf(1.0, focal / m0.z * 2.0))
-		elif lit > 0 and absf(n.y) < 0.5:                             # window rows (every ~16 m)
-			var rows := int(u.length() * 2.0 / 16.0)
+		elif lit > 0 and absf(n.y) < 0.5 and project(fc).z < fog_end * 0.55:   # window rows (every ~16 m); PERF: near towers only
+			var rows := mini(int(u.length() * 2.0 / 16.0), 14)
 			for r in range(1, rows):
 				var yy := -1.0 + 2.0 * float(r) / rows
 				for k in 3:
@@ -1935,10 +1988,18 @@ func _draw_units() -> void:
 	DfProf.add("jets+fx", pt)
 	DfProf.val("n_items", list.size())
 	pt = DfProf.t0()
-	list.sort_custom(func(x, y): return x[0] > y[0])
+	# PERF (T 2026-12-01: "fix performance"): a native sort of packed keys, not sort_custom with a
+	# script lambda (1000 items cost ~2 ms). key = depth (1/16 m) x 65536 + index; draw far first.
+	var nl := list.size()
+	var keys := PackedFloat64Array()
+	keys.resize(nl)
+	for i in nl:
+		keys[i] = floorf(clampf(float(list[i][0]), 0.0, 1.0e6) * 16.0) * 65536.0 + i
+	keys.sort()
 	DfProf.add("sort", pt)
 	pt = DfProf.t0()
-	for it in list:
+	for ki in range(nl - 1, -1, -1):
+		var it: Array = list[int(fposmod(keys[ki], 65536.0))]
 		match it[1]:
 			"sprite":
 				_draw_sprite(ci, it[2], it[3], it[4], it[5], it[6], it[7])
@@ -1991,6 +2052,8 @@ func _draw_units() -> void:
 				_draw_navlight(ci, it[2], it[3])
 			"trail":
 				ci.draw_line(it[2], it[3], it[4], it[5])
+			"trail2":
+				ci.draw_polyline_colors(it[2], it[3], it[4])
 			"qbeam":
 				_draw_queen_beam(ci, it[2], it[3], it[6], it[4], it[5])
 			"pool":
@@ -2021,7 +2084,7 @@ func _draw_units() -> void:
 			"beacon":                                              # a slow column of sunlight (fades in over 3 s)
 				var bk: float = it[6]
 				_draw_beam_piece(ci, it[2], it[3], it[4] * (0.5 + 0.5 * bk), it[5] * (0.5 + 0.5 * bk),
-					[[1.6, Color(1.0, 0.85, 0.45, 0.10)], [1.0, Color(1.0, 0.9, 0.55, 0.22)], [0.4, Color(1.0, 0.97, 0.8, 0.35)]], bk, false)
+					[[1.3, Color(1.0, 0.88, 0.5, 0.18)], [0.45, Color(1.0, 0.97, 0.8, 0.35)]], bk, false)
 			"chunk":
 				_draw_chunk(ci, it[2], it[3], it[4])
 			"drill":
@@ -2240,6 +2303,37 @@ func _draw_flame(ci: CanvasItem, pl: DfPlane) -> void:
 			var along := maxf(0.0, d.dot(axis.normalized())) if axis.length() > 0.5 else 0.0
 			pts.append(p + axis * along * jag)
 		_fan(ci, c, pts, layer[2])
+
+## PERF: a QUAD BATCHER. Many small quads (koi fins / bodies, city boxes) go out as ONE
+## canvas_item_add_triangle_array call instead of one draw_primitive each (the call overhead was
+## most of the koi's ~4.5 ms). Same look: quads split 0-1-2 / 0-2-3 like draw_primitive. Flush
+## before any other draw on the same canvas item, so the order stays the same.
+var _qb_v := PackedVector2Array()
+var _qb_c := PackedColorArray()
+var _qb_i := PackedInt32Array()
+func _qb_quad(a: Vector2, b: Vector2, c: Vector2, d: Vector2, ca: Color, cb: Color, cc: Color, cd: Color) -> void:
+	var n := _qb_v.size()
+	_qb_v.push_back(a)
+	_qb_v.push_back(b)
+	_qb_v.push_back(c)
+	_qb_v.push_back(d)
+	_qb_c.push_back(ca)
+	_qb_c.push_back(cb)
+	_qb_c.push_back(cc)
+	_qb_c.push_back(cd)
+	_qb_i.push_back(n)
+	_qb_i.push_back(n + 1)
+	_qb_i.push_back(n + 2)
+	_qb_i.push_back(n)
+	_qb_i.push_back(n + 2)
+	_qb_i.push_back(n + 3)
+func _qb_flush(ci: CanvasItem) -> void:
+	if _qb_v.is_empty():
+		return
+	RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), _qb_i, _qb_v, _qb_c)
+	_qb_v = PackedVector2Array()
+	_qb_c = PackedColorArray()
+	_qb_i = PackedInt32Array()
 
 ## A star-shaped outline as a triangle fan from its centre: one call, no triangulation (the
 ## flame's jagged outline can fold over itself; draw_colored_polygon then failed every frame).

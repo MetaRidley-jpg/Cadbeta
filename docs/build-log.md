@@ -621,3 +621,24 @@ T (2026-12-01): "tighter hexagon tunnel smaller spikes, bigger llonger driller, 
 ## The RAINBOW GATE (2026-12-01, 1.0 item 4)
 T (2026-12-01): "go rainbow gate". The 1.0 list: "All 4 bases + all 4 portals -> the RAINBOW GATE opens (in the middle of the diamond)."
 - A 90 m hex gate in the middle of the diamond. Sealed: a grey iris + 8 rim lamps (4 bases, 4 portals) that light as the run goes. 8/8: 7 rainbow bands unfurl, a rainbow light column, radio + sound; minimap mark; fly through = a white flash (the hard section, item 5, is next). `docs/rainbow-gate.md`. `--dfrun`, `--dfdemo=rainbow`. Tests: dogfight 474.
+
+## Instance fix + performance pass (2026-12-01)
+T (2026-12-01): "lots of issues with the instance after warping back bosses bug out. fix performance this is the version ive played the most so far".
+- **Instance bug:** entering / leaving a segment cleared the WHOLE enemy list (bosses too) while their state stayed set: after the warp back a boss was "alive" but gone (no hits, no respawn). And the open world kept running inside the segment: the break timer spawned the next wave (even the gunship) INTO the segment, then the exit wiped it. Now a segment is an INSTANCE: the world's enemies wait in `DfGame._world_enemies` and come back; the wave timers and boss triggers pause while `rail_on`.
+- **Performance** (`--dfprof`, script ms per frame on the desktop; the phone's web build is several times slower):
+
+| Scene | Before | After | Main win |
+|---|---|---|---|
+| cave room | 10.5 | 7.1 | sort, trails |
+| city | 10.0 | 7.7 | sort, window LOD |
+| space | 7.2 | 5.8 | sort |
+| open world (wave 3) | 8.1 | ~6.5 | sort, trails |
+| Queen | 10.6 | ~8 | koi |
+| Millstone | 9.2 | ~7 | koi |
+
+  - The draw list is sorted natively (packed keys: depth x 65536 + index) instead of `sort_custom` with a script lambda (~1-2 ms at 1000 items).
+  - A contrail side is ONE sorted item (a polyline run), not one per segment: draw items fell from ~500-1000 to ~130-300.
+  - Koi: the geometry is computed once per frame and shared by both passes; by day the light pass draws only rims + eyes (it is a 30 % gleam then); full detail for the 2 nearest fish; fewer fin rays. Koi 4.7 -> 2.3 ms in the Millstone fight.
+  - A quad batcher (`_qb_quad / _qb_flush`: one `canvas_item_add_triangle_array`) for the koi quads.
+  - City windows only on near towers (max 14 rows); cave beacons: 3 pieces, 2 layers.
+  - `--dfprof` now also shows `koi body`, `koi glow` and `n_koi`.

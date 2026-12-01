@@ -44,7 +44,7 @@ Read this first. Then `docs/build-log.md` (what was built, slice by slice) and `
 **One command: `bash tools/run_tests.sh`** — runs all 8 suites in parallel (~20 s), prints a PASS/FAIL table, exits 1 on any failure. Logs: `build/test-logs/<name>.log`. Pick suites: `bash tools/run_tests.sh rules df`. CI gate only: `CI=1 bash tools/run_tests.sh`. Timings: `SERIAL=1`. A broken suite is killed after 120 s.
 
 Suites (name: scene, about how many checks). A pass prints `N passed, 0 failed` (ui: `ALL PASSED`).
-`rules` test_runner 366 · `df` dogfight_test 474 · `touch` touch_test 27 · `ui` ui_smoke · `cards` cards_test 57 · `pool` pool_test 19 · `chal` challenges_test 116 · `holdem` holdem_test 54 (seeded: the same hands every run).
+`rules` test_runner 366 · `df` dogfight_test 477 · `touch` touch_test 27 · `ui` ui_smoke · `cards` cards_test 57 · `pool` pool_test 19 · `chal` challenges_test 116 · `holdem` holdem_test 54 (seeded: the same hands every run).
 - To add a suite: add one line to `SUITES` in `tools/run_tests.sh`.
 - cards_test prints one harmless "Drawing is only allowed inside _draw" error: the test times `_draw_room()` directly.
 - One suite by hand: `godot --headless --path . res://tests/<scene>.tscn --quit-after 30000 -- --fresh`.
@@ -90,6 +90,8 @@ Useful ARGS:
 - **Arena is a DIAMOND** (T): `ARENA_MIN/MAX` are in a LOCAL frame turned 45 deg. Always go through `DfWorld.to_local / to_world / clamp_inside / inside / zone_of / zone_center / base_point`; never compare world x/z with `ARENA_MIN/MAX`. Zone 0 = top, 1 = right, 2 = left, 3 = bottom. `AREA_RADIUS` now means zone 0 only.
 - **Ring courses must fit under the 300 m ceiling.** A round upright loop maxes out at ~95 m radius. New shapes: run the flyability test (all `DfRings.KINDS`); curves tighter than ~110 m radius crash the pilot.
 - **HUD markers are drawn in GAME-VIEW coordinates:** never offset the whole HUD layer (the notch fix did; every marker sat ~110 px off on iPhone). Move edge items only. Beams: use `DfRender._queue_beam` (near-plane clipping, cross-section width), `docs/beams-and-markers.md`.
+- **A segment is an INSTANCE:** the open world's enemies wait in `_world_enemies` and the world's timers / boss triggers pause while `rail_on`. Never `enemies.clear()` on the way in or out (bosses were lost).
+- **Draw-list sort:** packed keys (native), not `sort_custom` with a lambda. Contrails: one item per run.
 - **Draw call count:** the card room crashed iPhone Safari at ~14k draw calls; batch with `RenderingServer.canvas_item_add_triangle_array`.
 
 ## Open work (see docs/todo.md)
