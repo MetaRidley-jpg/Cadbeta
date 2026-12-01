@@ -650,3 +650,10 @@ T (2026-12-01): "We need to smooth the motion and camera totally" + "Maybe a loc
 - **Camera:** smoothing is `1 - exp(-k dt)` (the same feel at any rate); the LOOK point is smoothed too (k 14: it swung straight with the nose); the shake is a sum of sines (it was white noise = jitter).
 - Not yet: sprites between pixels (T to choose: smooth + slight shimmer, or crisp + jumps), island angle blending, frame blending for 60 fps.
 - Also: LICENSE (all rights reserved) + THIRD_PARTY_NOTICES.md (T: "All rights"); a privacy audit of the repo + history (no secrets, no emails; a first name removed from CLAUDE.md). Tests: dogfight 480.
+
+## SRB2 small set (2026-12-01)
+T (2026-12-01): "All of the above make sure 5 is done consistently across the whole hud".
+- **Sub-pixel sprites** (`DfRender._draw_sprite`): a sprite sits on whole screen pixels (crisp), its source rect shifts by the leftover fraction (smooth motion, no shimmer).
+- **Alpha in 10 % steps** (`DfRender.step_alpha`): sprites, smoke / embers, contrails.
+- **Afterimages** (`DfRender.ghosts`): at boost stage 2+ or a drift boost, cyan copies of the jet every 0.035 s, 40 % -> 0 over 0.14 s.
+- **The camera trails turns** (`DfGame._cam_f`, `CAM_TURN_K` 6): the "behind" direction catches up with the nose a little late.

@@ -15,3 +15,10 @@ Source read: Sonic Robo Blast 2 (GPL-2.0), github.com/STJr/SRB2. Nothing copied;
 | 8 | Pixel-true HUD | The HUD is drawn on a 320 x 200 base, scaled by a WHOLE number (screen / 320 or / 200, the smaller). HUD pixels = world pixels. | Our UI scales by ~0.56 (not whole): hi-res text next to low-res world. A pixel HUD at a whole-number scale fixes the clash |
 | 9 | Light in steps | 32 light levels picked by distance; each remaps colours to darker palette colours. | Stepped fog (the SRB2 look kit) |
 | 10 | One palette | 256 colours for everything. | The SRB2 look kit |
+
+## Built (2026-12-01)
+T (2026-12-01): "All of the above make sure 5 is done consistently across the whole hud".
+- **Sub-pixel sprites** (`DfRender._draw_sprite`): a sprite sits on whole screen pixels (crisp), its source rect shifts by the leftover fraction (smooth motion, no shimmer).
+- **Alpha in 10 % steps** (`DfRender.step_alpha`): sprites, smoke / embers, contrails.
+- **Afterimages** (`DfRender.ghosts`): at boost stage 2+ or a drift boost, cyan copies of the jet every 0.035 s, 40 % -> 0 over 0.14 s.
+- **The camera trails turns** (`DfGame._cam_f`, `CAM_TURN_K` 6): the "behind" direction catches up with the nose a little late.

@@ -182,6 +182,8 @@ var _msg_t := 0.0
 var _crash_point := Vector3.ZERO
 var _crash_t := 0.0
 var _cam_pos := Vector3.ZERO
+var _cam_f := Vector3.ZERO                    # the trailing "behind" direction (SRB2 study)
+const CAM_TURN_K := 6.0                       # how fast it catches up (1/s): lower = more trail
 var _cam_yaw := 0.0
 var _cam_up := Vector3.UP
 var _look_ahead := 60.0
@@ -4788,7 +4790,10 @@ func _update_camera(dt: float) -> void:
 	# (near-parallel vectors: slerp's axis is a tiny cross product that rounds to "not normalized")
 	# smoothing as 1 - exp(-k dt): the same feel at any tick rate
 	_cam_up = want_up.normalized() if dt <= 0.0 or _cam_up.dot(want_up) > 0.99995 else _cam_up.slerp(want_up, 1.0 - exp(-7.0 * dt)).normalized()
-	var desired := player.position - f * 34.0 + _cam_up * 7.5
+	# SRB2 study: the chase camera TRAILS turns (SRB2 turns it at 75 % of the input): it swings
+	# round behind the jet a little late, so a turn shows the jet banking across the frame
+	_cam_f = f if dt <= 0.0 or _cam_f == Vector3.ZERO or _cam_f.dot(f) < -0.2 else _cam_f.slerp(f, 1.0 - exp(-CAM_TURN_K * dt)).normalized()
+	var desired := player.position - _cam_f * 34.0 + _cam_up * 7.5
 	if player.drift:
 		desired += player.vel.normalized().cross(_cam_up) * player.turn * -10.0
 	_cam_pos = desired if dt <= 0.0 else _cam_pos.lerp(desired, 1.0 - exp(-(4.0 if player.drift else 9.0) * dt))

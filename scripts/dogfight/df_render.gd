@@ -331,7 +331,7 @@ func _queue_trails(list: Array) -> void:
 				if ok:
 					var fade := 1.0 - float(p0.t) / float(p0.get("life", TRAIL_LIFE))
 					var col: Color = p0.col
-					col.a = float(p0.a) * fade * _fade(a.z) * smoothstep(8.0, 28.0, a.z)   # thin out next to the lens
+					col.a = step_alpha(float(p0.a) * fade * _fade(a.z) * smoothstep(8.0, 28.0, a.z))   # thin out next to the lens (10 % steps)
 					run.append(Vector2(a.x, a.y))
 					cols.append(col)
 					zsum += a.z
@@ -1929,6 +1929,8 @@ func _draw_units() -> void:
 		if j.kind == "boss":
 			_queue_boss(list, j)
 	var pl: DfPlane = game.player
+	for g in ghosts:                                 # afterimages: cyan, 50 % -> 0 in steps
+		_queue_sprite(list, pl.sprites(), g.pos, 0.0, 1.0, 0.0, Color(0.6, 1.15, 1.35, 0.4 * (1.0 - float(g.t) / GHOST_LIFE)), g.basis)
 	if pl.visible and pl.alive and game.state != "crash":
 		var nz := project(pl.position - pl.forward() * NOZZLE_BACK + pl.up() * 0.4)
 		if nz.z > 0.5:
@@ -2184,7 +2186,9 @@ func _draw_units() -> void:
 				var cap: float = minf(float(f.get("cap", PUFF_CAP)), 4.0 if f.col == DfPal.OUTLINE else PUFF_CAP)
 				var sz := clampf(roundf(lerpf(f.s0, f.s1, kk) * focal / a.z), 2.0 if cap < 10.0 and f.col != DfPal.OUTLINE else 1.0, cap)   # embers never shrink below 2 px
 				var col: Color = f.col
-				col.a *= (1.0 - kk * kk) * _fade(a.z) * smoothstep(12.0, 60.0, a.z)
+				col.a = step_alpha(col.a * (1.0 - kk * kk) * _fade(a.z) * smoothstep(12.0, 60.0, a.z))
+				if col.a <= 0.0:
+					continue
 				if sz > 6.0:
 					ci.draw_circle(Vector2(a.x, a.y).round(), sz * 0.5, col)
 				else:
@@ -2232,20 +2236,55 @@ func _draw_replay_marks(ci: CanvasItem) -> void:
 		ci.draw_circle(c2, 2.5, Color(col, vis))
 		ci.draw_rect(Rect2(c2 - Vector2.ONE, Vector2(2, 2)), Color(1, 1, 1, vis))
 
+## SRB2 study (T 2026-12-01: "All of the above"): a sprite sits on WHOLE screen pixels (crisp),
+## but its SOURCE rect is shifted by the leftover fraction, so the picture inside still moves
+## smoothly (SRB2 does this with its texture start column). Alpha comes in 10 % steps (SRB2's
+## translucency tables). No blur, no shimmer.
+static func step_alpha(a: float) -> float:
+	return clampf(roundf(a * 10.0) / 10.0, 0.0, 1.0)
+
 func _draw_sprite(ci: CanvasItem, s: DfSprites, fr: Dictionary, at: Vector2, k: float, bank: float, col: Color) -> void:
 	var rect: Rect2 = fr.rect
 	var anc: Vector2 = fr.anchor
+	col.a = step_alpha(col.a)
+	if col.a <= 0.0:
+		return
 	if k * rect.size.x < 1.5:
 		ci.draw_rect(Rect2(at.round(), Vector2.ONE), Color(DfPal.OUTLINE, col.a))
 		return
-	ci.draw_set_transform(at.round(), _screen_roll + bank, Vector2.ONE)
-	ci.draw_texture_rect_region(s.atlas, Rect2((-anc * k).round(), (rect.size * k).round()), rect, col)
+	var ang := _screen_roll + bank
+	var base := at.round()
+	var frac := (at - base).rotated(-ang)                  # the leftover, in the sprite's own frame
+	ci.draw_set_transform(base, ang, Vector2.ONE)
+	var src := Rect2(rect.position - frac / maxf(k, 0.01), rect.size)
+	ci.draw_texture_rect_region(s.atlas, Rect2((-anc * k).round(), (rect.size * k).round()), src, col)
 	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 # =====================================================================
 # T's effects: boost flames, sparks, laser
 # =====================================================================
+## SRB2 study: AFTERIMAGES ("ghosts"): at top boost or a drift boost, the jet leaves copies of
+## itself at 50 % that fade out in 10 % steps. Speed with no blur.
+const GHOST_EVERY := 0.035
+const GHOST_LIFE := 0.14             # short: at top speed the jet outruns them toward the lens
+var ghosts: Array = []                # {pos, basis, t}
+var _ghost_t := 0.0
+func _step_ghosts(dt: float) -> void:
+	var pl: DfPlane = game.player
+	var fast: bool = pl.alive and pl.visible and game.state != "crash" and (pl.boost_stage() >= 2 or pl.drift_boost_t > 0.0)
+	_ghost_t -= dt
+	if fast and _ghost_t <= 0.0:
+		_ghost_t = GHOST_EVERY
+		ghosts.append({"pos": pl.position, "basis": pl.vis_basis(), "t": 0.0})
+	var keep: Array = []
+	for g in ghosts:
+		g.t = float(g.t) + dt
+		if float(g.t) < GHOST_LIFE:
+			keep.append(g)
+	ghosts = keep
+
 func _step_sparks(dt: float) -> void:
+	_step_ghosts(dt)
 	var pl: DfPlane = game.player
 	var stage := pl.boost_stage() if (pl.alive and pl.visible) else 0
 	var rate: float = SPARK_RATE[stage]
