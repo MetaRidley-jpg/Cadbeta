@@ -1681,6 +1681,24 @@ func _ready() -> void:
 	df._rail_tick(0.1)
 	df.card_offer = []
 	check(not df.rail_on and df.enemies.has(in_boss) and df.boss == in_boss and in_boss.alive and in_boss.hp == in_hp and df.enemies.size() >= in_n, "warped back: the boss is there as it was (and can be hit)")
+	# T (2026-12-01): "We need to smooth the motion and camera totally" + "Maybe a locked framerate?"
+	df.start(7)
+	df.state = "wave"
+	df.card_offer = []
+	df._replay_at = -1.0
+	df._tick_acc = 0.0
+	var ck_t0: float = df.sim_time
+	df._process(0.2)
+	check(df.render_due and absf(df.sim_time - ck_t0 - df.MAX_TICKS / float(df.tick_hz)) < 0.001 and df._tick_acc < 1.0 / df.tick_hz, "a 0.2 s stall runs at most %d fixed ticks and drops the rest (no catch-up spiral)" % df.MAX_TICKS)
+	var ck_t1: float = df.sim_time
+	df._process(0.004)
+	check(not df.render_due and df.sim_time == ck_t1, "a frame shorter than a tick runs no tick and does not redraw")
+	df._tick_acc = 0.0
+	Engine.time_scale = 0.3
+	var ck_t2: float = df.sim_time
+	df._process(0.3 / df.tick_hz)
+	check(df.render_due and absf(df.sim_time - ck_t2 - 0.3 / df.tick_hz) < 0.0005, "slow-mo: ticks keep the real rate, each one shorter")
+	Engine.time_scale = 1.0
 	# 1.0 ITEM 4: THE RAINBOW GATE
 	df.start(4)
 	df.state = "wave"

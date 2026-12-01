@@ -309,6 +309,7 @@ var debug_orbit := -1.0          # debug: look at the jet from this angle (rad, 
 var _wave_def := {}
 
 func _ready() -> void:
+	tick_hz = wanted_tick_hz()                       # the game clock: 30 Hz (or ?fps=60 / --dffps=60)
 	Game.radio.connect(_pilot_on_radio)
 	render = DfRender.new()
 	viewport.add_child(render)
@@ -507,10 +508,40 @@ func start(seed_value := -1) -> void:
 # =====================================================================
 # Main loop
 # =====================================================================
+## THE GAME CLOCK (T 2026-12-01: "We need to smooth the motion and camera totally" + "Maybe a
+## locked framerate?"). Mechanics studied in SRB2's source (not copied): real time fills a bucket;
+## each 1 / tick_hz s in it runs ONE fixed game tick (sim + camera), so the speed and the camera's
+## feel never depend on the frame rate. At most MAX_TICKS per frame; a longer stall is dropped (no
+## catch-up spiral). The renderer redraws only when a tick ran, and the display is capped to
+## tick_hz: one even step per drawn frame. Slow-mo keeps ticking at the real rate, each tick shorter.
+## 30 Hz by default; `?fps=60` (web) or `--dffps=60` (PC) to compare.
+const MAX_TICKS := 3
+var tick_hz := 30
+var _tick_acc := 0.0
+var _cam_look := Vector3.INF
+var render_due := true                       # DfRender: redraw this frame?
+var frame_dt := 0.0                          # DfRender: game time advanced this frame
+
+static func wanted_tick_hz() -> int:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--dffps="):
+			return clampi(int(a.trim_prefix("--dffps=")), 20, 120)
+	if OS.has_feature("web"):
+		var q: Variant = JavaScriptBridge.eval("window.location.search", true)
+		if q is String and String(q).contains("fps=60"):
+			return 60
+	return 30
+
 func _process(delta: float) -> void:
+	render_due = true
+	frame_dt = delta
 	if state == "idle" or state == "over" or world == null:
+		if Engine.max_fps != 0:
+			Engine.max_fps = 0                     # menus: the screen's own rate
 		_letterbox(delta)
 		return
+	if Engine.max_fps != tick_hz:
+		Engine.max_fps = tick_hz
 	if state == "replay":
 		if replay.step(self, delta):
 			var c: Array = replay.camera(self)
@@ -523,11 +554,30 @@ func _process(delta: float) -> void:
 		_letterbox(delta)
 		return
 	if not card_offer.is_empty():       # the card pick: the world waits
+		render_due = false
 		_update_hud(delta)
 		_letterbox(delta)
 		return
 	var pt := DfProf.t0()
-	sim_step(minf(delta, 1.0 / 30.0))
+	var ts := maxf(Engine.time_scale, 0.01)
+	_tick_acc += delta / ts                      # real time (slow-mo: same tick rate, shorter ticks)
+	var step := 1.0 / tick_hz
+	var n := 0
+	frame_dt = 0.0
+	while _tick_acc >= step and n < MAX_TICKS:
+		_tick_acc -= step
+		n += 1
+		var d := step * ts
+		sim_step(d)
+		frame_dt += d
+		if _replay_at >= 0.0 and sim_time >= _replay_at:
+			break
+		_update_camera(d)
+		if state == "replay" or not card_offer.is_empty():
+			break
+	if _tick_acc >= step:
+		_tick_acc = fmod(_tick_acc, step)            # a long stall: drop it, do not catch up
+	render_due = n > 0
 	DfProf.add("sim", pt)
 	if _replay_at >= 0.0 and sim_time >= _replay_at:
 		_replay_at = -1.0
@@ -535,7 +585,6 @@ func _process(delta: float) -> void:
 		_letterbox(delta)
 		return
 	pt = DfProf.t0()
-	_update_camera(minf(delta, 1.0 / 30.0))
 	_update_hud(delta)
 	DfProf.add("camera+hud", pt)
 	DfProf.tick()
@@ -4717,7 +4766,9 @@ func stop() -> void:
 ## Crash = orbit around the wreck.
 func _update_camera(dt: float) -> void:
 	_shake = maxf(0.0, _shake - dt * 1.8)
-	var shake_v := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * _shake * 2.5
+	# a SMOOTH shake (sum of sines), not white noise: white noise read as jitter
+	var st := sim_time
+	var shake_v := Vector3(sin(st * 41.0) + 0.5 * sin(st * 67.0 + 1.3), sin(st * 37.0 + 2.1) + 0.5 * sin(st * 59.0), sin(st * 47.0 + 0.7)) * 0.67 * _shake * 2.5
 	if state == "crash":
 		_cam_yaw += dt * 0.9
 		var cp := _crash_point + Vector3(cos(_cam_yaw) * 70.0, 28.0, sin(_cam_yaw) * 70.0)
@@ -4735,11 +4786,12 @@ func _update_camera(dt: float) -> void:
 	if player.rolling():
 		want_up = _cam_up             # the camera does not spin with a barrel roll: you see the jet roll
 	# (near-parallel vectors: slerp's axis is a tiny cross product that rounds to "not normalized")
-	_cam_up = want_up.normalized() if dt <= 0.0 or _cam_up.dot(want_up) > 0.99995 else _cam_up.slerp(want_up, clampf(dt * 7.0, 0.0, 1.0)).normalized()
+	# smoothing as 1 - exp(-k dt): the same feel at any tick rate
+	_cam_up = want_up.normalized() if dt <= 0.0 or _cam_up.dot(want_up) > 0.99995 else _cam_up.slerp(want_up, 1.0 - exp(-7.0 * dt)).normalized()
 	var desired := player.position - f * 34.0 + _cam_up * 7.5
 	if player.drift:
 		desired += player.vel.normalized().cross(_cam_up) * player.turn * -10.0
-	_cam_pos = desired if dt <= 0.0 else _cam_pos.lerp(desired, clampf(dt * (4.0 if player.drift else 9.0), 0.0, 1.0))
+	_cam_pos = desired if dt <= 0.0 else _cam_pos.lerp(desired, 1.0 - exp(-(4.0 if player.drift else 9.0) * dt))
 	# a lagging camera falls far to the side in a long hard drift (the jet slides off screen):
 	# keep it within 28 deg of the spot behind the jet, and at least 30 m away
 	var off := _cam_pos - player.position
@@ -4750,11 +4802,11 @@ func _update_camera(dt: float) -> void:
 	_cam_pos = player.position + off.normalized() * maxf(off.length(), 30.0)
 	_cam_pos.y = maxf(_cam_pos.y, world.ground_y(_cam_pos) + 3.0)
 	var stage := player.boost_stage()
-	_cam_fov = lerpf(_cam_fov, BOOST_FOV[stage], clampf(dt * 4.0, 0.0, 1.0))
+	_cam_fov = lerpf(_cam_fov, BOOST_FOV[stage], 1.0 - exp(-4.0 * dt))
 	if stage == 3:
 		_shake = maxf(_shake, 0.12)
 	# long hard drifts swing the camera out; look nearer the jet then, so it stays in frame
-	_look_ahead = lerpf(_look_ahead, 30.0 if player.drift else 60.0, clampf(dt * 3.0, 0.0, 1.0)) if dt > 0.0 else 60.0
+	_look_ahead = lerpf(_look_ahead, 30.0 if player.drift else 60.0, 1.0 - exp(-3.0 * dt)) if dt > 0.0 else 60.0
 	var look := player.position + f * _look_ahead + _cam_up * 3.0
 	if boss != null and boss_st.get("phase", "") == "fire" and state != "crash":
 		# the beam is passing close: glance toward it (up to 35%), so you SEE what you dodge
@@ -4772,7 +4824,9 @@ func _update_camera(dt: float) -> void:
 		var d0 := (look - _cam_pos).normalized()
 		var d1 := (weather.asteroid_position() - _cam_pos).normalized()
 		look = _cam_pos + d0.slerp(d1, w) * 100.0
-	render.set_camera_frame(_cam_pos + shake_v, look, _cam_up, _cam_fov)
+	# the look point is smoothed too (it swung straight with the nose: snappy turns); a cut snaps it
+	_cam_look = look if dt <= 0.0 or _cam_look == Vector3.INF else _cam_look.lerp(look, 1.0 - exp(-14.0 * dt))
+	render.set_camera_frame(_cam_pos + shake_v, _cam_look, _cam_up, _cam_fov)
 
 ## T (2026-11-26): dogfight text "yellow with black outlines and fade faster".
 ## Messages hold for MSG_TIME of their asked time (min 0.45 s) and fade in the last MSG_FADE s.

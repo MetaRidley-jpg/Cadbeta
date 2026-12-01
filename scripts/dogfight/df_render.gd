@@ -204,6 +204,9 @@ func on_screen(s: Vector2, margin := 0.0) -> bool:
 func _process(_d: float) -> void:
 	if game == null or game.world == null:
 		return
+	if not game.render_due:                        # the game clock: redraw only when a tick ran
+		return
+	_d = game.frame_dt
 	_t += _d
 	var pt := DfProf.t0()
 	_step_sparks(_d)

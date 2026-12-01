@@ -456,3 +456,7 @@ A hex gate in the middle of the map: sealed, with 8 lamps that light per base / 
 ## Instance fix + performance (2026-12-01)
 T (2026-12-01): "lots of issues with the instance after warping back bosses bug out. fix performance this is the version ive played the most so far".
 Bosses and the open world wait while you are in a segment and come back as they were. Frame cost down ~20-30 % (native sort, trail runs, koi). `docs/dogfight-performance.md`.
+
+## Smooth motion (2026-12-01)
+T (2026-12-01): "We need to smooth the motion and camera totally" + "Maybe a locked framerate?" + "Research it more it's open source" + "Don't copy it explicitly understand it mechanically".
+A fixed 30 Hz game clock (the display locked to it), frame-rate-independent camera smoothing, a smoothed look direction, a smooth shake. `?fps=60` to compare. `docs/motion.md`. Tests: dogfight 480.
