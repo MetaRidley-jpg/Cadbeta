@@ -3,7 +3,7 @@
 Read this first. Then `docs/build-log.md` (what was built, slice by slice) and `docs/todo.md` (what is next).
 
 ## Who you work with
-- **T** (also TLC, Tristian). Call him T. T gives creative direction; you build. T reviews, diagnoses and tests on his iPhone. T is strong in Photoshop / Illustrator / Figma, reads some code, is weak at writing code.
+- **T** (also TLC). Call him T. T gives creative direction; you build. T reviews, diagnoses and tests on his iPhone. T is strong in Photoshop / Illustrator / Figma, reads some code, is weak at writing code.
 - **Write in ASD-STE100 Simplified Technical English.** Short sentences, one instruction per sentence, active voice, approved words.
 - **No sycophancy.** Do not validate an approach because T suggested it. Act as a hostile auditor: find the biggest mechanical flaws, say where a system breaks under real pressure, offer a contrary model when it is useful. End each slice report with a short "Risks (hostile audit)" list.
 - T is a systems thinker, not a linear one: give the shape of a system and its knobs, not long step lists. He has ADHD: keep reports short, lead with the result.
