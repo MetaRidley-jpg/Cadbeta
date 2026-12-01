@@ -1859,8 +1859,9 @@ func start_demo(name: String) -> void:
 		bases_down = [0, 1, 2]
 		portals_done = [0, 1, 2]
 		var rc := rainbow_center()
-		player.position = rc + Vector3(0, 10, 1300)
-		player.yaw = 0.0
+		player.position = rc + Vector3(920, 10, 920)        # a diagonal: the zone portals sit on the axes
+		var tor := rc - player.position
+		player.yaw = atan2(-tor.x, -tor.z)
 		player.vel = player.forward() * player.speed
 		_update_camera(0.0)
 		return

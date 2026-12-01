@@ -1436,7 +1436,8 @@ func _draw_pool(ci: CanvasItem, isl: Dictionary) -> void:
 		if q.z <= 0.5:
 			return
 		rim.append(Vector2(q.x, q.y))
-	ci.draw_colored_polygon(rim, Color("3a1260"))
+	var pc := project(c)
+	_fan(ci, Vector2(pc.x, pc.y), rim, Color("3a1260"))     # a fan: a far pool flattens to a line (triangulation failed)
 	for arm in 3:
 		for band in 3:
 			var pts := PackedVector2Array()
