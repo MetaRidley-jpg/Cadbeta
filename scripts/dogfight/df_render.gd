@@ -1581,7 +1581,7 @@ func _draw_units() -> void:
 		if not sg.finale:
 			var ex: Array = sg.exit_gate()                              # the finish line: an EXIT hex gate
 			var xp := project(ex[0])
-			if xp.z > 1.0 and xp.z < light_end * 1.5:
+			if xp.z > 1.0 and xp.z < fog_end * 1.1:                     # only near the end (space showed it from the start)
 				list.append([xp.z, "gate", ex[0], -(ex[1] as Vector3), true, "EXIT", game.RAIL_BOX.x + 25.0])   # covers the whole lane
 	else:                                                             # a HEX GATE per zone (the label: its level)
 		_chunk_t.clear()
