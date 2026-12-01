@@ -1331,6 +1331,10 @@ func _debug_setup() -> void:
 					df.give_card(cid)
 		if args.has("dfpick"):    # the card pick screen: --dfpick (2 cards) or --dfpick=3
 			df.offer_cards(int(args.dfpick) if String(args.dfpick).is_valid_int() else 2)
+		if args.has("dfrun"):     # a finished run: all bases + portals (the RAINBOW GATE opens): --dfrun
+			df.bases_down = [0, 1, 2, 3]
+			df.portals_done = [0, 1, 2, 3]
+			df._check_gate()
 		if args.has("dfhex"):     # screenshots of T's hex completion panel: some progress + 2 allies
 			df.bases_down = [0, 1, 2]
 			df.portals_done = [2]

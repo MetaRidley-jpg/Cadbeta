@@ -21,7 +21,7 @@ A stranger opens the link, learns the controls, plays a run with a beginning, mi
 | 1c | T's SPARKLING GREEN CARDS: the portal reward (pick 1 of 2, PERFECT 1 of 3), 4 slots, 7 cards, per run (`docs/green-cards.md`) | ✅ built, T tunes |
 | 2 | Sky Isles boss (left base): THE MILLSTONE | ✅ |
 | 3 | Zone 4 boss: T's SNAKE DRAGON (`docs/snake-dragon.md`). Zone 4 terrain theme still open | 🟡 boss done |
-| 4 | Rainbow gate (opens at 4/4) | ❌ |
+| 4 | Rainbow gate: sealed in the middle with 8 progress lamps, opens at 8/8 (`docs/rainbow-gate.md`) | ✅ (leads to item 5) |
 | 5 | Scripted hard linear section | ❌ (rail system exists) |
 | 6 | Final boss | ❌ |
 | 7 | Victory: credits + medal | ❌ |

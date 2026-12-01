@@ -1662,6 +1662,28 @@ func _ready() -> void:
 	check(df._enemy_target(cd_f) == df.player, "the flares burn out: they find you again")
 	df.start(3)
 	check(df.cards.is_empty() and df.card_offer.is_empty(), "cards last one run (a new match clears them)")
+	# 1.0 ITEM 4: THE RAINBOW GATE
+	df.start(4)
+	df.state = "wave"
+	var rb_c: Vector3 = df.rainbow_center()
+	check(Vector2(rb_c.x - DfWorld.center().x, rb_c.z - DfWorld.center().z).length() < 1.0 and rb_c.y - df.world.ground_y(rb_c) > 120.0 and not df.world.sky_hit(rb_c, df.RAINBOW_R), "the rainbow gate stands in the middle of the diamond, high and clear")
+	check(not df.rainbow_open() and df.rainbow_locks().count(true) == 0, "a run starts with it SEALED, 0/8 lamps")
+	df.bases_down = [0, 2]
+	df.portals_done = [1]
+	var rb_l: Array = df.rainbow_locks()
+	check(rb_l.count(true) == 3 and rb_l[0] and rb_l[2] and rb_l[5], "its lamps show the run: 2 bases + 1 portal = 3 lit (%s)" % str(rb_l))
+	df.player.position = rb_c
+	df.sim_step(1.0 / 30.0)
+	check(not df.rainbow_entered, "sealed: flying at it does nothing")
+	df.bases_down = [0, 1, 2]
+	df.portals_done = [0, 1, 2, 3]
+	df._take_base(3)
+	check(df.rainbow_open() and df.rainbow_open_at >= 0.0, "the 8th lamp opens it")
+	df.player.position = rb_c + Vector3(0, 0, 2)
+	df.sim_step(1.0 / 30.0)
+	check(df.rainbow_entered and df._white_flash > 0.5, "open: fly through it (a white flash)")
+	df.start(5)
+	check(not df.rainbow_open() and not df.rainbow_entered and df.rainbow_open_at < 0.0, "a new match seals it again")
 	# PORTALS IN EVERY ZONE (2026-12-01, T: "go portals" + "a city one and a cave one for sure" + "and a space one")
 	var pz_pts: Dictionary = df.gate_points()
 	var pz_ok := pz_pts.size() == 4

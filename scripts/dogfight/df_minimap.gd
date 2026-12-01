@@ -56,6 +56,9 @@ func _draw() -> void:
 	for si in w.sky_islands:
 		var c2 := to_map(si.pos)
 		draw_rect(Rect2(c2 - Vector2(2, 2), Vector2(4, 4)), Color(0.85, 0.9, 1.0, 0.45))
+	var rbm := to_map(game.rainbow_center())                  # 1.0 item 4: the rainbow gate (gold = open)
+	draw_rect(Rect2(rbm - Vector2(3, 3), Vector2(7, 7)), Color(0.15, 0.17, 0.2))
+	draw_rect(Rect2(rbm - Vector2(2, 2), Vector2(5, 5)), Color("ffd23f") if game.rainbow_open() else Color(0.55, 0.6, 0.66))
 	var gpts: Dictionary = game.gate_points()                 # a portal per zone: green = open, grey = cleared
 	for gz in gpts:
 		var pc := to_map(gpts[gz])

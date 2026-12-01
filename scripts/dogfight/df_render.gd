@@ -1085,6 +1085,79 @@ func _draw_gate(ci: CanvasItem, c: Vector3, n: Vector3, open: bool, label := "PO
 		ci.draw_string_outline(font, Vector2(cp.x - 30, cp.y - focal / cp.z * R - 8), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0, 0, 0, fa))
 		ci.draw_string(font, Vector2(cp.x - 30, cp.y - focal / cp.z * R - 8), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(GATE_MINT, fa))
 
+## 1.0 ITEM 4: THE RAINBOW GATE. Sealed: a grey iris and 8 rim lamps (4 bases in the zone colours,
+## 4 portals as bright cores) that light as the run goes. Open: 7 hard rainbow bands unfurl from
+## the rim in (0.25 s apart), turning slowly in turn, a soft core, a rainbow light column.
+const RAINBOW := [Color("e23428"), Color("f08a24"), Color("ffc83d"), Color("9cf23a"), Color("39c8ff"), Color("5a6bff"), Color("b04dff")]
+const LAMP_C := [Color("5bba90"), Color("b06cff"), Color("52b4f8"), Color("e68c3c")]   # DfHexPanel.ZONE_C
+func _draw_rainbow(ci: CanvasItem, c: Vector3, n: Vector3) -> void:
+	var rgt := n.cross(Vector3.UP).normalized()
+	var R: float = game.RAINBOW_R
+	var cp := project(c)
+	var fa := _light_fade(cp.z)
+	var open: bool = game.rainbow_open()
+	var since: float = float(game.sim_time) - float(game.rainbow_open_at) if open else 0.0
+	if open:                                                          # the light column: 7 thin stripes
+		var lo := project(c - Vector3.UP * game.RAINBOW_ALT)
+		var hi := project(c + Vector3.UP * 1400.0)
+		if lo.z > 1.0 and hi.z > 1.0:
+			var wcol := maxf(1.0, focal / cp.z * 6.0)
+			var side := Vector2(hi.x - lo.x, hi.y - lo.y).orthogonal().normalized()
+			for i in 7:
+				var o := side * wcol * (float(i) - 3.0)
+				ci.draw_line(Vector2(lo.x, lo.y) + o, Vector2(hi.x, hi.y) + o, Color(RAINBOW[i], 0.45 * fa * clampf(since / 2.0, 0.0, 1.0)), wcol)
+	var r0 := _hex_ring(c, rgt, R, 0.0)
+	var r1 := _hex_ring(c, rgt, R * 0.9, 0.0)
+	if r0.is_empty() or r1.is_empty():
+		return
+	_band(ci, r0, r1, Color(0.36, 0.4, 0.45, fa))                    # the stone frame
+	var inner := R * 0.9
+	var step := (R * 0.9 - R * 0.34) / 7.0
+	for i in 7:
+		var ro := R * 0.9 - step * i
+		var ri := ro - step
+		var spin := (_t * 0.25 * (1.0 if i % 2 == 0 else -1.0)) if open else 0.0
+		var a := _hex_ring(c, rgt, ro, spin)
+		var b := _hex_ring(c, rgt, ri, spin)
+		if a.is_empty() or b.is_empty():
+			continue
+		var col := Color(0.42, 0.46, 0.5).darkened(0.08 * i)          # sealed: a grey iris
+		if open and since > i * 0.25:
+			col = RAINBOW[i]
+		_band(ci, a, b, Color(col, fa))
+		inner = ri
+	var core := _hex_ring(c, rgt, inner, 0.0)
+	if not core.is_empty():
+		ci.draw_colored_polygon(core, Color(1.0, 0.97, 0.86, (0.55 + 0.1 * sin(_t * 4.0)) * fa) if open else Color(0.2, 0.22, 0.26, fa))
+	var locks: Array = game.rainbow_locks()                          # the 8 rim lamps
+	for k in 8:
+		var la := TAU * k / 8.0 + PI / 8.0
+		var lp := project(c + (rgt * cos(la) + Vector3.UP * sin(la)) * R * 1.1)
+		if lp.z <= 1.0:
+			continue
+		var lr := maxf(2.0, focal / lp.z * R * 0.075)
+		var lit: bool = locks[k]
+		var lc: Color = LAMP_C[k % 4] if k < 4 else LAMP_C[k % 4].lerp(Color(1.0, 0.97, 0.86), 0.55)
+		var hexp := PackedVector2Array()
+		for v in 6:
+			hexp.append(Vector2(lp.x, lp.y) + Vector2(cos(TAU * v / 6.0), sin(TAU * v / 6.0)) * lr)
+		ci.draw_colored_polygon(hexp, Color(0.16, 0.18, 0.22, fa))
+		if lit:
+			var hexi := PackedVector2Array()
+			for v in 6:
+				hexi.append(Vector2(lp.x, lp.y) + Vector2(cos(TAU * v / 6.0), sin(TAU * v / 6.0)) * lr * 0.7)
+			ci.draw_colored_polygon(hexi, Color(lc, fa))
+	if cp.z > 700.0:                                                   # far: a label (sealed: its count)
+		var font := ThemeDB.fallback_font
+		var lit_n := 0
+		for l in locks:
+			if l:
+				lit_n += 1
+		var txt := "RAINBOW GATE" if open else "SEALED %d/8" % lit_n
+		var lpos := Vector2(cp.x - 45, cp.y - focal / cp.z * R * 1.2 - 8)
+		ci.draw_string_outline(font, lpos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0, 0, 0, fa))
+		ci.draw_string(font, lpos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.85, 0.3, fa) if open else Color(0.8, 0.84, 0.9, fa))
+
 ## THE NEW SEGMENT THEMES (2026-12-01): cave stalactites, city towers + sky bridges, space
 ## asteroids + a planet, and T's drill room (the cave's finale).
 var _chunk_t := {}                    # finale: chunk k -> the time it broke (for the fall)
@@ -1635,6 +1708,10 @@ func _draw_units() -> void:
 			if xp.z > 1.0 and xp.z < fog_end * 1.1:                     # only near the end (space showed it from the start)
 				list.append([xp.z, "gate", ex[0], -(ex[1] as Vector3), true, "EXIT", game.RAIL_BOX.x + 25.0])   # covers the whole lane
 	else:                                                             # a HEX GATE per zone (the label: its level)
+		var rbc: Vector3 = game.rainbow_center()                  # 1.0 item 4: the RAINBOW GATE (sealed or open)
+		var rbp := project(rbc)
+		if rbp.z > 1.0 and rbp.z < light_end * 2.0:
+			list.append([rbp.z, "rainbow", rbc, game.rainbow_normal()])
 		_chunk_t.clear()
 		var gpts: Dictionary = game.gate_points()
 		for gz in gpts:
@@ -1926,6 +2003,8 @@ func _draw_units() -> void:
 					[0.5, Color(DfDragon.BEAM.lightened(0.45), 0.95)], [0.2, Color(0.93, 1.0, 0.9, 1.0)]], _light_fade(it[2].z), false)
 			"darm":
 				_draw_dragon_arm(ci)
+			"rainbow":
+				_draw_rainbow(ci, it[2], it[3])
 			"gate":
 				_draw_gate(ci, it[2], it[3], it[4], it[5] if it.size() > 5 else "PORTAL", it[6] if it.size() > 6 else 0.0)
 			"arch":

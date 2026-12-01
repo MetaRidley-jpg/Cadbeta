@@ -13,6 +13,7 @@ Order = what I do next, top first. **P0** blocks shipping or is T's direct ask. 
 ## P0: now
 0a. ✅ **Widescreen first + HUD pass** (2026-11-30): PC wide, rotate cover on upright phones, wide cluster (map + hexes above, bars below), touch buttons 1.3 / 0.8 / none on PC, hex panel on T's design. T: phone-test sideways.
 0c. ✅ **Hex gate + 40 s segment levels + island bobble fix** (2026-11-30, `docs/linear-segments.md`). T: phone-test the gate, CLOUD RIVER, and the full-screen fix (or Add to Home Screen).
+0k. ✅ **The RAINBOW GATE** (1.0 item 4; `docs/rainbow-gate.md`). Next: item 5, the hard section behind it.
 0j. ✅ **A portal in every zone** (1.0 item 1b; cave / space / city + the drill room; `docs/linear-segments.md`). T: play each level, judge the difficulty.
 0i. ✅ **T's green cards** (1.0 item 1c; `docs/green-cards.md`). T: pick cards on the phone, judge the costs.
 0h. ✅ **Segment enemies fly Star Fox paths** (no more circling behind you; `docs/linear-segments.md`). T: play Cloud River to the EXIT and judge the difficulty.

@@ -401,6 +401,8 @@ func start(seed_value := -1) -> void:
 	laser_target = null
 	muzzle_t = 0.0
 	_gate_pts = {}                   # a new world: its gates
+	rainbow_open_at = -1.0           # 1.0 item 4: sealed again
+	rainbow_entered = false
 	cards = {}                       # T: cards last one run
 	card_offer = []
 	lance_t = 0.0
@@ -794,8 +796,50 @@ func run_complete() -> bool:
 	return bases_down.size() >= ZONES and portals_done.size() >= ZONES
 
 func _check_gate() -> void:
-	if run_complete():
-		Game.radio_say("All bases, all portals. The RAINBOW GATE is open.")   # 1.0 item 4 builds the gate
+	if run_complete() and rainbow_open_at < 0.0:
+		rainbow_open_at = sim_time
+		Game.radio_say("All bases, all portals. The RAINBOW GATE is open. Center of the map, pilot.")
+		_show_msg("RAINBOW GATE OPEN", 3.0, "the middle of the map")
+		Sfx.play("win", -2.0, 0.0)
+		Sfx.play("power_up", -4.0, 0.0)
+
+# ---------------------------------------------------------------- 1.0 ITEM 4: THE RAINBOW GATE
+## docs/dogfight-1.0.md: "All 4 bases + all 4 portals -> the RAINBOW GATE opens (in the middle of
+## the diamond)". It stands in the middle from the start, SEALED: 8 lamps round its rim (4 bases,
+## 4 portals) light as you take each one, so the run's progress shows in the world. At 8/8 it
+## opens: 7 rainbow bands unfurl, a rainbow light column. Through it: the hard section (1.0 item 5).
+const RAINBOW_R := 90.0
+const RAINBOW_ALT := 170.0                   # m over the ground
+const RAINBOW_IN := 0.85                     # fly closer than R x this to its centre
+var rainbow_open_at := -1.0                  # sim_time it opened (-1 = sealed); the unfurl animation
+var rainbow_entered := false
+func rainbow_center() -> Vector3:
+	var c := DfWorld.center()
+	c.y = (world.ground_y(c) if world != null else 0.0) + RAINBOW_ALT
+	return c
+func rainbow_normal() -> Vector3:
+	var d := player.position - rainbow_center() if player != null else Vector3.BACK
+	d.y = 0.0
+	return d.normalized() if d.length() > 0.1 else Vector3.BACK
+func rainbow_open() -> bool:
+	return run_complete()
+## The 8 lamps: [bases 0..3, portals 0..3], true = lit.
+func rainbow_locks() -> Array:
+	var out: Array = []
+	for z in ZONES:
+		out.append(bases_down.has(z))
+	for z in ZONES:
+		out.append(portals_done.has(z))
+	return out
+
+func _enter_rainbow() -> void:
+	rainbow_entered = true
+	_white_flash = maxf(_white_flash, 1.0)
+	_shake = maxf(_shake, 0.6)
+	Sfx.play("power_up", 0.0, 0.0)
+	Sfx.play("thunder", -6.0, 0.0)
+	_show_msg("THROUGH THE RAINBOW", 3.0, "the hard section is the next build (1.0 item 5)")
+	Game.radio_say("You're through the rainbow, pilot. What's past it is still being built.")
 # ---------------------------------------------------------------- NEMESIS ACES (DfAces)
 const ACE_CHANCE := 0.45          # per wave from wave 2 (the first wave 2 of a match: always, if you have one)
 var _last_src: Variant = null     # who hit you last (a DfPlane), for the ace promotion
@@ -1609,6 +1653,9 @@ func sim_step(dt: float) -> void:
 		var gz := nearest_gate()
 		if gz >= 0 and gate_open(gz) and player.position.distance_to(gate_center(gz)) < GATE_R * GATE_IN:
 			_enter_rail(gz)
+	if state == "wave" or state == "break":           # 1.0 item 4: fly through the open RAINBOW GATE
+		if not rail_on and not rainbow_entered and rainbow_open() and player.position.distance_to(rainbow_center()) < RAINBOW_R * RAINBOW_IN:
+			_enter_rainbow()
 	if rail_on:
 		_rail_tick(dt)
 	if (demo == "" or demo == "dragon") and state in ["wave", "break"] and dragon == null and not dragon_done and not rail_on:
@@ -1799,6 +1846,20 @@ func start_demo(name: String) -> void:
 		state = "wave"
 		weather.set_preset("morning", true)
 		player.position = Vector3(-200, 160, 600)
+		player.yaw = 0.0
+		player.vel = player.forward() * player.speed
+		_update_camera(0.0)
+		return
+	if name == "rainbow":                # 1.0 item 4: the gate opens (all 8), then you fly through it
+		demo = "rainbow"
+		_demo_t = 0.0
+		enemies.clear()
+		state = "wave"
+		weather.set_preset("morning", true)
+		bases_down = [0, 1, 2]
+		portals_done = [0, 1, 2]
+		var rc := rainbow_center()
+		player.position = rc + Vector3(0, 10, 1300)
 		player.yaw = 0.0
 		player.vel = player.forward() * player.speed
 		_update_camera(0.0)
@@ -2575,6 +2636,19 @@ func _demo_inputs(dt: float) -> void:
 	if demo == "cards":
 		_demo_t += dt
 		_demo_cards()
+		return
+	if demo == "rainbow":                # sealed with 6/8 lit; the last base + portal fall; it opens; fly in
+		_demo_t += dt
+		player.boost_in = false
+		player.drift = false
+		player.speed_cap = 55.0 * K
+		if _demo_t > 2.5 and not bases_down.has(3):
+			_take_base(3)
+		if _demo_t > 4.5 and not portals_done.has(3):
+			_clear_portal(3)
+		var rs := player.steer_to(rainbow_center(), 1.6)
+		player.turn = rs.x
+		player.pitch_in = rs.y
 		return
 	if demo == "pilot":
 		_demo_t += dt

@@ -618,3 +618,6 @@ T (2026-12-01): "tighter hexagon tunnel smaller spikes, bigger llonger driller, 
 - Room props are hidden while you are in the tunnel (the drill showed through the walls).
 - Tests: dogfight 467.
 
+## The RAINBOW GATE (2026-12-01, 1.0 item 4)
+T (2026-12-01): "go rainbow gate". The 1.0 list: "All 4 bases + all 4 portals -> the RAINBOW GATE opens (in the middle of the diamond)."
+- A 90 m hex gate in the middle of the diamond. Sealed: a grey iris + 8 rim lamps (4 bases, 4 portals) that light as the run goes. 8/8: 7 rainbow bands unfurl, a rainbow light column, radio + sound; minimap mark; fly through = a white flash (the hard section, item 5, is next). `docs/rainbow-gate.md`. `--dfrun`, `--dfdemo=rainbow`. Tests: dogfight 474.
