@@ -39,7 +39,7 @@ const THEMES := {
 		"floor": [Color("ffd2b0"), Color("f3eaff"), Color("b9a6e8")],     # peach / cloud white / lavender
 		"sky_top": Color("3e2f86"), "sky_mid": Color("b47ac2"), "horizon": Color("ffc08e"),
 		"fog": Color(1.0, 0.78, 0.62, 0.6), "stone": Color("b8a48c"), "stone_d": Color("7a6656")},
-	0: {"name": "LAVA TUBES", "mode": 2, "alt": 100.0, "ceil": 230.0,
+	0: {"name": "LAVA TUBES", "mode": 2, "alt": 100.0, "ceil": 205.0, "ceil_room": 700.0,
 		"floor": [Color("2a1712"), Color("4a2a1c"), Color("ff6a1a")],     # basalt / warm rock / lava cracks
 		"sky_top": Color("1c0f0c"), "sky_mid": Color("2e1913"), "horizon": Color("5a2a16"),
 		"fog": Color(0.22, 0.09, 0.05, 0.75), "stone": Color("5a3a2c"), "stone_d": Color("2a1712")},
@@ -67,6 +67,11 @@ const FINALE_S := 13.0               # cave: s of the circle round the sphere
 const ROOM_R := 300.0                # m: the circle you fly
 const SUN_R := 75.0                  # m: the sphere (its foot sits on the cave floor)
 const SHELL_N := 26                  # rock chunks on the sphere
+## T: "should be a tall cylindrical room with the drill in it, cave is mostly enclosed" + "going
+## through a tunnel". The cave is a STRAIGHT tunnel (the shader draws its walls: two planes, exact
+## per pixel, no draw calls) into a tall CYLINDER room (the shader draws its wall too).
+const TUNNEL_PAD := 45.0             # m from the move box to a tunnel wall
+const ROOM_WALL := 115.0             # m from your circle to the room's wall
 
 ## SPAWN LISTS (T, 2026-11-30: "Create a spawn list"). One timed script per theme, Star Fox style:
 ## [t (s into the segment), formation, kind, count, radio line ("" = none)]. A group appears
@@ -147,6 +152,9 @@ var room_c := Vector3.ZERO           # the sphere centre
 var lane_len := 0.0                  # m of lane before the finale circle
 var shell_rank: Array = []           # finale: chunk k breaks as number shell_rank[k]
 var t := 0.0                         # s into the segment (DfGame: tick)
+var tunnel_x := Vector2.ZERO         # cave: the tunnel walls' x (world)
+var tunnel_z := Vector2.ZERO         # cave: the tunnel from z (start) to z (the room's centre line)
+var room_wall := 0.0                 # cave: the cylinder's radius
 
 static func center_of(arena_center: Vector3) -> Vector3:
 	return Vector3(arena_center.x + ORIGIN_OFF, 0.0, arena_center.z)
@@ -165,13 +173,14 @@ func build(z: int, arena_center: Vector3, speed: float, box: Vector2, seed_v: in
 	var total := speed * (SECONDS - (FINALE_S if finale else 0.0))
 	var alt: float = theme.get("alt", ALT)
 	var wob := 15.0 if finale else 45.0     # the cave's ceiling is low: a flatter lane
+	var sway := 0.0 if finale else 220.0    # the tunnel is straight (its walls are shader planes)
 	pts = PackedVector3Array()
 	lens = PackedFloat32Array()
 	var tot := 0.0
 	var s := 0.0
 	var ph := rng.randf() * TAU
 	while s <= total + 8.0:
-		var q := origin + Vector3(220.0 * sin(s / 700.0 + ph), alt + wob * sin(s / 520.0 + ph * 0.7), -s)
+		var q := origin + Vector3(sway * sin(s / 700.0 + ph), alt + wob * sin(s / 520.0 + ph * 0.7), -s)
 		if not pts.is_empty():
 			tot += q.distance_to(pts[pts.size() - 1])
 		pts.append(q)
@@ -194,6 +203,10 @@ func build(z: int, arena_center: Vector3, speed: float, box: Vector2, seed_v: in
 			pts.append(q2)
 			lens.append(tot)
 		room_c.y = SUN_R                                # it rests on the floor, half in the rock
+		var tw := box.x + TUNNEL_PAD
+		tunnel_x = Vector2(origin.x - tw, origin.x + tw)
+		tunnel_z = Vector2(origin.z + 200.0, room_c.z)
+		room_wall = ROOM_R + ROOM_WALL
 		var ang0 := a0
 		for k in SHELL_N:                                # the shell breaks in the order you pass it
 			var dk := shell_dir(k)
@@ -217,12 +230,11 @@ func build(z: int, arena_center: Vector3, speed: float, box: Vector2, seed_v: in
 	if finale:                              # stalactites over the drill room
 		for k in 40:
 			var a3 := rng.randf() * TAU
-			var rr := rng.randf_range(90.0, ROOM_R + 260.0)
+			var rr := rng.randf_range(90.0, ROOM_R + ROOM_WALL - 15.0)
 			var tip3 := room_c + Vector3(cos(a3) * rr, 0.0, sin(a3) * rr)
-			if absf(rr - ROOM_R) < box.x + 30.0:
-				continue                                    # keep your circle clear
-			tip3.y = float(theme.ceil) - rng.randf_range(25.0, 70.0)
-			hangs.append({"pos": tip3, "top": float(theme.ceil), "r": rng.randf_range(8.0, 16.0)})
+			var roof := float(theme.ceil_room)
+			tip3.y = roof - rng.randf_range(60.0, 260.0)                 # the tall room: long spikes, far above you
+			hangs.append({"pos": tip3, "top": roof, "r": rng.randf_range(12.0, 26.0)})
 	if z != 2:
 		_build_theme(z, rng, box, alt)
 		return
@@ -274,7 +286,7 @@ func _build_theme(z: int, rng: RandomNumberGenerator, box: Vector2, alt: float) 
 			while h2 < end + 300.0:                           # decor: stalactites over the lane edges
 				var fr3 := frame_at(minf(h2, end))
 				for sd in [-1.0, 1.0]:
-					var tip2: Vector3 = fr3[0] + fr3[2] * sd * rng.randf_range(box.x * 0.6, box.x + 120.0)
+					var tip2: Vector3 = fr3[0] + fr3[2] * sd * rng.randf_range(box.x * 0.6, box.x + TUNNEL_PAD - 8.0)
 					var ln := rng.randf_range(20.0, 45.0)
 					tip2.y = ceil_y - ln
 					hangs.append({"pos": tip2, "top": ceil_y, "r": rng.randf_range(6.0, 12.0)})

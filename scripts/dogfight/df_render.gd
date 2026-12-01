@@ -236,6 +236,11 @@ func _process(_d: float) -> void:
 	m.set_shader_parameter("horizon", sg.theme.horizon if sg != null else w.cur.horizon)
 	m.set_shader_parameter("seg_floor", int(sg.theme.get("mode", 1)) if sg != null else 0)
 	m.set_shader_parameter("seg_ceil", float(sg.theme.get("ceil", 0.0)) if sg != null else 0.0)
+	if sg != null and sg.finale:                                   # the cave: tunnel walls + the cylinder room
+		m.set_shader_parameter("cave_x", sg.tunnel_x)
+		m.set_shader_parameter("cave_z", sg.tunnel_z)
+		m.set_shader_parameter("cave_room", Vector3(sg.room_c.x, sg.room_c.z, sg.room_wall))
+		m.set_shader_parameter("cave_roof", float(sg.theme.get("ceil_room", 700.0)))
 	if sg != null:
 		m.set_shader_parameter("seg_a", sg.theme.floor[0])
 		m.set_shader_parameter("seg_b", sg.theme.floor[1])
@@ -1250,7 +1255,7 @@ func _draw_chunk(ci: CanvasItem, c3: Vector3, k: int, gone_at: float) -> void:
 func _draw_drill(ci: CanvasItem, sg: DfSegment) -> void:
 	var tip3: Vector3 = sg.room_c + Vector3.UP * DfSegment.SUN_R * 0.9
 	var base3: Vector3 = sg.room_c + Vector3.UP * (DfSegment.SUN_R + 55.0)
-	var top3: Vector3 = Vector3(sg.room_c.x, float(sg.theme.ceil), sg.room_c.z)
+	var top3: Vector3 = Vector3(sg.room_c.x, float(sg.theme.get("ceil_room", sg.theme.ceil)), sg.room_c.z)   # up to the tall roof
 	var a := project(tip3)
 	var b := project(base3)
 	var t := project(top3)

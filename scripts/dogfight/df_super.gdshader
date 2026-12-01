@@ -28,6 +28,10 @@ uniform vec4 ambient : source_color = vec4(1.0, 1.0, 1.0, 1.0);
 // a LINEAR SEGMENT level (DfSegment, off the map): 1 = a sea of cloud in 3 hard bands
 uniform int seg_floor = 0;           // 0 world, 1 cloud, 2 cave, 3 city, 4 space
 uniform float seg_ceil = 0.0;        // cave: the rock ceiling's height (0 = none)
+uniform vec2 cave_x = vec2(0.0);     // cave tunnel walls (world x)
+uniform vec2 cave_z = vec2(0.0);     // tunnel from z (start) to z (the room's centre line)
+uniform vec3 cave_room = vec3(0.0);  // the cylinder room: centre x, centre z, radius
+uniform float cave_roof = 700.0;     // the room's (tall) roof
 uniform vec4 seg_a : source_color = vec4(1.0, 0.82, 0.69, 1.0);
 uniform vec4 seg_b : source_color = vec4(0.95, 0.92, 1.0, 1.0);
 uniform vec4 seg_c : source_color = vec4(0.73, 0.65, 0.91, 1.0);
@@ -61,6 +65,17 @@ const vec3 LAVA_HOT = vec3(1.0, 0.78, 0.0);
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 
+// CAVE rock: chunky slabs (2 sizes of hash) + thin hot veins; u, v = metres on the surface
+vec3 cave_rock(vec2 uv, float shade) {
+	vec2 q = floor(uv / 8.0);
+	float n = hash(floor(q / 3.0)) + 0.3 * hash(q);
+	vec3 c = n < 0.55 ? seg_a.rgb : (n < 1.05 ? seg_b.rgb : mix(seg_b.rgb, horizon.rgb, 0.6));
+	float vein = abs(sin(uv.x * 0.031 + sin(uv.y * 0.05) * 2.0) + sin(uv.y * 0.023));
+	if (vein < 0.035) { c = mix(seg_c.rgb, vec3(1.0, 0.85, 0.3), step(0.5, hash(q + floor(TIME * 3.0)))); }
+	return c * shade;
+}
+bool in_room(vec2 xz) { return cave_room.z > 0.0 && length(xz - cave_room.xy) < cave_room.z; }
+
 vec4 texel(vec2 m) {
 	return texelFetch(world_map, ivec2(clamp(m, vec2(0.0), vec2(map_px - 1.0))), 0);
 }
@@ -77,6 +92,54 @@ void fragment() {
 		vec3 c = neb > 1.1 ? seg_b.rgb : seg_a.rgb;
 		if (h > 0.996) { c = seg_c.rgb; } else if (h > 0.990) { c = mix(c, seg_c.rgb, 0.45); }
 		COLOR = vec4(c, 1.0);
+	} else if (seg_floor == 2) {
+		// CAVE: an enclosed tunnel (2 wall planes, a ceiling) into a tall cylinder room. The
+		// nearest surface wins: floor, ceiling / roof, tunnel walls, the room's wall.
+		float best = 1e9;
+		vec3 col = fog.rgb;
+		if (dir.y < 0.0) {
+			best = -cam_pos.y / dir.y;
+			vec3 h = cam_pos + dir * best;
+			col = cave_rock(h.xz, 1.0);
+		} else if (dir.y > 0.0) {
+			float tc = (seg_ceil - cam_pos.y) / dir.y;
+			vec3 h = cam_pos + dir * tc;
+			if (in_room(h.xz)) { tc = (cave_roof - cam_pos.y) / dir.y; h = cam_pos + dir * tc; }
+			best = tc;
+			col = cave_rock(h.xz * 1.3, 0.55);
+		}
+		for (int i = 0; i < 2; i++) {
+			float wx = i == 0 ? cave_x.x : cave_x.y;
+			if (abs(dir.x) > 0.00001) {
+				float tw = (wx - cam_pos.x) / dir.x;
+				vec3 h = cam_pos + dir * tw;
+				if (tw > 0.0 && tw < best && h.z <= cave_z.x && h.z >= cave_z.y - 5.0 && h.y >= 0.0 && h.y <= seg_ceil && !in_room(h.xz)) {
+					best = tw;
+					col = cave_rock(vec2(h.z, h.y * 1.4), 0.78);
+				}
+			}
+		}
+		if (cave_room.z > 0.0) {
+			vec2 o = cam_pos.xz - cave_room.xy;
+			vec2 d2 = dir.xz;
+			float a = dot(d2, d2);
+			float b = dot(o, d2);
+			float c = dot(o, o) - cave_room.z * cave_room.z;
+			float disc = b * b - a * c;
+			if (a > 0.000001 && disc > 0.0) {
+				float tr = (-b + sqrt(disc)) / a;               // the far side: the wall you see from inside
+				vec3 h = cam_pos + dir * tr;
+				bool mouth = h.x > cave_x.x && h.x < cave_x.y && h.z > cave_room.y && h.y < seg_ceil;
+				if (tr > 0.0 && tr < best && h.y >= 0.0 && h.y <= cave_roof && !mouth) {
+					best = tr;
+					float ang = atan(h.z - cave_room.y, h.x - cave_room.x) * cave_room.z;
+					col = cave_rock(vec2(ang, h.y * 1.4), 0.7);
+				}
+			}
+		}
+		float ck = clamp(best / fog_end, 0.0, 1.0);
+		col = mix(col, fog.rgb, fog.a * ck);
+		COLOR = vec4(col, 1.0);
 	} else if (dir.y > -0.002 && seg_ceil > 0.0) {
 		// CAVE: a rock ceiling (the floor's bands, darker), fogged to the cave dark
 		float tc = (seg_ceil - cam_pos.y) / max(dir.y, 0.0005);

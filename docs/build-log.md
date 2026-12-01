@@ -606,3 +606,9 @@ T (2026-12-01): "go portals" + "i want a city one and a cave one for sure" + "an
 - Shader: floor modes 2 cave (+ a ceiling plane), 3 city, 4 space. Renderer: boxes, stalactites, planet, sun, shell chunks, drill.
 - Fixed: the jet flame's polygon could fail to triangulate (now a triangle fan).
 - 1.0 item 1b done (T tunes). Tests: dogfight 464.
+
+## Cave: an enclosed tunnel + a tall cylinder room (2026-12-01)
+T: "should be a tall cylindrical room with the drill in it, cave is mostly enclosed" + "going through a tunnel".
+- LAVA TUBES is a straight tunnel now: the shader draws its 2 walls, floor and ceiling per pixel (no draw calls), into a cylinder room (radius 415 m, roof 700 m) with the drill shaft up to the roof. Long stalactites hang from the tall roof.
+- Also: the EXIT gate shows only near the end (space showed it from the start).
+

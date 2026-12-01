@@ -51,12 +51,12 @@ T (2026-12-01): "go portals" + "i want a city one and a cave one for sure" + "an
 
 | Zone | Level | Look | Mechanic |
 |---|---|---|---|
-| 0 islands | LAVA TUBES | basalt floor with lava cracks, a rock CEILING (`ceil` 230 m), stalactites | DROPPERS: stalactites in the lane shake (`DROP_TELL` 1 s, rumble, dust), then fall through the lane. Ends in T's DRILL ROOM |
+| 0 islands | LAVA TUBES | T: "cave is mostly enclosed" + "going through a tunnel": a STRAIGHT TUNNEL (walls `TUNNEL_PAD` 45 m past the move box, ceiling `ceil` 205 m; the shader draws walls, floor and ceiling exactly, no draw calls), lava veins, stalactites | DROPPERS: stalactites in the lane shake (`DROP_TELL` 1 s, rumble, dust), then fall through the lane. Ends in T's DRILL ROOM |
 | 1 hive | DEEP SPACE | the void, a nebula band, pixel stars, a ringed planet | ASTEROIDS drift across the lane (`ROID_DRIFT` 38 m/s) and pass their lane spot as you arrive. Rammers are ALIENS: flares do not work |
 | 2 sky isles | CLOUD RIVER | the cloud sea at sunset | rocks, islands |
 | 3 zone 4 | SKYLINE | street grid, towers with lit windows | SKY BRIDGES across the avenue, high / low in turn: over, under, over |
 
-- **T's DRILL ROOM** (the cave's last `FINALE_S` 13 s): the lane runs into a round room; the rail circles the SUN (`SUN_R` 75 m, half in the floor rock) once at `ROOM_R` 300 m, and the view turns in to face it. A giant drill bites its top (spiral bit, sparks). Its rock SHELL (`SHELL_N` 26 chunks) breaks off in the order you pass it (`shell_left`, `shell_rank`). At the end the rock bursts: a white flash, explosions, and you are back at the gate, unharmed. No enemies in the room (the spawn list ends at 24 s).
+- **T's DRILL ROOM** (the cave's last `FINALE_S` 13 s; T: "should be a tall cylindrical room with the drill in it"): the tunnel opens into a tall CYLINDER (wall `ROOM_WALL` 115 m past your circle, roof `ceil_room` 700 m, shader-drawn; the drill shaft runs up to the roof); the rail circles the SUN (`SUN_R` 75 m, half in the floor rock) once at `ROOM_R` 300 m, and the view turns in to face it. A giant drill bites its top (spiral bit, sparks). Its rock SHELL (`SHELL_N` 26 chunks) breaks off in the order you pass it (`shell_left`, `shell_rank`). At the end the rock bursts: a white flash, explosions, and you are back at the gate, unharmed. No enemies in the room (the spawn list ends at 24 s).
 - Debug: `--dfseg=Z` (straight into zone Z's level; add `--dfrailat=N` and `--dfdemo=rail`).
 - Found on the way: the jet's flame drew a polygon that could fold over itself ("triangulation failed" every frame in some views); it is a triangle fan now (`DfRender._fan`).
 
