@@ -476,3 +476,7 @@ Behind the rainbow gate: a 30 s warp tunnel at 3x speed. Chase the rainbow PRISM
 ## Warp v2 (2026-12-02)
 T (2026-12-02): "this is really flat and boring not really what i described".
 The warp is now a bending, banking half-pipe through a slow swirling vortex, with soft rainbow blurs swirling past close by. `docs/warp-tunnel.md`. Tests: dogfight 495.
+
+## The prism catch (2026-12-02)
+T (2026-12-02): "when it completes it swirls around you and shrinks and goes faster until its not visible and have sparkles, then teleport back" + "no the prism".
+Catch the prism: it orbits your jet faster and faster, shrinks away in sparkles, pops, and a flash sends you back. Tests: dogfight 498.

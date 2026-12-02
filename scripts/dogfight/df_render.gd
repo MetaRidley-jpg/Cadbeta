@@ -1396,13 +1396,14 @@ func _queue_segment_props(list: Array, sg: DfSegment, amb: Color) -> void:
 	for rd in sg.roids:                                             # drifting asteroids
 		var rpos: Vector3 = sg.roid_pos(rd, game.RAIL_SPEED)
 		_queue_sprite(list, DfWeather.rock_sprites(), rpos, float(rd.spin) + _t * 0.6, float(rd.r) / (9.3 * DfWeather.asteroid_sprites.m_per_px), 0.0, amb * Color(0.85, 0.85, 1.0))
-	for g in sg.wgates:                                             # WARP: the spinning gates
+	var catching: bool = game.prism_out_t >= 0.0                    # the prism catch: the course gets out of the way
+	for g in (sg.wgates if not catching else []):                   # WARP: the spinning gates
 		var gp := project(g.pos)
 		if gp.z > 3.0 and gp.z < near * 1.3:
 			list.append([gp.z, "wgate", g, sg])
 	var rs: float = game.rail_s
 	if sg.zone == DfSegment.WARP:                                   # THE PRISM CHASE: orbs, snags, the prism
-		for o in sg.orbs:
+		for o in (sg.orbs if not catching else []):
 			if o.got or float(o.s) < rs - 20.0 or float(o.s) > rs + 1100.0:
 				continue
 			var fo: Array = sg.frame_at(float(o.s))
@@ -1410,7 +1411,7 @@ func _queue_segment_props(list: Array, sg: DfSegment, amb: Color) -> void:
 			var oq := project(op)
 			if oq.z > 3.0:
 				list.append([oq.z, "orb", oq, o.gold])
-		for sn in sg.snags:
+		for sn in (sg.snags if not catching else []):
 			if sn.hit or float(sn.s) < rs - 20.0 or float(sn.s) > rs + 1100.0:
 				continue
 			var fs2: Array = sg.frame_at(float(sn.s))
@@ -1418,12 +1419,30 @@ func _queue_segment_props(list: Array, sg: DfSegment, amb: Color) -> void:
 			var sq := project(spos)
 			if sq.z > 3.0:
 				list.append([sq.z, "snag", sq])
-		var ps2: float = game.prism_s
-		var fp: Array = sg.frame_at(clampf(ps2, 0.0, sg.total()))
-		var pp3: Vector3 = (fp[0] as Vector3) + (fp[2] as Vector3) * sin(_t * 0.9) * 20.0 + Vector3.UP * cos(_t * 0.7) * 14.0
-		var pq := project(pp3)
-		if pq.z > 3.0:
-			list.append([minf(pq.z, 30.0), "prism", pp3])   # the GOAL: drawn over all but a gate you are passing (< 30 m)
+		if game.prism_out_t >= 0.0:                                 # CAUGHT: it orbits your jet (true depth: it passes behind)
+			var sc: float = game.prism_out_scale()
+			if sc > 0.02:
+				var po: Vector3 = game.rail_local_to_world(game.prism_out_local())
+				var poq := project(po)
+				if poq.z > 1.5:
+					list.append([poq.z, "prism", po, sc, true])
+			if game.prism_pop_t >= 0.0 and game.prism_pop_t < 0.3:  # the vanish POP
+				var ppw: Vector3 = game.rail_local_to_world(game.prism_pop_p)
+				var ppq := project(ppw)
+				if ppq.z > 1.5:
+					list.append([ppq.z - 1.0, "pop", ppq, game.prism_pop_t / 0.3])
+			for sp in game.prism_sparks:                            # the sparkles
+				var spw: Vector3 = game.rail_local_to_world(sp.p)
+				var spq := project(spw)
+				if spq.z > 1.5:
+					list.append([spq.z, "spark", spq, sp])
+		else:
+			var ps2: float = game.prism_s
+			var fp: Array = sg.frame_at(clampf(ps2, 0.0, sg.total()))
+			var pp3: Vector3 = (fp[0] as Vector3) + (fp[2] as Vector3) * sin(_t * 0.9) * 20.0 + Vector3.UP * cos(_t * 0.7) * 14.0
+			var pq := project(pp3)
+			if pq.z > 3.0:
+				list.append([minf(pq.z, 30.0), "prism", pp3, 1.0, false])   # the GOAL: drawn over all but a gate you are passing (< 30 m)
 	if sg.zone == DfSegment.WARP:
 		list.append([INF, "wtrack", sg])                            # the half-pipe track: drawn first (it is the floor)
 		for bl in sg.blurs:                                         # T: "blurry things close by"
@@ -1478,13 +1497,40 @@ func _queue_segment_props(list: Array, sg: DfSegment, amb: Color) -> void:
 
 ## THE PRISM: a spinning rainbow octahedron (6 points, 8 faces in stepped rainbow colours) + a halo.
 const PRISM_COLS := [Color("ff4058"), Color("ff9a2e"), Color("ffe14a"), Color("5df28a"), Color("39c8ff"), Color("8a6bff"), Color("ff6ad5"), Color("f4ffe0")]
-func _draw_prism(ci: CanvasItem, c3: Vector3) -> void:
+## A SPARKLE (the prism catch): a 4-arm pixel star in whole pixels; it twinkles (the arms step
+## long / short / a diagonal x) and steps out (10 % alpha steps) over its life.
+func _draw_spark(ci: CanvasItem, q: Vector3, sp: Dictionary) -> void:
+	var life := float(sp.life)
+	var age := float(sp.age)
+	var a := step_alpha(1.0 - age / life)
+	if a <= 0.0:
+		return
+	var col: Color = Color("fffbe8") if int(sp.col) == 6 else PRISM_COLS[int(sp.col)]
+	var L := roundf(clampf(focal / q.z * float(sp.size), 2.0, 6.0))
+	var c := Vector2(roundf(q.x), roundf(q.y))
+	var ph := int(age * 14.0 + float(sp.col)) % 3
+	if ph == 1:
+		L = maxf(1.0, L - 1.0)
+	if ph == 2 and L >= 2.0:                                        # the twinkle: a small diagonal x
+		for k in range(1, int(L)):
+			for sgn in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+				ci.draw_rect(Rect2(c + sgn * k, Vector2.ONE), Color(col, a))
+	else:
+		ci.draw_rect(Rect2(c - Vector2(L, 0), Vector2(L * 2.0 + 1.0, 1.0)), Color(col, a))
+		ci.draw_rect(Rect2(c - Vector2(0, L), Vector2(1.0, L * 2.0 + 1.0)), Color(col, a))
+		if L >= 3.0:                                                # a fat 3x3 heart on the big ones
+			ci.draw_rect(Rect2(c - Vector2.ONE, Vector2(3, 3)), Color(col.lightened(0.5), a))
+	ci.draw_rect(Rect2(c, Vector2.ONE), Color(1.0, 1.0, 1.0, a))
+
+func _draw_prism(ci: CanvasItem, c3: Vector3, k_size := 1.0, caught := false) -> void:
 	# THE PRISM: a spinning rainbow gem, built round its projected centre (screen space: it always
 	# reads as a full diamond, at any range). Back facets first, then the front ones.
 	var cp := project(c3)
 	if cp.z <= 1.0:
 		return
-	var r := clampf(focal / cp.z * 20.0, 4.0, 90.0)
+	var r := clampf(focal / cp.z * 20.0, 4.0, lerpf(90.0, 18.0, smoothstep(0.0, 0.2, game.prism_out_k())) if caught else 90.0) * k_size   # caught: eases down; never fills the screen
+	if r < 0.6:
+		return
 	var c := Vector2(cp.x, cp.y)
 	_halo(ci, c, r * 3.0, Color(1.0, 0.8, 1.0, 0.5))
 	var a := _t * 2.2
@@ -2130,7 +2176,7 @@ func _draw_units() -> void:
 			else:                                                   # cave boulders / space rocks
 				_queue_sprite(list, DfWeather.rock_sprites(), rk.pos, float(rk.r) + _t * 0.2, float(rk.r) / (9.3 * DfWeather.asteroid_sprites.m_per_px), 0.0, amb * (Color(0.75, 0.6, 0.55) if sg.zone == 0 else Color(0.85, 0.85, 1.0)))
 		_queue_segment_props(list, sg, amb)
-		if not sg.finale:
+		if not sg.finale and game.prism_out_t < 0.0:                 # (not during the prism catch)
 			var ex: Array = sg.exit_gate()                              # the finish line: an EXIT hex gate
 			var xp := project(ex[0])
 			if xp.z > 1.0 and xp.z < fog_end * 1.1:                     # only near the end (space showed it from the start)
@@ -2471,7 +2517,16 @@ func _draw_units() -> void:
 				_fan(ci, sc2, spk, Color("2a1430"))
 				ci.draw_circle(sc2, srr * 0.3, Color("ff3c6a"))
 			"prism":
-				_draw_prism(ci, it[2])
+				_draw_prism(ci, it[2], it[3], it[4])
+			"spark":
+				_draw_spark(ci, it[2], it[3])
+			"pop":                                                     # a white ring that grows and steps out
+				var pk: float = it[3]
+				var pq3: Vector3 = it[2]
+				var prr := roundf(focal / pq3.z * lerpf(3.0, 26.0, pk))
+				var pa := step_alpha(1.0 - pk)
+				ci.draw_circle(Vector2(roundf(pq3.x), roundf(pq3.y)), prr, Color(1.0, 1.0, 1.0, pa * 0.35))
+				ci.draw_arc(Vector2(roundf(pq3.x), roundf(pq3.y)), prr, 0.0, TAU, 24, Color(1.0, 0.95, 1.0, pa), 2.0)
 			"wtrack":
 				_draw_warp_track(ci, it[2])
 			"wblur":                                                   # a soft rainbow smear: 3 stepped layers, no gradient

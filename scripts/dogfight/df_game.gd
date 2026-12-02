@@ -539,6 +539,8 @@ func start(seed_value := -1) -> void:
 	portals_done.clear()
 	_ace_beaten_run = false
 	hard_done = false
+	prism_out_t = -1.0
+	prism_sparks.clear()
 	final_done = false
 	killed_by_ace = {}
 	allies.clear()
@@ -1264,9 +1266,28 @@ var warp_gauge := 0.0                        # 0..1 (cyan orbs fill it)
 var dash_on := false
 var snag_t := 0.0
 var prism_won := false
+# THE CATCH (T 2026-12-02: "when it completes it swirls around you and shrinks and goes faster until
+# its not visible and have sparkles, then teleport back" + "no the prism"): the caught prism ORBITS
+# your jet, faster and faster, in a shrinking spiral; it sheds sparkles and shrinks to nothing (a
+# last sparkle burst), then a white flash and back to the rainbow gate.
+const PRISM_OUT_T := 2.6                     # s, the whole catch
+const PRISM_OUT_R := 24.0                    # m: the orbit's start radius round the jet (wider passes the camera)
+const PRISM_OUT_W := [3.0, 30.0]             # rad/s: the orbit speed, start -> end (it speeds up)
+var prism_out_t := -1.0                      # < 0: no catch running
+var prism_out_spin := 0.0
+var prism_out_from := Vector3.ZERO           # the prism's start, in the jet's rail frame (x right, y up, z ahead)
+var prism_sparks: Array = []                 # {p, v (rail frame), age, life, col, size}
+var _spark_burst := false
+var prism_pop_t := -1.0                      # the vanish POP (an expanding white ring), s since it
+var prism_pop_p := Vector3.ZERO              # where (rail frame)
 var _orb_i := 0
 var _snag_i := 0
 func _warp_tick(dt: float) -> void:
+	if seg == null:
+		return
+	if prism_out_t >= 0.0:                                     # the catch is playing
+		_prism_out_tick(dt)
+		return
 	prism_s = minf(prism_s + RAIL_SPEED * DfSegment.PRISM_K * dt, seg.total())
 	snag_t = maxf(0.0, snag_t - dt)
 	var want_dash: bool = player.boost_in or (controls != null and controls.boost)
@@ -1304,8 +1325,84 @@ func _warp_tick(dt: float) -> void:
 	if prism_s >= seg.total() - 1.0:                         # it reached the end first: it ESCAPED
 		prism_won = false
 		_exit_rail()
-	elif rail_s < seg.total() and prism_s - rail_s < DfSegment.CATCH:   # CAUGHT
-		prism_won = true
+	elif rail_s < seg.total() and prism_s - rail_s < DfSegment.CATCH:   # CAUGHT: the prism swirls round you first
+		_begin_prism_out()
+
+## The jet's rail frame: v (x right, y up, z ahead) -> a world point round the jet.
+func rail_local_to_world(v: Vector3) -> Vector3:
+	var fr: Array = seg.frame_at(minf(rail_s, seg.total())) if seg != null else [player.position, player.forward(), player.right()]
+	var t: Vector3 = fr[1]
+	var r: Vector3 = fr[2]
+	return player.position + r * v.x + r.cross(t).normalized() * v.y + t * v.z
+
+func _begin_prism_out() -> void:
+	prism_won = true
+	prism_out_t = 0.0
+	prism_out_spin = 0.0
+	_spark_burst = false
+	prism_pop_t = -1.0
+	prism_sparks.clear()
+	var fr: Array = seg.frame_at(minf(prism_s, seg.total()))
+	var d: Vector3 = (fr[0] as Vector3) - player.position
+	var t: Vector3 = fr[1]
+	var r: Vector3 = fr[2]
+	prism_out_from = Vector3(d.dot(r), d.dot(r.cross(t).normalized()), d.dot(t))
+	for e in enemies:                                          # the catch blows the tube clear
+		if e.alive:
+			fx.puff(e.position, Color(1.0, 0.9, 1.0, 0.9), 3.0, 8.0, 0.6, Vector3.ZERO, 30.0, 10.0)
+	enemies.clear()
+	projectiles.clear()
+	dash_on = false
+	Sfx.play("power_up", -2.0, 0.0)
+	_shake = maxf(_shake, 0.4)
+
+## 0..1 through the catch.
+func prism_out_k() -> float:
+	return clampf(prism_out_t / PRISM_OUT_T, 0.0, 1.0) if prism_out_t >= 0.0 else 0.0
+
+## The caught prism, in the jet's rail frame: from where it was, into a shrinking, speeding orbit.
+func prism_out_local() -> Vector3:
+	var k := prism_out_k()
+	var r := PRISM_OUT_R * (1.0 - smoothstep(0.15, 0.85, k))
+	var a := prism_out_spin
+	var orbit := Vector3(cos(a) * r, sin(a) * r * 0.75 + 3.0, 8.0 + sin(a * 0.5) * r * 0.25)   # a little ahead: never at the camera
+	return prism_out_from.lerp(orbit, smoothstep(0.0, 0.22, k))
+
+## Its size (1 -> 0): it shrinks to nothing.
+func prism_out_scale() -> float:
+	return 1.0 - smoothstep(0.35, 0.85, prism_out_k())
+
+func _prism_out_tick(dt: float) -> void:
+	prism_out_t += dt
+	var k := prism_out_k()
+	prism_out_spin += lerpf(PRISM_OUT_W[0], PRISM_OUT_W[1], k * k) * dt
+	var pl := prism_out_local()
+	if prism_out_scale() > 0.02:                               # sparkles shed off it (more as it speeds up)
+		for n in 1 + int(k * 4.0):
+			prism_sparks.append({"p": pl + Vector3(rng.randf_range(-3, 3), rng.randf_range(-3, 3), rng.randf_range(-3, 3)),
+				"v": Vector3(rng.randf_range(-8, 8), rng.randf_range(-4, 10), rng.randf_range(-40.0, -15.0)),
+				"age": 0.0, "life": rng.randf_range(0.4, 0.9), "col": rng.randi() % 7, "size": rng.randf_range(2.2, 3.6)})
+	elif not _spark_burst:                                     # gone: one last burst where it vanished
+		_spark_burst = true
+		prism_pop_t = 0.0
+		prism_pop_p = pl
+		Sfx.play("hoop", -2.0, 0.0)
+		for n in 72:
+			var dv := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)).normalized() * rng.randf_range(30.0, 90.0)
+			prism_sparks.append({"p": pl, "v": dv, "age": 0.0, "life": rng.randf_range(0.5, 1.1), "col": rng.randi() % 7, "size": rng.randf_range(3.0, 5.0)})
+	if prism_pop_t >= 0.0:
+		prism_pop_t += dt
+	for sp in prism_sparks:
+		sp.age = float(sp.age) + dt
+		sp.p = (sp.p as Vector3) + (sp.v as Vector3) * dt
+		sp.v = (sp.v as Vector3) * (1.0 - 1.5 * dt)
+	prism_sparks = prism_sparks.filter(func(q): return float(q.age) < float(q.life))
+	if int(prism_out_t * 8.0) != int((prism_out_t - dt) * 8.0) and prism_out_scale() > 0.02:
+		Sfx.play("tap", -10.0, 0.25)                            # sparkle ticks (8 a second)
+	_white_flash = maxf(_white_flash, smoothstep(0.86, 1.0, k))
+	if k >= 1.0:
+		prism_out_t = -1.0
+		prism_sparks.clear()
 		_exit_rail()
 
 func rail_total() -> float:
@@ -1330,6 +1427,8 @@ func _enter_rail(z := -1) -> void:
 	rail_off = Vector2.ZERO
 	rail_kills0 = kills
 	prism_s = DfSegment.PRISM_START
+	prism_out_t = -1.0
+	prism_sparks.clear()
 	warp_gauge = 0.0
 	dash_on = false
 	snag_t = 0.0
@@ -1353,7 +1452,7 @@ func _enter_rail(z := -1) -> void:
 	Game.radio_say("Through the gate. %s. Stay in the lane, pilot." % seg.theme.name)
 
 func _rail_move(dt: float) -> void:
-	rail_s += rail_speed() * dt
+	rail_s = minf(rail_s + rail_speed() * dt, rail_total()) if prism_out_t >= 0.0 else rail_s + rail_speed() * dt
 	var s2 := minf(rail_s, rail_total())
 	var p := rail_point(s2)
 	var t := (rail_point(minf(s2 + 6.0, rail_total())) - p)
@@ -1385,7 +1484,7 @@ func _rail_move(dt: float) -> void:
 	player.basis = Basis.looking_at(look, Vector3.UP) * Basis(Vector3(0, 0, -1), -player.turn * 0.6 + roll_a + bank_a)
 	_rail_hit_cd = maxf(0.0, _rail_hit_cd - dt)
 	var rock := seg.hit(np, 3.0) if seg != null else world.sky_hit(np, 3.0)
-	if rock and _rail_hit_cd <= 0.0:
+	if rock and _rail_hit_cd <= 0.0 and prism_out_t < 0.0:
 		_rail_hit_cd = 0.6
 		_hit_player(RAIL_ROCK_DMG, false, np - up * 10.0)
 		rail_off *= 0.4
@@ -1409,7 +1508,7 @@ func _rail_tick(dt: float) -> void:
 			_finale_tick(dt)
 		if seg.zone == DfSegment.WARP:
 			_warp_tick(dt)
-			if not rail_on:
+			if not rail_on or prism_out_t >= 0.0:              # the catch: no more spawns
 				return
 		var sc: Array = seg.script()
 		while _seg_next < sc.size() and t_in >= float(sc[_seg_next][0]):
@@ -5090,6 +5189,14 @@ func _draw_warp_hud() -> void:
 	var font := DfPix.font()
 	var gap := maxf(0.0, prism_s - rail_s)
 	var txt := "PRISM %d m" % int(gap)
+	if prism_out_t >= 0.0:                                     # the catch: the readout says so (no gauge)
+		var ct := "PRISM CAUGHT!"
+		var cfs := DfPix.size(54)
+		var cw := font.get_string_size(ct, HORIZONTAL_ALIGNMENT_LEFT, -1, cfs).x
+		var cx := DfPix.snap(Vector2((hud.size.x - cw) * 0.5, 240.0))
+		hud.draw_string(font, cx + Vector2(DfPix.PX, DfPix.PX), ct, HORIZONTAL_ALIGNMENT_LEFT, -1, cfs, Color("1a0f3a"))
+		hud.draw_string(font, cx, ct, HORIZONTAL_ALIGNMENT_LEFT, -1, cfs, Color("ffe14a") if int(prism_out_t * 6.0) % 2 == 0 else Color("ffe6ff"))
+		return
 	var fs := DfPix.size(54)
 	var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var x0 := DfPix.snap(Vector2((hud.size.x - tw) * 0.5, 240.0))      # under the radio pop-up

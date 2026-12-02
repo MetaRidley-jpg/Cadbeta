@@ -1797,6 +1797,25 @@ func _ready() -> void:
 	df.sim_step(1.0 / 30.0)
 	df.prism_s = df.rail_s + 10.0
 	df._warp_tick(1.0 / 30.0)
+	check(df.rail_on and df.prism_out_t >= 0.0 and df.prism_won and df.enemies.is_empty(), "catch: the prism's catch sequence starts (still in the tube)")
+	var po_r0: float = df.prism_out_local().length()
+	var po_w0: float = df.prism_out_spin
+	for po_i in 12:
+		df._rail_tick(1.0 / 30.0)
+	var po_w1: float = df.prism_out_spin - po_w0
+	for po_i2 in 30:
+		df._rail_tick(1.0 / 30.0)
+	var po_mid_sparks: int = df.prism_sparks.size()
+	var po_w2a: float = df.prism_out_spin
+	df._rail_tick(1.0 / 30.0)
+	var po_w2: float = df.prism_out_spin - po_w2a
+	check(po_w2 > po_w1 / 12.0 * 2.0 and po_mid_sparks > 5, "it orbits you faster and faster, shedding sparkles (%d)" % po_mid_sparks)
+	for po_i3 in 24:
+		df._rail_tick(1.0 / 30.0)
+	check(df.prism_out_scale() < 0.05 and df.prism_out_local().length() < po_r0, "it shrinks to nothing as the orbit closes in")
+	for po_i4 in 40:
+		if df.rail_on:
+			df._rail_tick(1.0 / 30.0)
 	check(not df.rail_on and df.hard_done and df.card_offer.is_empty() and df.player.position.distance_to(df.rainbow_center()) < 400.0, "catch the prism: the hard section done, back at the rainbow gate, no card")
 	df.start(5)                                        # fresh gates for the tests below
 	# PORTALS IN EVERY ZONE (2026-12-01, T: "go portals" + "a city one and a cave one for sure" + "and a space one")

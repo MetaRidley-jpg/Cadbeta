@@ -29,11 +29,18 @@ v1 was a straight, closed rainbow tube: the vanishing point never moved (370 m/s
 | `CATCH` | 45 m | closer than this = CAUGHT |
 
 - **Orbs** come in lines, rings and spirals every 200-260 m. Cyan fill the gauge; gold are score only.
-- **Win:** catch the prism before it leaves the tube -> "PRISM CAUGHT!", `hard_done` = true (the hex panel's hard-section hex lights). Out through the rainbow gate.
+- **Win:** catch the prism before it leaves the tube -> THE CATCH (below), then "PRISM CAUGHT!", `hard_done` = true (the hex panel's hard-section hex lights). Out through the rainbow gate.
 - **Lose:** the prism reaches the end first -> "THE PRISM GOT AWAY", back out, the rainbow stays open: fly in again.
 - **HUD** (`_draw_warp_hud`): "PRISM n m" + a stepped DASH gauge under it (pixel-true, `DfPix`).
 - **The prism** (`DfRender._draw_prism`): a spinning rainbow gem built round its projected centre (always a full diamond). It sorts as if no farther than 30 m, so a gate between you and it does not hide the goal (only a gate you are passing).
 - **Tuning (measured):** the `rail` demo (near-perfect: it takes most orbs and dodges snags) catches it at ~66 % of the bent track (71 % on the straight v1). A player who misses ~20 % of the orbs catches it near the end; a snag costs ~170 m.
+
+## THE CATCH (T 2026-12-02)
+T: "when it completes it swirls around you and shrinks and goes faster until its not visible and have sparkles, then teleport back" + "no the prism" + "not the tunnel".
+- `PRISM_OUT_T` 2.6 s (`DfGame._begin_prism_out / _prism_out_tick`). You keep flying; gates, orbs, snags and enemies are gone (no hits).
+- The prism eases from where it was into an ORBIT round your jet (`PRISM_OUT_R` 24 m, a little ahead so it never meets the camera). The orbit speeds up (`PRISM_OUT_W` 3 -> 30 rad/s) and closes in (radius -> 0 by 85 %). It shrinks to nothing (35 % -> 85 %). True depth: it passes behind the jet.
+- SPARKLES shed off it, more as it speeds up (`prism_sparks`, in the jet's rail frame so they stay with you; 4-arm pixel stars that twinkle and step out). At the vanish: a white POP ring + a 72-sparkle burst + a chime. Then a white flash ramps in (86 -> 100 %) and you are back at the rainbow gate.
+- HUD: "PRISM CAUGHT!" blinks in place of the distance.
 
 ## Debug
 `--dogfight --dfgod --dfseg=4 --dfdemo=rail` (straight into the warp; the demo steers for orbs and gate gaps and dashes).
