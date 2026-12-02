@@ -1424,6 +1424,16 @@ func _queue_segment_props(list: Array, sg: DfSegment, amb: Color) -> void:
 		var pq := project(pp3)
 		if pq.z > 3.0:
 			list.append([minf(pq.z, 30.0), "prism", pp3])   # the GOAL: drawn over all but a gate you are passing (< 30 m)
+	if sg.zone == DfSegment.WARP:
+		list.append([INF, "wtrack", sg])                            # the half-pipe track: drawn first (it is the floor)
+		for bl in sg.blurs:                                         # T: "blurry things close by"
+			var bs := float(bl.s)
+			if bs < rs - 50.0 or bs > rs + 320.0:
+				continue
+			var frb: Array = sg.frame_at(clampf(bs, 0.0, sg.total()))
+			var offb: Vector3 = (frb[2] as Vector3) * cos(float(bl.ang)) * float(bl.rad) + Vector3.UP * sin(float(bl.ang)) * float(bl.rad)
+			var b0: Vector3 = (frb[0] as Vector3) + offb
+			_queue_beam(list, "wblur", b0, b0 + (frb[1] as Vector3) * float(bl.len), 2, float(bl.size), float(bl.size), frb[2], int(bl.col))
 	for st in sg.streaks:                                           # WARP: blurry streaks whipping past
 		var ss := float(st.s)
 		if ss < rs - 60.0 or ss > rs + 700.0:
@@ -1499,6 +1509,104 @@ func _draw_prism(ci: CanvasItem, c3: Vector3) -> void:
 			ci.draw_primitive(PackedVector2Array([top, e0[0], e1[0]]), PackedColorArray([ct, ct, ct]), PackedVector2Array())
 			ci.draw_primitive(PackedVector2Array([bot, e1[0], e0[0]]), PackedColorArray([cb, cb, cb]), PackedVector2Array())
 
+## THE WARP TRACK (T: "look at sonic heroes special stages"): a half-pipe that bends through the
+## vortex. A dark checker FLOOR (the lower arc), rainbow RIM rails, a bright speed bar every 4 rings,
+## thin RIBS arching over the open top. Far rings step out (alpha 1 / .75 / .5 / .25) into the sky.
+const TRK_STEP := 30.0                    # m between rings (a checker = 60 m: ~6 a second at 370 m/s)
+const TRK_SECT := 24                      # sectors round the ring
+const TRK_FAR := 1100.0
+const TRK_FLOOR := [Color("140a30"), Color("261552")]
+const TRK_J0 := 13                        # the floor: sectors 13..22 (195 .. 345 deg)
+const TRK_J1 := 23
+const TRK_RAIL := 0.07                    # rad: a rail's width (~5.6 m)
+func _draw_warp_track(ci: CanvasItem, sg: DfSegment) -> void:
+	var rs: float = game.rail_s
+	var R := DfSegment.WARP_R
+	var rings: Array = []                     # [s, projected points (TRK_SECT + 1)]
+	var s := floorf((rs - 45.0) / TRK_STEP) * TRK_STEP
+	var send := minf(rs + TRK_FAR, sg.total())
+	while s <= send:
+		var fr: Array = sg.frame_at(maxf(s, 0.0))
+		var c: Vector3 = fr[0]
+		var rg: Vector3 = fr[2]
+		var pts: Array = []
+		for j in TRK_SECT + 1:
+			var a := TAU * j / TRK_SECT
+			pts.append(project(c + rg * cos(a) * R + Vector3.UP * sin(a) * R))
+		var rails: Array = []                                     # the 2 rim rails (a thin strip each)
+		for ar in [TAU * TRK_J0 / TRK_SECT, TAU * TRK_J0 / TRK_SECT + TRK_RAIL, TAU * TRK_J1 / TRK_SECT - TRK_RAIL, TAU * TRK_J1 / TRK_SECT]:
+			rails.append(project(c + rg * cos(ar) * R * 0.985 + Vector3.UP * sin(ar) * R * 0.985))
+		var barp: Array = []                                      # the speed bar's back edge (6 m on)
+		if int(floorf(s / TRK_STEP)) % 4 == 0:
+			var fb: Array = sg.frame_at(maxf(s + 6.0, 0.0))
+			for j in range(TRK_J0, TRK_J1 + 1):
+				var ab := TAU * j / TRK_SECT
+				barp.append(project((fb[0] as Vector3) + (fb[2] as Vector3) * cos(ab) * R * 0.99 + Vector3.UP * sin(ab) * R * 0.99))
+		rings.append([s, pts, rails, barp])
+		s += TRK_STEP
+	for i in range(rings.size() - 2, -1, -1):             # far -> near
+		var r0: Array = rings[i]
+		var r1: Array = rings[i + 1]
+		var d := float(r0[0]) - rs
+		var fa := 1.0 if d < 550.0 else (0.75 if d < 750.0 else (0.5 if d < 920.0 else 0.25))
+		var ring_i := int(floorf(float(r0[0]) / TRK_STEP))
+		var hue: Color = PRISM_COLS[int(floorf(float(r0[0]) / (TRK_STEP * 4.0))) % 6]
+		var p0: Array = r0[1]
+		var p1: Array = r1[1]
+		for j in range(TRK_J0, TRK_J1):                         # the floor: a 2-tone checker
+			var qa: Vector3 = p0[j]
+			var qb: Vector3 = p0[j + 1]
+			var qc: Vector3 = p1[j + 1]
+			var qd: Vector3 = p1[j]
+			if qa.z <= 1.0 or qb.z <= 1.0 or qc.z <= 1.0 or qd.z <= 1.0:
+				continue
+			var col: Color = TRK_FLOOR[(ring_i + j) % 2]
+			col.a = fa
+			_qb_quad(Vector2(qa.x, qa.y), Vector2(qb.x, qb.y), Vector2(qc.x, qc.y), Vector2(qd.x, qd.y), col, col, col, col)
+		var rl0: Array = r0[2]
+		var rl1: Array = r1[2]
+		var bar := ring_i % 4 == 0
+		for k in 2:                                               # the rim RAILS: thin, in the band's hue
+			var ra: Vector3 = rl0[k * 2]
+			var rb: Vector3 = rl0[k * 2 + 1]
+			var rc: Vector3 = rl1[k * 2 + 1]
+			var rd: Vector3 = rl1[k * 2]
+			if ra.z <= 1.0 or rb.z <= 1.0 or rc.z <= 1.0 or rd.z <= 1.0:
+				continue
+			var rcol := Color(hue.lightened(0.15) if ring_i % 2 == 0 else hue, fa)
+			_qb_quad(Vector2(ra.x, ra.y), Vector2(rb.x, rb.y), Vector2(rc.x, rc.y), Vector2(rd.x, rd.y), rcol, rcol, rcol, rcol)
+		if bar:                                                   # a thin SPEED BAR across the floor (6 m deep)
+			var bp: Array = r0[3]
+			for j in range(TRK_J0, TRK_J1):
+				var ba: Vector3 = p0[j]
+				var bb: Vector3 = p0[j + 1]
+				var bc: Vector3 = bp[j - TRK_J0 + 1]
+				var bd: Vector3 = bp[j - TRK_J0]
+				if ba.z <= 1.0 or bb.z <= 1.0 or bc.z <= 1.0 or bd.z <= 1.0:
+					continue
+				var bcol := Color(hue.darkened(0.2), fa)
+				_qb_quad(Vector2(ba.x, ba.y), Vector2(bb.x, bb.y), Vector2(bc.x, bc.y), Vector2(bd.x, bd.y), bcol, bcol, bcol, bcol)
+	_qb_flush(ci)
+	for i in range(rings.size() - 1, -1, -1):             # the ribs over the top (every 2nd ring)
+		var rr: Array = rings[i]
+		if int(floorf(float(rr[0]) / TRK_STEP)) % 2 != 0:
+			continue
+		var dr := float(rr[0]) - rs
+		var fr2 := 0.9 if dr < 550.0 else (0.6 if dr < 800.0 else 0.3)
+		var pr: Array = rr[1]
+		var arc := PackedVector2Array()
+		var zmin := 1e9
+		for jj in range(-1, TRK_SECT / 2 + 2):                # -15 deg .. 195 deg: one arc over the top
+			var q: Vector3 = pr[(jj + TRK_SECT) % TRK_SECT]
+			if q.z <= 1.0:
+				arc = PackedVector2Array()
+				break
+			zmin = minf(zmin, q.z)
+			arc.append(Vector2(q.x, q.y))
+		if arc.size() >= 2:
+			var hue2: Color = PRISM_COLS[int(floorf(float(rr[0]) / (TRK_STEP * 4.0))) % 6]
+			ci.draw_polyline(arc, Color(hue2.lightened(0.35), fr2), clampf(focal / zmin * 1.6, 1.0, 6.0))
+
 ## A WARP GATE: a spinning disc, solid but for the GAP in its outer ring (bright rims show it).
 func _draw_wgate(ci: CanvasItem, g: Dictionary, sg: DfSegment) -> void:
 	var fr: Array = sg.frame_at(float(g.s))
@@ -1523,7 +1631,8 @@ func _draw_wgate(ci: CanvasItem, g: Dictionary, sg: DfSegment) -> void:
 	for i in n:
 		var am := TAU * (i + 0.5) / n
 		var gap := absf(wrapf(am - gapa, -PI, PI)) < half
-		var col := Color(base.lightened(0.12 if i % 2 == 0 else 0.0), 0.85 * fa)
+		var hot: Color = sg.theme.stone_d                               # a hot magenta striped WALL: it must read as solid
+		var col := Color(hot.darkened(0.3 if i % 2 == 0 else 0.55), 0.85 * fa)
 		if gap:                                                         # the gap: only the inner hub is solid
 			var a0 := TAU * i / n
 			var a1 := TAU * (i + 1) / n
@@ -2363,6 +2472,11 @@ func _draw_units() -> void:
 				ci.draw_circle(sc2, srr * 0.3, Color("ff3c6a"))
 			"prism":
 				_draw_prism(ci, it[2])
+			"wtrack":
+				_draw_warp_track(ci, it[2])
+			"wblur":                                                   # a soft rainbow smear: 3 stepped layers, no gradient
+				var bc: Color = PRISM_COLS[int(it[6]) % 6]
+				_draw_beam_piece(ci, it[2], it[3], it[4], it[5], [[1.0, Color(bc, 0.14)], [0.6, Color(bc, 0.3)], [0.25, Color(bc.lightened(0.6), 0.5)]], 1.0, false)
 			"wstreak":                                                 # a see-through smear: big + soft next to you
 				_draw_beam_piece(ci, it[2], it[3], it[4], it[5], [[1.0, Color(1.0, 0.85, 1.0, 0.2)], [0.45, Color(1.0, 0.97, 1.0, 0.4)]], 1.0, false)
 			"isle3d":

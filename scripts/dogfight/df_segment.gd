@@ -48,8 +48,8 @@ const THEMES := {
 		"sky_top": Color("0b0824"), "sky_mid": Color("0b0824"), "horizon": Color("1b1446"),
 		"fog": Color(0.07, 0.05, 0.2, 0.45), "stone": Color("8a93a6"), "stone_d": Color("3c4256")},
 	4: {"name": "WARP TUNNEL", "mode": 5, "alt": ALT, "speed_k": 3.0, "move_k": 1.6, "seconds": 30.0,   # 1.0 item 5 (T: "game speed should be way faster")
-		"floor": [Color("1a0f3a"), Color("3a1a6e"), Color("ffe6ff")],     # deep / band / the far glow
-		"sky_top": Color("140a2e"), "sky_mid": Color("5a2a9e"), "horizon": Color("ff6ad5"),
+		"floor": [Color("160b33"), Color("2fb8ff"), Color("fff0b0")],     # vortex: deepest / the arms' 2nd hue / the core ring
+		"sky_top": Color("2a1a7a"), "sky_mid": Color("7a2ab8"), "horizon": Color("ff5ac8"),   # vortex bands, dark -> bright
 		"fog": Color(0.55, 0.3, 0.85, 0.35), "stone": Color("2a1450"), "stone_d": Color("ff4fd8")},
 	3: {"name": "SKYLINE", "mode": 3, "alt": ALT,
 		"floor": [Color("2b2f3a"), Color("3f4554"), Color("ffcf4a")],     # asphalt / blocks / road paint
@@ -63,6 +63,9 @@ const THEMES := {
 ## spinning barrier discs; the only way through is the GAP in the outer ring (r > WARP_GAP_IN): you
 ## must steer to the edge. Gaps narrow and spin faster further in.
 const WARP := 4
+const WARP_BEND := [520.0, 230.0, 60.0]   # m: the track's two side bends + its rise / fall
+const BLUR_STRANDS := 3                   # the near blurs sit on helix strands round the track...
+const BLUR_TWIST := 0.006                 # ...turning this much per m (at 370 m/s: a swirl round you)
 const WARP_R := 80.0
 const WARP_GATE_EVERY := 1400.0       # fewer: the orbs, snags and the chase share the tube
 ## THE PRISM CHASE (T 2026-12-01: "look at sonic heroes special stages" + "combine with that"; the
@@ -208,6 +211,7 @@ var towers: Array = []               # city: {pos (foot), t, r, hx, hz, h, lit}
 var roids: Array = []                # space: {s, x (where it crosses), y, dir, r, spin}
 var wgates: Array = []               # warp: {s, pos, a0, spin, gap}
 var streaks: Array = []              # warp: {s, ang, rad, len}
+var blurs: Array = []                # warp: near soft blurs {s, ang, rad, size, col, len}
 var orbs: Array = []                 # warp: {s, x, y, gold, got}
 var snags: Array = []                # warp: {s, x, y, hit}
 var finale := false                  # cave: the lane ends in T's drill room
@@ -248,6 +252,8 @@ func build(z: int, arena_center: Vector3, speed: float, box: Vector2, seed_v: in
 	var ph := rng.randf() * TAU
 	while s <= total + 8.0:
 		var q := origin + Vector3(sway * sin(s / 700.0 + ph), alt + wob * sin(s / 520.0 + ph * 0.7), -s)
+		if z == WARP:                       # the warp TRACK bends (Sonic Heroes: a pipe through the sky); min radius ~500 m
+			q = origin + Vector3(WARP_BEND[0] * sin(s / 950.0 + ph) + WARP_BEND[1] * sin(s / 410.0 + ph * 1.7), alt + WARP_BEND[2] * sin(s / 640.0 + ph * 0.7), -s)
 		if not pts.is_empty():
 			tot += q.distance_to(pts[pts.size() - 1])
 		pts.append(q)
@@ -294,6 +300,7 @@ func build(z: int, arena_center: Vector3, speed: float, box: Vector2, seed_v: in
 	roids.clear()
 	wgates.clear()
 	streaks.clear()
+	blurs.clear()
 	orbs.clear()
 	snags.clear()
 	t = 0.0
@@ -385,6 +392,16 @@ func _build_theme(z: int, rng: RandomNumberGenerator, box: Vector2, alt: float) 
 			while k5 < end + 600.0:
 				streaks.append({"s": k5, "ang": rng.randf() * TAU, "rad": rng.randf_range(0.5, 0.93) * WARP_R, "len": rng.randf_range(50.0, 120.0)})
 				k5 += rng.randf_range(14.0, 30.0)
+			var k6 := 0.0                                     # T: "blurry things close by": soft blurs on 3 helix strands
+			while k6 < end + 600.0:                           # outside the pipe (seen through its open top) + by its rims
+				var strand := rng.randi() % BLUR_STRANDS
+				var ab := TAU * strand / BLUR_STRANDS + k6 * BLUR_TWIST + rng.randf_range(-0.25, 0.25)
+				var rb := rng.randf_range(WARP_R * 1.15, WARP_R * 2.1)
+				if sin(ab) < -0.15:                           # under the floor: you can not see it
+					rb = WARP_R * rng.randf_range(0.6, 0.95)
+					ab = PI * 0.5 + (ab - PI * 1.5) * 0.4     # fold it up beside the rims instead
+				blurs.append({"s": k6, "ang": ab, "rad": rb, "size": rng.randf_range(3.0, 9.0), "col": rng.randi() % 6, "len": rng.randf_range(25.0, 60.0)})
+				k6 += rng.randf_range(9.0, 18.0)
 		0:                                                  # LAVA TUBES
 			var k := LEAD_IN + 150.0
 			while k < end - 200.0:                           # the droppers: in the lane, they fall when you come

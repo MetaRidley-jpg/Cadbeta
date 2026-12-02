@@ -683,3 +683,12 @@ T (2026-12-01): "hard section is a fast warp tunnel" + "swirling effects far off
 - **The prism** draws in screen space round its projected centre (the 3D gem read as half a gem edge-on) and sorts in front of far gates.
 - Fix: a catch could count after the tube ended (the prism is clamped at the end). The prism now ESCAPES when it reaches the end.
 - `docs/warp-tunnel.md`. Tests: dogfight 492.
+
+## Warp v2: the vortex, the bending track, the near blurs (2026-12-02)
+T (2026-12-02): "this is really flat and boring not really what i described".
+- **Audit of v1:** a straight closed tube (a still dartboard at 370 m/s), walls that hid the far background, thin streaks for "blurry things close by", and Sonic Heroes' rules without its look.
+- **FAR:** the sky is a slow two-layer VORTEX (stepped + dithered bands, a hot core, warp stars streaming out).
+- **TRACK:** a Sonic-Heroes-style half-pipe: dark checker floor, thin rainbow rails, speed bars, ribs over an open top. It BENDS (min radius ~500 m) and the camera + jet BANK into each bend.
+- **NEAR:** soft rainbow blurs on 3 helix strands round the track: they swirl round you at speed.
+- Camera closer in the warp (27 m), FOV 88 / 100 on a DASH. Gates = magenta striped walls.
+- Demo catch point 66 %. Draw 3.7 ms avg (desktop). Tests: dogfight 495 (the track bends, blurs never hide under the floor, the camera banks).

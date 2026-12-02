@@ -1738,6 +1738,26 @@ func _ready() -> void:
 	var wt_out: Vector3 = (wt_fr[0] as Vector3) + (wt_fr[2] as Vector3) * cos(wt_ga + PI) * 50.0 + Vector3.UP * sin(wt_ga + PI) * 50.0
 	check(df.seg.wgates.size() >= 5 and not df.seg.hit(wt_in) and df.seg.hit(wt_out) and df.seg.hit(wt_fr[0]), "warp gates: solid but for the gap in the outer ring (the centre is solid too)")
 	check(float(df.seg.wgates[df.seg.wgates.size() - 1].gap) < float(wt_g.gap) and absf(float(df.seg.wgates[df.seg.wgates.size() - 1].spin)) > absf(float(wt_g.spin)), "the gaps narrow and spin faster further in")
+	# WARP v2 (T: "this is really flat and boring"): the track BENDS, the camera BANKS, blurs swirl close by
+	var wb_dev := 0.0
+	var wb_k := 0.0
+	while wb_k < df.seg.total():
+		wb_dev = maxf(wb_dev, absf(df.seg.point(wb_k).x - df.seg.point(0.0).x))
+		wb_k += 100.0
+	check(wb_dev > 300.0, "the warp track bends (%.0f m off its start line)" % wb_dev)
+	var wb_bad := 0
+	for wb_b in df.seg.blurs:
+		if float(wb_b.rad) > DfSegment.WARP_R and sin(float(wb_b.ang)) < -0.15:
+			wb_bad += 1
+	check(df.seg.blurs.size() > 200 and wb_bad == 0, "near blurs: %d, none hidden under the floor" % df.seg.blurs.size())
+	var wb_s0: float = df.rail_s
+	var wb_best := 0.0
+	for wb_i in 240:                              # 8 s of the bent track: the camera leans into the bends
+		df.rail_s = wb_s0 + wb_i * 45.0
+		df._update_camera(1.0 / 30.0)
+		wb_best = maxf(wb_best, absf(df._warp_bank))
+	df.rail_s = wb_s0
+	check(wb_best > 0.15, "the warp camera banks into the bends (max %.2f rad)" % wb_best)
 	var wt_sc: Array = DfSegment.SCRIPTS[DfSegment.WARP]
 	check(float(wt_sc[wt_sc.size() - 1][0]) < 28.0, "the warp's spawn list ends before its exit")
 	# THE PRISM CHASE (T: "look at sonic heroes special stages" + "combine with that")

@@ -122,6 +122,7 @@ const STRIKE_LIFE := 0.4
 const ARC_LIFE := 0.35
 const CHAIN_SCORE := 120.0      # per hop, times the hop number (combo)
 const BOOST_FOV := [70.0, 82.0, 90.0, 104.0]
+const WARP_FOV := [88.0, 100.0]                  # the warp: cruise / DASH (the kick sells the dash)
 
 @onready var viewport: SubViewport = %Viewport
 @onready var hud: Control = %Hud
@@ -183,6 +184,7 @@ var _crash_point := Vector3.ZERO
 var _crash_t := 0.0
 var _cam_pos := Vector3.ZERO
 var _cam_f := Vector3.ZERO                    # the trailing "behind" direction (SRB2 study)
+var _warp_bank := 0.0                          # the warp camera's bank (rad) into the track's bends
 var _cam_prev_player := Vector3.INF            # the rail camera carries along with the jet
 const CAM_TURN_K := 6.0                       # how fast it catches up (1/s): lower = more trail
 var _cam_yaw := 0.0
@@ -1311,6 +1313,7 @@ func rail_total() -> float:
 
 func _enter_rail(z := -1) -> void:
 	_cam_prev_player = Vector3.INF
+	_warp_bank = 0.0
 	var hv := Vector3(player.vel.x, 0.0, player.vel.z)
 	_seg_exit_dir = hv.normalized() if hv.length() > 1.0 else player.forward()
 	build_rail(z)
@@ -1378,7 +1381,8 @@ func _rail_move(dt: float) -> void:
 	if seg != null and seg.finale and rail_s > seg.lane_len:      # T's drill room: face in, toward the sun
 		var k_in := clampf((rail_s - seg.lane_len) / 250.0, 0.0, 1.0)
 		look = (look + right * 1.0 * k_in).normalized()      # the sun on the right, the packs ahead
-	player.basis = Basis.looking_at(look, Vector3.UP) * Basis(Vector3(0, 0, -1), -player.turn * 0.6 + roll_a)
+	var bank_a := -_warp_bank if (seg != null and seg.zone == DfSegment.WARP) else 0.0   # the jet banks with the track
+	player.basis = Basis.looking_at(look, Vector3.UP) * Basis(Vector3(0, 0, -1), -player.turn * 0.6 + roll_a + bank_a)
 	_rail_hit_cd = maxf(0.0, _rail_hit_cd - dt)
 	var rock := seg.hit(np, 3.0) if seg != null else world.sky_hit(np, 3.0)
 	if rock and _rail_hit_cd <= 0.0:
@@ -4967,13 +4971,21 @@ func _update_camera(dt: float) -> void:
 	var want_up: Vector3 = (player.basis * Basis(Vector3(0, 0, -1), -player.roll_vis * 0.85)).y
 	if player.rolling():
 		want_up = _cam_up             # the camera does not spin with a barrel roll: you see the jet roll
+	if rail_on and seg != null and seg.zone == DfSegment.WARP:
+		# the warp track BANKS into its bends (a roller coaster): the turn over the next 120 m
+		var t0: Vector3 = seg.frame_at(rail_s)[1]
+		var t1: Vector3 = seg.frame_at(minf(rail_s + 120.0, seg.total()))[1]
+		var bank_want := clampf(t0.cross(t1).y * 2.6, -0.55, 0.55)
+		_warp_bank = bank_want if dt <= 0.0 else lerpf(_warp_bank, bank_want, 1.0 - exp(-3.0 * dt))
+		want_up = (Basis(f, -_warp_bank) * Vector3.UP).normalized()   # lean INTO the turn
 	# (near-parallel vectors: slerp's axis is a tiny cross product that rounds to "not normalized")
 	# smoothing as 1 - exp(-k dt): the same feel at any tick rate
 	_cam_up = want_up.normalized() if dt <= 0.0 or _cam_up.dot(want_up) > 0.99995 else _cam_up.slerp(want_up, 1.0 - exp(-7.0 * dt)).normalized()
 	# SRB2 study: the chase camera TRAILS turns (SRB2 turns it at 75 % of the input): it swings
 	# round behind the jet a little late, so a turn shows the jet banking across the frame
 	_cam_f = f if dt <= 0.0 or _cam_f == Vector3.ZERO or _cam_f.dot(f) < -0.2 else _cam_f.slerp(f, 1.0 - exp(-CAM_TURN_K * dt)).normalized()
-	var desired := player.position - _cam_f * 34.0 + _cam_up * 7.5
+	var warp_cam := rail_on and seg != null and seg.zone == DfSegment.WARP
+	var desired := player.position - _cam_f * (27.0 if warp_cam else 34.0) + _cam_up * (6.5 if warp_cam else 7.5)   # the warp: closer (the jet reads)
 	if player.drift:
 		desired += player.vel.normalized().cross(_cam_up) * player.turn * -10.0
 	if rail_on and dt > 0.0 and _cam_prev_player != Vector3.INF:
@@ -4992,7 +5004,7 @@ func _update_camera(dt: float) -> void:
 	_cam_pos = player.position + off.normalized() * maxf(off.length(), 30.0)
 	_cam_pos.y = maxf(_cam_pos.y, world.ground_y(_cam_pos) + 3.0)
 	var stage := player.boost_stage()
-	var fov_want: float = BOOST_FOV[3] if (rail_on and seg != null and seg.zone == DfSegment.WARP) else BOOST_FOV[stage]   # the warp: top-speed FOV
+	var fov_want: float = (WARP_FOV[1] if dash_on else WARP_FOV[0]) if warp_cam else BOOST_FOV[stage]   # the warp: wide, wider on a DASH
 	_cam_fov = lerpf(_cam_fov, fov_want, 1.0 - exp(-4.0 * dt))
 	if stage == 3:
 		_shake = maxf(_shake, 0.12)

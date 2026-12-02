@@ -93,36 +93,35 @@ void fragment() {
 		if (h > 0.996) { c = seg_c.rgb; } else if (h > 0.990) { c = mix(c, seg_c.rgb, 0.45); }
 		COLOR = vec4(c, 1.0);
 	} else if (seg_floor == 5) {
-		// THE WARP TUNNEL (T: "a fast warp tunnel" + "swirling effects far off backgrounds that move
-		// slowly mixed with blurry things close by"): a tube round the axis (cave_hex.xy, radius .z)
-		// in stepped rainbow bands with bright seams; far down it, a SLOW three-arm SWIRL.
-		vec2 o2 = vec2(cam_pos.x - cave_hex.x, cam_pos.y - cave_hex.y);
-		vec2 d2 = vec2(dir.x, dir.y);
-		float qa = dot(d2, d2);
-		float qb = dot(o2, d2);
-		float qc = dot(o2, o2) - cave_hex.z * cave_hex.z;
-		float disc = qb * qb - qa * qc;
-		float tw = 1e9;
-		if (qa > 0.000001 && disc > 0.0) { tw = (-qb + sqrt(disc)) / qa; }
-		float sa = atan(d2.y, d2.x);
-		float sr = length(d2) / max(abs(dir.z), 0.001);
-		float sw = fract(sa / TAU * 3.0 + log(sr + 0.02) * 0.9 - TIME * 0.06);
-		vec3 swirl = sw < 0.33 ? sky_top.rgb : (sw < 0.66 ? sky_mid.rgb : horizon.rgb);
-		if (sr < 0.045) { swirl = seg_c.rgb; }
-		vec3 col = swirl;
-		if (tw < 1e8) {
-			vec3 h = cam_pos + dir * tw;
-			float ang = atan(h.y - cave_hex.y, h.x - cave_hex.x);
-			float bz = h.z / 60.0;
-			int k = int(mod(floor(bz), 6.0));
-			vec3 rb = k == 0 ? vec3(1.0, 0.25, 0.35) : (k == 1 ? vec3(1.0, 0.6, 0.2) : (k == 2 ? vec3(1.0, 0.9, 0.3) : (k == 3 ? vec3(0.35, 1.0, 0.55) : (k == 4 ? vec3(0.3, 0.7, 1.0) : vec3(0.75, 0.4, 1.0)))));
-			float panel = mod(floor((ang + PI) / (TAU / 16.0)), 2.0);
-			vec3 wc = mix(seg_a.rgb, rb, 0.55) * (panel > 0.5 ? 1.0 : 0.78);
-			if (fract(bz) < 0.06) { wc = mix(wc, seg_c.rgb, 0.7); }
-			float ck = clamp(tw / fog_end, 0.0, 1.0);
-			col = mix(wc, swirl, floor(ck * 4.0) / 4.0);        // far: it steps into the swirl
-		}
-		COLOR = vec4(col, 1.0);
+		// THE WARP (T: "swirling effects far off backgrounds that move slowly mixed with blurry things
+		// close by" + "look at sonic heroes special stages"): NO tube walls here (the track is geometry
+		// in DfRender). The whole sky is a VORTEX round the warp's mean heading (-z): two spiral
+		// layers turning slowly against each other, in stepped + Bayer-dithered pixel bands (no smooth
+		// gradient), a hot core, and warp stars streaming out of it (the speed read).
+		vec2 pd = vec2(dir.x, dir.y);
+		float th = acos(clamp(-dir.z, -1.0, 1.0));          // 0 = the vortex core
+		float phi = atan(pd.y, pd.x);
+		float lr = log(th + 0.04);
+		float a1 = fract(phi / TAU * 2.0 + lr * 1.15 - TIME * 0.03);   // the big arms (slow)
+		float a2 = fract(phi / TAU * 5.0 - lr * 0.7 + TIME * 0.05);    // the fine counter-swirl
+		float v = 0.55 + 0.32 * sin(a1 * TAU) + 0.16 * sin(a2 * TAU) - th * 0.22;
+		int bx = int(mod(pix.x, 4.0));
+		int by = int(mod(pix.y, 4.0));
+		int bi = bx + by * 4;
+		float bay = float(bi == 0 ? 0 : bi == 1 ? 8 : bi == 2 ? 2 : bi == 3 ? 10 : bi == 4 ? 12 : bi == 5 ? 4 : bi == 6 ? 14 : bi == 7 ? 6 : bi == 8 ? 3 : bi == 9 ? 11 : bi == 10 ? 1 : bi == 11 ? 9 : bi == 12 ? 15 : bi == 13 ? 7 : bi == 14 ? 13 : 5) / 16.0;
+		float q = clamp(floor(v * 5.0 + bay - 0.5), 0.0, 4.0);
+		vec3 c5 = q < 0.5 ? seg_a.rgb * 0.55 : (q < 1.5 ? seg_a.rgb : (q < 2.5 ? sky_top.rgb : (q < 3.5 ? sky_mid.rgb : horizon.rgb)));
+		// a hue drift along the arms (stepped): the swirl is not one colour
+		float hz = floor(fract(a1 + phi / TAU) * 3.0);
+		if (q > 2.5 && hz == 1.0) { c5 = seg_b.rgb; }
+		// the core: hard rings, white-hot in the middle
+		if (th < 0.05) { c5 = vec3(1.0, 0.97, 0.9); } else if (th < 0.085) { c5 = seg_c.rgb; } else if (th < 0.11 && bay > 0.4) { c5 = seg_c.rgb; }
+		// warp stars: cells round the core, streaming OUT (log radius scrolls), each a short dash
+		float sc = floor(phi / TAU * 220.0);
+		float su = lr * 6.0 - TIME * 2.4;
+		float sh = hash(vec2(sc, floor(su)));
+		if (sh > 0.955 && fract(su) < 0.35 * (th + 0.2)) { c5 = mix(c5, vec3(1.0), sh > 0.985 ? 1.0 : 0.6); }
+		COLOR = vec4(c5, 1.0);
 	} else if (seg_floor == 2) {
 		// CAVE (T: "tighter hexagon tunnel" + "a tall cylindrical room"): a HEX tunnel (6 planes
 		// round its axis, flat roof + floor) into a tall cylinder room. The nearest surface wins.

@@ -472,3 +472,7 @@ The floating islands are real 3D faces now (no sprite angle snaps), same shape a
 ## The warp tunnel (2026-12-01)
 T (2026-12-01): "hard section is a fast warp tunnel" + "swirling effects far off backgrounds that move slowly mixed with blurry things close by" + "game speed should be way faster" + "look at sonic heroes special stages" + "combine with that".
 Behind the rainbow gate: a 30 s warp tunnel at 3x speed. Chase the rainbow PRISM: take cyan orbs, hold BOOST to dash, fly the gaps in the gates, miss the snags. Catch it before the tube ends. `docs/warp-tunnel.md`. Tests: dogfight 492.
+
+## Warp v2 (2026-12-02)
+T (2026-12-02): "this is really flat and boring not really what i described".
+The warp is now a bending, banking half-pipe through a slow swirling vortex, with soft rainbow blurs swirling past close by. `docs/warp-tunnel.md`. Tests: dogfight 495.
