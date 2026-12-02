@@ -1365,7 +1365,12 @@ func prism_out_local() -> Vector3:
 	var k := prism_out_k()
 	var r := PRISM_OUT_R * (1.0 - smoothstep(0.15, 0.85, k))
 	var a := prism_out_spin
-	var orbit := Vector3(cos(a) * r, sin(a) * r * 0.75 + 3.0, 8.0 + sin(a * 0.5) * r * 0.25)   # a little ahead: never at the camera
+	# T: "other axis, x": the orbit turns round the jet's X (wing) axis: over the top, back toward
+	# you, under the belly, out in front again (a vertical loop round the jet). Centred 8 m ahead
+	# so the back of the loop stays ~11 m off the camera.
+	# The lower half is flattened and the centre raised: under the jet sits the HUD panel.
+	var sy := sin(a)
+	var orbit := Vector3(sin(a * 0.5) * r * 0.15, 9.0 + sy * r * (1.0 if sy > 0.0 else 0.45), 8.0 + cos(a) * r)
 	return prism_out_from.lerp(orbit, smoothstep(0.0, 0.22, k))
 
 ## Its size (1 -> 0): it shrinks to nothing.

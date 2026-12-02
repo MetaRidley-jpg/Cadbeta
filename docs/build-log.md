@@ -698,3 +698,4 @@ T (2026-12-02): "when it completes it swirls around you and shrinks and goes fas
 - A 2.6 s catch sequence: the caught prism orbits your jet, faster and faster, in a closing spiral; it shrinks to nothing, shedding pixel sparkles; a white pop ring + a sparkle burst where it vanishes; a white flash; back at the rainbow gate. The course gets out of the way (no gates, orbs, snags, enemies).
 - Fixes found on video: the orbit passed the camera (a prism the size of the screen): a smaller orbit, a little ahead, and a size cap that eases in.
 - `docs/warp-tunnel.md`. Tests: dogfight 498 (the catch starts in the tube, the orbit speeds up, sparkles, it shrinks to nothing, then back at the gate).
+- (2026-12-02) T: "other axis, x". The catch orbit turns round the jet's X (wing) axis: a vertical loop over the top and back toward you. Centre raised, lower half flattened: the first try dropped under the jet behind the HUD panel.
