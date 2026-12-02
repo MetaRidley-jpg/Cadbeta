@@ -1272,7 +1272,7 @@ var prism_won := false
 # last sparkle burst), then a white flash and back to the rainbow gate.
 const PRISM_OUT_T := 2.6                     # s, the whole catch
 const PRISM_OUT_R := 24.0                    # m: the orbit's start radius round the jet (wider passes the camera)
-const PRISM_OUT_W := [3.0, 30.0]             # rad/s: the orbit speed, start -> end (it speeds up)
+const PRISM_OUT_W := [3.0, 20.0]             # rad/s: the orbit speed, start -> end (it speeds up; > ~20 at 30 fps strobes backwards)
 var prism_out_t := -1.0                      # < 0: no catch running
 var prism_out_spin := 0.0
 var prism_out_from := Vector3.ZERO           # the prism's start, in the jet's rail frame (x right, y up, z ahead)
@@ -1365,12 +1365,10 @@ func prism_out_local() -> Vector3:
 	var k := prism_out_k()
 	var r := PRISM_OUT_R * (1.0 - smoothstep(0.15, 0.85, k))
 	var a := prism_out_spin
-	# T: "other axis, x": the orbit turns round the jet's X (wing) axis: over the top, back toward
-	# you, under the belly, out in front again (a vertical loop round the jet). Centred 8 m ahead
-	# so the back of the loop stays ~11 m off the camera.
-	# The lower half is flattened and the centre raised: under the jet sits the HUD panel.
-	var sy := sin(a)
-	var orbit := Vector3(sin(a * 0.5) * r * 0.15, 9.0 + sy * r * (1.0 if sy > 0.0 else 0.45), 8.0 + cos(a) * r)
+	# T: "No man it should go flat around you clock wise": a FLAT ring round the jet (the up axis),
+	# CLOCKWISE seen from above: in front -> right -> behind you -> left. Centred 8 m ahead (the back
+	# of the ring stays ~11 m off the camera), 5 m up (it passes over the jet's tail, not through it).
+	var orbit := Vector3(sin(a) * r, 5.0, 8.0 + cos(a) * r)
 	return prism_out_from.lerp(orbit, smoothstep(0.0, 0.22, k))
 
 ## Its size (1 -> 0): it shrinks to nothing.

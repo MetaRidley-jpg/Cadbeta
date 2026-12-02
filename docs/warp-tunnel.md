@@ -38,7 +38,7 @@ v1 was a straight, closed rainbow tube: the vanishing point never moved (370 m/s
 ## THE CATCH (T 2026-12-02)
 T: "when it completes it swirls around you and shrinks and goes faster until its not visible and have sparkles, then teleport back" + "no the prism" + "not the tunnel".
 - `PRISM_OUT_T` 2.6 s (`DfGame._begin_prism_out / _prism_out_tick`). You keep flying; gates, orbs, snags and enemies are gone (no hits).
-- The prism eases from where it was into an ORBIT round your jet's X (wing) axis (T: "other axis, x"): over the top, back toward you, under the belly, out in front (`PRISM_OUT_R` 24 m, centred 8 m ahead and 9 m up; the lower half flattened so it stays above the HUD panel). The orbit speeds up (`PRISM_OUT_W` 3 -> 30 rad/s) and closes in (radius -> 0 by 85 %). It shrinks to nothing (35 % -> 85 %). True depth: it passes behind the jet.
+- The prism eases from where it was into a FLAT ORBIT round your jet, CLOCKWISE seen from above: front -> right -> behind you -> left (T: "No man it should go flat around you clock wise"). `PRISM_OUT_R` 24 m, centred 8 m ahead and 5 m up (it passes over the tail, ~11 m off the camera). The orbit speeds up (`PRISM_OUT_W` 3 -> 20 rad/s: faster strobes backwards at 30 fps) and closes in (radius -> 0 by 85 %). It shrinks to nothing (35 % -> 85 %). True depth: it passes in front of and behind the jet.
 - SPARKLES shed off it, more as it speeds up (`prism_sparks`, in the jet's rail frame so they stay with you; 4-arm pixel stars that twinkle and step out). At the vanish: a white POP ring + a 72-sparkle burst + a chime. Then a white flash ramps in (86 -> 100 %) and you are back at the rainbow gate.
 - HUD: "PRISM CAUGHT!" blinks in place of the distance.
 

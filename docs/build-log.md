@@ -699,3 +699,4 @@ T (2026-12-02): "when it completes it swirls around you and shrinks and goes fas
 - Fixes found on video: the orbit passed the camera (a prism the size of the screen): a smaller orbit, a little ahead, and a size cap that eases in.
 - `docs/warp-tunnel.md`. Tests: dogfight 498 (the catch starts in the tube, the orbit speeds up, sparkles, it shrinks to nothing, then back at the gate).
 - (2026-12-02) T: "other axis, x". The catch orbit turns round the jet's X (wing) axis: a vertical loop over the top and back toward you. Centre raised, lower half flattened: the first try dropped under the jet behind the HUD panel.
+- (2026-12-02) T: "No man it should go flat around you clock wise". The catch orbit is a FLAT ring round the jet, clockwise from above (front -> right -> behind -> left), 5 m up. End speed capped at 20 rad/s (30 rad/s moved ~1 rad per frame: the spin can read as backwards).
