@@ -1723,6 +1723,62 @@ func _ready() -> void:
 	check(df.rainbow_entered and df._white_flash > 0.5, "open: fly through it (a white flash)")
 	df.start(5)
 	check(not df.rainbow_open() and not df.rainbow_entered and df.rainbow_open_at < 0.0, "a new match seals it again")
+	# 1.0 ITEM 5: THE WARP TUNNEL (T: "hard section is a fast warp tunnel" + "game speed should be way faster")
+	df.state = "wave"
+	df.bases_down = [0, 1, 2, 3]
+	df.portals_done = [0, 1, 2, 3]
+	df._check_gate()
+	df.player.position = df.rainbow_center() + Vector3(0, 0, 2)
+	df.sim_step(1.0 / 30.0)
+	check(df.rail_on and df.seg != null and df.seg.zone == DfSegment.WARP and df.rail_speed() > df.RAIL_SPEED * 2.5, "through the rainbow: the WARP TUNNEL, at %.0f m/s" % df.rail_speed())
+	var wt_g: Dictionary = df.seg.wgates[0]
+	var wt_fr: Array = df.seg.frame_at(float(wt_g.s))
+	var wt_ga: float = df.seg.gate_gap_angle(wt_g)
+	var wt_in: Vector3 = (wt_fr[0] as Vector3) + (wt_fr[2] as Vector3) * cos(wt_ga) * 50.0 + Vector3.UP * sin(wt_ga) * 50.0
+	var wt_out: Vector3 = (wt_fr[0] as Vector3) + (wt_fr[2] as Vector3) * cos(wt_ga + PI) * 50.0 + Vector3.UP * sin(wt_ga + PI) * 50.0
+	check(df.seg.wgates.size() >= 5 and not df.seg.hit(wt_in) and df.seg.hit(wt_out) and df.seg.hit(wt_fr[0]), "warp gates: solid but for the gap in the outer ring (the centre is solid too)")
+	check(float(df.seg.wgates[df.seg.wgates.size() - 1].gap) < float(wt_g.gap) and absf(float(df.seg.wgates[df.seg.wgates.size() - 1].spin)) > absf(float(wt_g.spin)), "the gaps narrow and spin faster further in")
+	var wt_sc: Array = DfSegment.SCRIPTS[DfSegment.WARP]
+	check(float(wt_sc[wt_sc.size() - 1][0]) < 28.0, "the warp's spawn list ends before its exit")
+	# THE PRISM CHASE (T: "look at sonic heroes special stages" + "combine with that")
+	check(df.seg.orbs.size() >= 40 and df.seg.snags.size() >= 5 and df.prism_s - df.rail_s > 600.0, "the warp: orbs, snags, the prism ahead (%d orbs)" % df.seg.orbs.size())
+	var pc_v0: float = df.rail_speed()
+	df.warp_gauge = 1.0
+	df.player.boost_in = true
+	df._warp_tick(0.0)
+	check(df.dash_on and df.rail_speed() > pc_v0 * 1.5, "BOOST dashes on the gauge (%.0f -> %.0f m/s)" % [pc_v0, df.rail_speed()])
+	df.player.boost_in = false
+	df.dash_on = false
+	df.warp_gauge = 0.0
+	var pc_o: Dictionary = {}
+	for pc_k in df.seg.orbs:
+		if not pc_k.gold:
+			pc_o = pc_k
+			break
+	df.rail_s = float(pc_o.s)
+	df.rail_off = Vector2(pc_o.x, pc_o.y)
+	df._orb_i = 0
+	df.prism_s = df.rail_s + 600.0
+	df._warp_tick(0.0)
+	check(pc_o.got and df.warp_gauge > 0.04, "a cyan orb fills the warp gauge")
+	var pc_sn: Dictionary = df.seg.snags[0]
+	df.rail_s = float(pc_sn.s)
+	df.rail_off = Vector2(pc_sn.x, pc_sn.y)
+	df._snag_i = 0
+	df.prism_s = df.rail_s + 600.0
+	df._warp_tick(0.0)
+	check(df.snag_t > 0.0 and df.rail_speed() < pc_v0, "a snag slows you")
+	df.snag_t = 0.0
+	df.prism_s = df.rail_s + 600.0
+	df.rail_s = df.rail_total() + 1.0
+	df._rail_tick(0.1)
+	check(not df.rail_on and not df.hard_done and not df.rainbow_entered and df.rainbow_open(), "the tunnel ends first: the prism got away; the rainbow stays open (try again)")
+	df.player.position = df.rainbow_center() + Vector3(0, 0, 2)
+	df.sim_step(1.0 / 30.0)
+	df.prism_s = df.rail_s + 10.0
+	df._warp_tick(1.0 / 30.0)
+	check(not df.rail_on and df.hard_done and df.card_offer.is_empty() and df.player.position.distance_to(df.rainbow_center()) < 400.0, "catch the prism: the hard section done, back at the rainbow gate, no card")
+	df.start(5)                                        # fresh gates for the tests below
 	# PORTALS IN EVERY ZONE (2026-12-01, T: "go portals" + "a city one and a cave one for sure" + "and a space one")
 	var pz_pts: Dictionary = df.gate_points()
 	var pz_ok := pz_pts.size() == 4

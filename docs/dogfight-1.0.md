@@ -22,7 +22,7 @@ A stranger opens the link, learns the controls, plays a run with a beginning, mi
 | 2 | Sky Isles boss (left base): THE MILLSTONE | ✅ |
 | 3 | Zone 4 boss: T's SNAKE DRAGON (`docs/snake-dragon.md`). Zone 4 terrain theme still open | 🟡 boss done |
 | 4 | Rainbow gate: sealed in the middle with 8 progress lamps, opens at 8/8 (`docs/rainbow-gate.md`) | ✅ (leads to item 5) |
-| 5 | Scripted hard linear section | ❌ (rail system exists) |
+| 5 | Scripted hard linear section: the WARP TUNNEL + THE PRISM CHASE (`docs/warp-tunnel.md`) | ✅ built, T tunes |
 | 6 | Final boss | ❌ |
 | 7 | Victory: credits + medal | ❌ |
 | 8 | First-run tutorial (~30 s: steer, boost, drift, spin, laser) | ❌ |

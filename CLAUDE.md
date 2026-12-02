@@ -44,7 +44,7 @@ Read this first. Then `docs/build-log.md` (what was built, slice by slice) and `
 **One command: `bash tools/run_tests.sh`** — runs all 8 suites in parallel (~20 s), prints a PASS/FAIL table, exits 1 on any failure. Logs: `build/test-logs/<name>.log`. Pick suites: `bash tools/run_tests.sh rules df`. CI gate only: `CI=1 bash tools/run_tests.sh`. Timings: `SERIAL=1`. A broken suite is killed after 120 s.
 
 Suites (name: scene, about how many checks). A pass prints `N passed, 0 failed` (ui: `ALL PASSED`).
-`rules` test_runner 366 · `df` dogfight_test 482 · `touch` touch_test 27 · `ui` ui_smoke · `cards` cards_test 57 · `pool` pool_test 19 · `chal` challenges_test 116 · `holdem` holdem_test 54 (seeded: the same hands every run).
+`rules` test_runner 366 · `df` dogfight_test 492 · `touch` touch_test 27 · `ui` ui_smoke · `cards` cards_test 57 · `pool` pool_test 19 · `chal` challenges_test 116 · `holdem` holdem_test 54 (seeded: the same hands every run).
 - To add a suite: add one line to `SUITES` in `tools/run_tests.sh`.
 - cards_test prints one harmless "Drawing is only allowed inside _draw" error: the test times `_draw_room()` directly.
 - One suite by hand: `godot --headless --path . res://tests/<scene>.tscn --quit-after 30000 -- --fresh`.
@@ -57,7 +57,7 @@ xvfb-run -a -s "-screen 0 1280x1400x24" godot --path . --rendering-method gl_com
 Frames come out 1280x720 (the window is WIDE since 2026-11-30; `--resolution 720x1280` makes a tall window that the movie writer CROPS into a zoomed wrong-layout frame; for a tall frame use a temporary `override.cfg` with 540x960). GIF: `bash tools/record_demo.sh NAME FRAMES ARGS` (prefix `xvfb-run -a`). A `.avi` output records sound too. Add `--phone` to get the phone layout on desktop.
 
 Useful ARGS:
-- Dogfight: `--dfyaw=DEG` (heading), `--dfat=x,y,z`. `--dogfight --dfwave=N --dfgod --dfdemo=NAME`. Demos: `dragon kami loop roll half immelmann fog beach rings[_slalom|_corkscrew|_loop|_stairs|_figure8|_bigloop|_helix] ringsreplay[_kind] queen queen_attack pilot sky rail ace allies mill boss bossko asteroid koi volcano ko`. Also `--dfseg=Z` (straight into zone Z's level: 0 LAVA TUBES, 1 DEEP SPACE, 2 CLOUD RIVER, 3 SKYLINE), `--dfrailat=N` (start N s into the segment, with `--dfdemo=rail`), `--dfcrashat=7`, `--dfsim=3`, `--dfhold`, `--dforbit=165`. Demos keep the fixed weather order; real play rolls weather per wave.
+- Dogfight: `--dfyaw=DEG` (heading), `--dfat=x,y,z`. `--dogfight --dfwave=N --dfgod --dfdemo=NAME`. Demos: `dragon kami loop roll half immelmann fog beach rings[_slalom|_corkscrew|_loop|_stairs|_figure8|_bigloop|_helix] ringsreplay[_kind] queen queen_attack pilot sky rail ace allies mill boss bossko asteroid koi volcano ko`. Also `--dfseg=Z` (straight into zone Z's level: 0 LAVA TUBES, 1 DEEP SPACE, 2 CLOUD RIVER, 3 SKYLINE, 4 WARP TUNNEL = the hard section, `docs/warp-tunnel.md`), `--dfrailat=N` (start N s into the segment, with `--dfdemo=rail`), `--dfcrashat=7`, `--dfsim=3`, `--dfhold`, `--dforbit=165`. Demos keep the fixed weather order; real play rolls weather per wave.
 - Cards: `--dfcards=lance,flare` (hold cards), `--dfpick[=3]` (the pick screen). Demo `cards`.
 - Run end: `--dfrun` (all bases + portals: the RAINBOW GATE opens, `docs/rainbow-gate.md`). Demo `rainbow`.
 - HUD: `--safel=N` (fake a left notch; markers must stay on targets), `--dfko=N` (T's KO combo badge at count N, `DfKoBadge`, `docs/ko-badge.md`), `--dfhurt=hp,shield` (T's bar states), `--dfhex` (hex panel with some progress). WIDE HUD (PC + phone, T 2026-11-30: widescreen first, no vertical) = bottom centre [minimap | `DfHexPanel`] (`WIDE_MAP_K` 1.93) / katana / bars (1/4 width). Tall phone fallback: katana / bars / [map | hex]. Touch buttons `DfControls.ui_scale` 1.3 wide / 0.8 tall, none on PC (`touch_ui()`). Upright real phone = TURN YOUR PHONE cover + pause.
@@ -93,6 +93,7 @@ Useful ARGS:
 - **A segment is an INSTANCE:** the open world's enemies wait in `_world_enemies` and the world's timers / boss triggers pause while `rail_on`. Never `enemies.clear()` on the way in or out (bosses were lost).
 - **The game clock** (`docs/motion.md`): sim + camera run in fixed ticks (`tick_hz` 30, `?fps=60`); the renderer redraws only when `render_due`. Use `frame_dt` for per-frame effects in DfRender, never the raw delta.
 - **The pixel-true HUD** (`DfPix`, `docs/srb2-study.md`): HUD nodes live in `DfGame.hud_vp` (1/3 res, layout in UI units). New HUD text: `DfPix.font()` + `DfPix.size(s)`; lines: `DfPix.w(w)`; never `ThemeDB.fallback_font` or a raw small size. The landscape radio pop-up is in `main._popup_vp` (not `Root/Stage`). Font: `python3 tools/ui/make_pixel_font.py`.
+- **Rail camera at high speed:** the camera carries along with the jet before it smooths (`_cam_prev_player`); without it, it lags v/k m behind (a tiny jet in the 3x warp).
 - **Draw-list sort:** packed keys (native), not `sort_custom` with a lambda. Contrails: one item per run.
 - **Draw call count:** the card room crashed iPhone Safari at ~14k draw calls; batch with `RenderingServer.canvas_item_add_triangle_array`.
 

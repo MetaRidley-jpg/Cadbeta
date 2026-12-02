@@ -17,6 +17,7 @@ Order = what I do next, top first. **P0** blocks shipping or is T's direct ask. 
 0n. ✅ **SRB2 set + the pixel-true HUD** (`docs/srb2-study.md`). Next: islands as geometry.
 0m. ✅ **Smooth motion: a fixed 30 Hz game clock + camera** (`docs/motion.md`). T: compare `?fps=60` on the phone; choose sprite smooth vs crisp.
 0l. ✅ **Segment instance fix + performance pass** (bosses survive a segment; sort, trails, koi). T: replay with `?prof`.
+0p. ✅ **The WARP TUNNEL + THE PRISM CHASE** (1.0 item 5; `docs/warp-tunnel.md`). T: play it on the phone and judge the catch point. Next: item 6, the final boss.
 0k. ✅ **The RAINBOW GATE** (1.0 item 4; `docs/rainbow-gate.md`). Next: item 5, the hard section behind it.
 0j. ✅ **A portal in every zone** (1.0 item 1b; cave / space / city + the drill room; `docs/linear-segments.md`). T: play each level, judge the difficulty.
 0i. ✅ **T's green cards** (1.0 item 1c; `docs/green-cards.md`). T: pick cards on the phone, judge the costs.

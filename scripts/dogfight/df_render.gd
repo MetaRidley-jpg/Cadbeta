@@ -238,6 +238,8 @@ func _process(_d: float) -> void:
 	m.set_shader_parameter("horizon", sg.theme.horizon if sg != null else w.cur.horizon)
 	m.set_shader_parameter("seg_floor", int(sg.theme.get("mode", 1)) if sg != null else 0)
 	m.set_shader_parameter("seg_ceil", float(sg.theme.get("ceil", 0.0)) if sg != null else 0.0)
+	if sg != null and sg.zone == DfSegment.WARP:                   # the warp tube
+		m.set_shader_parameter("cave_hex", Vector3(sg.tunnel_c.x, sg.tunnel_c.y, DfSegment.WARP_R))
 	if sg != null and sg.finale:                                   # the cave: tunnel walls + the cylinder room
 		m.set_shader_parameter("cave_hex", Vector3(sg.tunnel_c.x, sg.tunnel_c.y, DfSegment.HEX_A))
 		m.set_shader_parameter("cave_z", sg.tunnel_z)
@@ -1394,6 +1396,42 @@ func _queue_segment_props(list: Array, sg: DfSegment, amb: Color) -> void:
 	for rd in sg.roids:                                             # drifting asteroids
 		var rpos: Vector3 = sg.roid_pos(rd, game.RAIL_SPEED)
 		_queue_sprite(list, DfWeather.rock_sprites(), rpos, float(rd.spin) + _t * 0.6, float(rd.r) / (9.3 * DfWeather.asteroid_sprites.m_per_px), 0.0, amb * Color(0.85, 0.85, 1.0))
+	for g in sg.wgates:                                             # WARP: the spinning gates
+		var gp := project(g.pos)
+		if gp.z > 3.0 and gp.z < near * 1.3:
+			list.append([gp.z, "wgate", g, sg])
+	var rs: float = game.rail_s
+	if sg.zone == DfSegment.WARP:                                   # THE PRISM CHASE: orbs, snags, the prism
+		for o in sg.orbs:
+			if o.got or float(o.s) < rs - 20.0 or float(o.s) > rs + 1100.0:
+				continue
+			var fo: Array = sg.frame_at(float(o.s))
+			var op: Vector3 = (fo[0] as Vector3) + (fo[2] as Vector3) * float(o.x) + Vector3.UP * float(o.y)
+			var oq := project(op)
+			if oq.z > 3.0:
+				list.append([oq.z, "orb", oq, o.gold])
+		for sn in sg.snags:
+			if sn.hit or float(sn.s) < rs - 20.0 or float(sn.s) > rs + 1100.0:
+				continue
+			var fs2: Array = sg.frame_at(float(sn.s))
+			var spos: Vector3 = (fs2[0] as Vector3) + (fs2[2] as Vector3) * float(sn.x) + Vector3.UP * float(sn.y)
+			var sq := project(spos)
+			if sq.z > 3.0:
+				list.append([sq.z, "snag", sq])
+		var ps2: float = game.prism_s
+		var fp: Array = sg.frame_at(clampf(ps2, 0.0, sg.total()))
+		var pp3: Vector3 = (fp[0] as Vector3) + (fp[2] as Vector3) * sin(_t * 0.9) * 20.0 + Vector3.UP * cos(_t * 0.7) * 14.0
+		var pq := project(pp3)
+		if pq.z > 3.0:
+			list.append([minf(pq.z, 30.0), "prism", pp3])   # the GOAL: drawn over all but a gate you are passing (< 30 m)
+	for st in sg.streaks:                                           # WARP: blurry streaks whipping past
+		var ss := float(st.s)
+		if ss < rs - 60.0 or ss > rs + 700.0:
+			continue
+		var frs: Array = sg.frame_at(clampf(ss, 0.0, sg.total()))
+		var off: Vector3 = (frs[2] as Vector3) * cos(float(st.ang)) * float(st.rad) + Vector3.UP * sin(float(st.ang)) * float(st.rad)
+		var p0: Vector3 = (frs[0] as Vector3) + off
+		_queue_beam(list, "wstreak", p0, p0 + (frs[1] as Vector3) * float(st.len), 3, 2.2, 2.2, frs[2], null)
 	if sg.zone == 1:                                                # a ringed planet, far off (drawn first)
 		list.append([INF, "planet", sg])
 	if sg.finale and game.rail_s > sg.lane_len - 15.0:              # T's DRILL ROOM (only from the mouth: the walls are background)
@@ -1427,6 +1465,82 @@ func _queue_segment_props(list: Array, sg: DfSegment, amb: Color) -> void:
 			var dtop := project(sg.room_c + Vector3.UP * (DfSegment.SUN_R + 40.0))
 			if dtop.z > 3.0:
 				list.append([dtop.z, "drill", sg])
+
+## THE PRISM: a spinning rainbow octahedron (6 points, 8 faces in stepped rainbow colours) + a halo.
+const PRISM_COLS := [Color("ff4058"), Color("ff9a2e"), Color("ffe14a"), Color("5df28a"), Color("39c8ff"), Color("8a6bff"), Color("ff6ad5"), Color("f4ffe0")]
+func _draw_prism(ci: CanvasItem, c3: Vector3) -> void:
+	# THE PRISM: a spinning rainbow gem, built round its projected centre (screen space: it always
+	# reads as a full diamond, at any range). Back facets first, then the front ones.
+	var cp := project(c3)
+	if cp.z <= 1.0:
+		return
+	var r := clampf(focal / cp.z * 20.0, 4.0, 90.0)
+	var c := Vector2(cp.x, cp.y)
+	_halo(ci, c, r * 3.0, Color(1.0, 0.8, 1.0, 0.5))
+	var a := _t * 2.2
+	var top := c + Vector2(0.0, -r * 1.4)
+	var bot := c + Vector2(0.0, r * 1.4)
+	var eq: Array = []                         # 4 equator points: [screen point, depth (+ = toward you)]
+	for k in 4:
+		var ak := a + k * PI * 0.5
+		eq.append([c + Vector2(cos(ak) * r, 0.0), sin(ak)])
+	for pass_i in 2:                           # 0: back facets, 1: front facets
+		for k in 4:
+			var e0: Array = eq[k]
+			var e1: Array = eq[(k + 1) % 4]
+			var front := float(e0[1]) + float(e1[1]) > 0.0
+			if front != (pass_i == 1):
+				continue
+			var ct: Color = PRISM_COLS[k]
+			var cb: Color = PRISM_COLS[k + 4]
+			if not front:
+				ct = ct.darkened(0.4)
+				cb = cb.darkened(0.4)
+			ci.draw_primitive(PackedVector2Array([top, e0[0], e1[0]]), PackedColorArray([ct, ct, ct]), PackedVector2Array())
+			ci.draw_primitive(PackedVector2Array([bot, e1[0], e0[0]]), PackedColorArray([cb, cb, cb]), PackedVector2Array())
+
+## A WARP GATE: a spinning disc, solid but for the GAP in its outer ring (bright rims show it).
+func _draw_wgate(ci: CanvasItem, g: Dictionary, sg: DfSegment) -> void:
+	var fr: Array = sg.frame_at(float(g.s))
+	var c: Vector3 = fr[0]
+	var rgt: Vector3 = fr[2]
+	var cp := project(c)
+	if cp.z <= 2.0:
+		return
+	var fa := step_alpha(_light_fade(cp.z))
+	var gapa: float = sg.gate_gap_angle(g)
+	var half := float(g.gap) * 0.5
+	var n := 24
+	var cc := Vector2(cp.x, cp.y)
+	var base: Color = sg.theme.stone
+	var rim := PackedVector2Array()
+	for i in n + 1:
+		var a := TAU * i / n
+		var q := project(c + rgt * cos(a) * DfSegment.WARP_R + Vector3.UP * sin(a) * DfSegment.WARP_R)
+		if q.z <= 1.0:
+			return
+		rim.append(Vector2(q.x, q.y))
+	for i in n:
+		var am := TAU * (i + 0.5) / n
+		var gap := absf(wrapf(am - gapa, -PI, PI)) < half
+		var col := Color(base.lightened(0.12 if i % 2 == 0 else 0.0), 0.85 * fa)
+		if gap:                                                         # the gap: only the inner hub is solid
+			var a0 := TAU * i / n
+			var a1 := TAU * (i + 1) / n
+			var q0 := project(c + rgt * cos(a0) * DfSegment.WARP_GAP_IN + Vector3.UP * sin(a0) * DfSegment.WARP_GAP_IN)
+			var q1 := project(c + rgt * cos(a1) * DfSegment.WARP_GAP_IN + Vector3.UP * sin(a1) * DfSegment.WARP_GAP_IN)
+			_qb_quad(cc, Vector2(q0.x, q0.y), Vector2(q1.x, q1.y), Vector2(q1.x, q1.y), col, col, col, col)
+		else:
+			_qb_quad(cc, rim[i], rim[i + 1], rim[i + 1], col, col, col, col)
+	_qb_flush(ci)
+	var lw := maxf(1.0, focal / cp.z * 2.5)
+	ci.draw_polyline(rim, Color(sg.theme.stone_d, fa), lw)
+	for e in [-half, half]:                                             # the gap's edges: bright cyan
+		var ea: float = gapa + float(e)
+		var qa := project(c + rgt * cos(ea) * DfSegment.WARP_GAP_IN + Vector3.UP * sin(ea) * DfSegment.WARP_GAP_IN)
+		var qb := project(c + rgt * cos(ea) * DfSegment.WARP_R + Vector3.UP * sin(ea) * DfSegment.WARP_R)
+		if qa.z > 1.0 and qb.z > 1.0:
+			ci.draw_line(Vector2(qa.x, qa.y), Vector2(qb.x, qb.y), Color(0.4, 1.0, 1.0, fa), lw * 1.5)
 
 ## A stalactite: a rock spike from the ceiling down to its tip (a jagged triangle, outlined).
 func _draw_stal(ci: CanvasItem, tip3: Vector3, top3: Vector3, r: float, shake: float, sg: DfSegment) -> void:
@@ -2228,6 +2342,29 @@ func _draw_units() -> void:
 				_draw_arch(ci, it[2], it[3])
 			"stal":
 				_draw_stal(ci, it[2], it[3], it[4], it[5], it[6])
+			"wgate":
+				_draw_wgate(ci, it[2], it[3])
+			"orb":                                                     # a warp orb: cyan (gauge) / gold (score)
+				var oq2: Vector3 = it[2]
+				var orr := clampf(focal / oq2.z * 3.0, 1.5, 18.0)
+				var occ := Color("ffc83d") if it[3] else Color("39c8ff")
+				ci.draw_circle(Vector2(oq2.x, oq2.y), orr + 1.0, Color("1a0f3a"))
+				ci.draw_circle(Vector2(oq2.x, oq2.y), orr, occ)
+				ci.draw_circle(Vector2(oq2.x, oq2.y) - Vector2(orr, orr) * 0.3, orr * 0.35, Color("f4ffe0"))
+			"snag":                                                    # a snag: a dark spiked mine
+				var sq2: Vector3 = it[2]
+				var srr := clampf(focal / sq2.z * 6.0, 2.0, 40.0)
+				var sc2 := Vector2(sq2.x, sq2.y)
+				var spk := PackedVector2Array()
+				for k8 in 16:
+					var a8 := TAU * k8 / 16.0 + _t * 1.5
+					spk.append(sc2 + Vector2(cos(a8), sin(a8)) * srr * (1.0 if k8 % 2 == 0 else 0.55))
+				_fan(ci, sc2, spk, Color("2a1430"))
+				ci.draw_circle(sc2, srr * 0.3, Color("ff3c6a"))
+			"prism":
+				_draw_prism(ci, it[2])
+			"wstreak":                                                 # a see-through smear: big + soft next to you
+				_draw_beam_piece(ci, it[2], it[3], it[4], it[5], [[1.0, Color(1.0, 0.85, 1.0, 0.2)], [0.45, Color(1.0, 0.97, 1.0, 0.4)]], 1.0, false)
 			"isle3d":
 				_draw_isle3d(ci, it[2], it[3], it[4], it[5], it[6], it[7])
 			"box":
@@ -2421,7 +2558,7 @@ var ghosts: Array = []                # {pos, basis, t}
 var _ghost_t := 0.0
 func _step_ghosts(dt: float) -> void:
 	var pl: DfPlane = game.player
-	var fast: bool = pl.alive and pl.visible and game.state != "crash" and (pl.boost_stage() >= 2 or pl.drift_boost_t > 0.0)
+	var fast: bool = pl.alive and pl.visible and game.state != "crash" and (pl.boost_stage() >= 2 or pl.drift_boost_t > 0.0 or (game.rail_on and game.seg != null and game.seg.zone == DfSegment.WARP))
 	_ghost_t -= dt
 	if fast and _ghost_t <= 0.0:
 		_ghost_t = GHOST_EVERY

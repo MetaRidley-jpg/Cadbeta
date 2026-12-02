@@ -92,6 +92,37 @@ void fragment() {
 		vec3 c = neb > 1.1 ? seg_b.rgb : seg_a.rgb;
 		if (h > 0.996) { c = seg_c.rgb; } else if (h > 0.990) { c = mix(c, seg_c.rgb, 0.45); }
 		COLOR = vec4(c, 1.0);
+	} else if (seg_floor == 5) {
+		// THE WARP TUNNEL (T: "a fast warp tunnel" + "swirling effects far off backgrounds that move
+		// slowly mixed with blurry things close by"): a tube round the axis (cave_hex.xy, radius .z)
+		// in stepped rainbow bands with bright seams; far down it, a SLOW three-arm SWIRL.
+		vec2 o2 = vec2(cam_pos.x - cave_hex.x, cam_pos.y - cave_hex.y);
+		vec2 d2 = vec2(dir.x, dir.y);
+		float qa = dot(d2, d2);
+		float qb = dot(o2, d2);
+		float qc = dot(o2, o2) - cave_hex.z * cave_hex.z;
+		float disc = qb * qb - qa * qc;
+		float tw = 1e9;
+		if (qa > 0.000001 && disc > 0.0) { tw = (-qb + sqrt(disc)) / qa; }
+		float sa = atan(d2.y, d2.x);
+		float sr = length(d2) / max(abs(dir.z), 0.001);
+		float sw = fract(sa / TAU * 3.0 + log(sr + 0.02) * 0.9 - TIME * 0.06);
+		vec3 swirl = sw < 0.33 ? sky_top.rgb : (sw < 0.66 ? sky_mid.rgb : horizon.rgb);
+		if (sr < 0.045) { swirl = seg_c.rgb; }
+		vec3 col = swirl;
+		if (tw < 1e8) {
+			vec3 h = cam_pos + dir * tw;
+			float ang = atan(h.y - cave_hex.y, h.x - cave_hex.x);
+			float bz = h.z / 60.0;
+			int k = int(mod(floor(bz), 6.0));
+			vec3 rb = k == 0 ? vec3(1.0, 0.25, 0.35) : (k == 1 ? vec3(1.0, 0.6, 0.2) : (k == 2 ? vec3(1.0, 0.9, 0.3) : (k == 3 ? vec3(0.35, 1.0, 0.55) : (k == 4 ? vec3(0.3, 0.7, 1.0) : vec3(0.75, 0.4, 1.0)))));
+			float panel = mod(floor((ang + PI) / (TAU / 16.0)), 2.0);
+			vec3 wc = mix(seg_a.rgb, rb, 0.55) * (panel > 0.5 ? 1.0 : 0.78);
+			if (fract(bz) < 0.06) { wc = mix(wc, seg_c.rgb, 0.7); }
+			float ck = clamp(tw / fog_end, 0.0, 1.0);
+			col = mix(wc, swirl, floor(ck * 4.0) / 4.0);        // far: it steps into the swirl
+		}
+		COLOR = vec4(col, 1.0);
 	} else if (seg_floor == 2) {
 		// CAVE (T: "tighter hexagon tunnel" + "a tall cylindrical room"): a HEX tunnel (6 planes
 		// round its axis, flat roof + floor) into a tall cylinder room. The nearest surface wins.

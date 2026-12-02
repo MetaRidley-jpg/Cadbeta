@@ -673,3 +673,13 @@ T (2026-12-01): "All of the above" (SRB2 study item 1: big things are geometry, 
 - **Floating islands are GEOMETRY** (`DfRender._queue_isle3d / _draw_isle3d`): the old voxel shape (`_isle_model`) rebuilt as projected faces: a flat grass top (rock rim, two greens, a stone path; drawn only from above), an underside cone in chunky alternating rock bands (sun-lit / shaded sides), the mine path winding round, tunnel mouths; the windmill's stone tower + wooden cap; the portal island's basin ring + 3 cottages with red roofs (`_draw_box_c`). Back faces skipped, one batched call per island, 10 x 3 faces when far (16 x 5 near). Sky isles, the Millstone's island, Cloud River's isles and rocks.
 - They NEVER snap between baked angles (the "jarring" islands). The 4 island atlases are gone (~600 KB less to download).
 - Cost: ~+0.4 ms script in the Millstone fight (desktop).
+
+## The WARP TUNNEL + THE PRISM CHASE (2026-12-01)
+T (2026-12-01): "hard section is a fast warp tunnel" + "swirling effects far off backgrounds that move slowly mixed with blurry things close by" + "game speed should be way faster" + "look at sonic heroes special stages" + "combine with that".
+- **1.0 item 5 is built.** The rainbow gate leads into a 30 s WARP TUNNEL at 3x rail speed: a rainbow tube with a slow far swirl, see-through streaks close by, spinning WARP GATES with a gap that shrinks and spins faster.
+- **THE PRISM CHASE** (Sonic Heroes special stage mechanics, nothing copied): a rainbow prism starts 750 m ahead at your speed. Cyan orbs fill a DASH gauge; hold BOOST to dash at 1.6x. Snags slow you. Catch it (45 m) = `hard_done`; it escapes at the end = back out, try again.
+- **Camera fix:** on rail levels the camera carries along with the jet first (it lagged v/k m behind at 3x: a tiny jet).
+- **Tuning (measured on the demo):** first knobs: the demo did not catch it. Then too easy (caught at 37 %). Now: caught at ~71 % (`ORB_GAUGE` 0.06, `PRISM_START` 750, `PRISM_K` 3.0).
+- **The prism** draws in screen space round its projected centre (the 3D gem read as half a gem edge-on) and sorts in front of far gates.
+- Fix: a catch could count after the tube ended (the prism is clamped at the end). The prism now ESCAPES when it reaches the end.
+- `docs/warp-tunnel.md`. Tests: dogfight 492.

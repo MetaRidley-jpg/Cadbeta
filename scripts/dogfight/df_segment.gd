@@ -47,11 +47,41 @@ const THEMES := {
 		"floor": [Color("0b0824"), Color("1b1446"), Color("f4ecff")],     # void / nebula / stars
 		"sky_top": Color("0b0824"), "sky_mid": Color("0b0824"), "horizon": Color("1b1446"),
 		"fog": Color(0.07, 0.05, 0.2, 0.45), "stone": Color("8a93a6"), "stone_d": Color("3c4256")},
+	4: {"name": "WARP TUNNEL", "mode": 5, "alt": ALT, "speed_k": 3.0, "move_k": 1.6, "seconds": 30.0,   # 1.0 item 5 (T: "game speed should be way faster")
+		"floor": [Color("1a0f3a"), Color("3a1a6e"), Color("ffe6ff")],     # deep / band / the far glow
+		"sky_top": Color("140a2e"), "sky_mid": Color("5a2a9e"), "horizon": Color("ff6ad5"),
+		"fog": Color(0.55, 0.3, 0.85, 0.35), "stone": Color("2a1450"), "stone_d": Color("ff4fd8")},
 	3: {"name": "SKYLINE", "mode": 3, "alt": ALT,
 		"floor": [Color("2b2f3a"), Color("3f4554"), Color("ffcf4a")],     # asphalt / blocks / road paint
 		"sky_top": Color("1d1a3a"), "sky_mid": Color("5b3a6e"), "horizon": Color("ff8a5c"),
 		"fog": Color(0.55, 0.35, 0.5, 0.55), "stone": Color("6b7287"), "stone_d": Color("2f3442")},
 }
+## THE WARP TUNNEL (1.0 item 5, T 2026-12-01: "hard section is a fast warp tunnel" + "swirling
+## effects far off backgrounds that move slowly mixed with blurry things close by"): a straight tube
+## (WARP_R) flown at speed_k x the rail speed. The shader draws stepped rainbow bands on its wall and
+## a SLOW SWIRL far down the tube; STREAKS (long see-through smears) whip past close by. WARP GATES:
+## spinning barrier discs; the only way through is the GAP in the outer ring (r > WARP_GAP_IN): you
+## must steer to the edge. Gaps narrow and spin faster further in.
+const WARP := 4
+const WARP_R := 80.0
+const WARP_GATE_EVERY := 1400.0       # fewer: the orbs, snags and the chase share the tube
+## THE PRISM CHASE (T 2026-12-01: "look at sonic heroes special stages" + "combine with that"; the
+## mechanics studied, our own look): a rainbow PRISM flies ahead down the tube, a little faster than
+## you (PRISM_K). WARP ORBS (cyan: fill the warp gauge, gold: score) come in lines / rings / spirals;
+## SNAGS (dark spiked mines) slow you. Hold BOOST to DASH (DASH_K x) on the gauge. Catch the prism
+## (within CATCH m) before the tunnel ends = the hard section done; it escapes = out, try again.
+const PRISM_K := 3.0                  # x RAIL_SPEED (you: 3.0): only DASHES close the gap
+const PRISM_START := 750.0            # m ahead at the start
+const CATCH := 45.0
+const DASH_K := 1.6
+const SNAG_K := 0.6                   # your speed while snagged
+const SNAG_T := 1.0
+const ORB_R := 12.0                   # m: how close you fly to take an orb
+const ORB_GAUGE := 0.06               # a cyan orb: 6 % of the gauge (tuned: the demo, near-perfect, catches at ~71 %)
+const GAUGE_DRAIN := 0.4              # per s of dash (a full gauge = 2.5 s)
+const WARP_GAP_IN := 24.0
+const WARP_GAP_W := [1.9, 1.15]       # rad: the gap's width at the start / the end
+const WARP_SPIN := [0.35, 1.3]        # rad/s: the gap's spin at the start / the end
 # mechanics (knobs)
 const DROP_EVERY := 300.0            # cave: m between dropping stalactites
 const DROP_TELL := 1.0               # s of shake before it falls
@@ -122,6 +152,19 @@ const SCRIPTS := {
 		[32.0, "swarm", "drone", 10, ""],
 		[35.0, "v", "fighter", 3, "Last wave. Push through."],
 	],
+	4: [                                                    # WARP TUNNEL: hard, fast, no breathers
+		[1.5, "line", "drone", 6, "Warp tunnel! Hit the gaps at the edge!"],
+		[3.5, "v", "fighter", 5, ""],
+		[6.0, "tail", "kamikaze", 3, "Rammers behind!"],
+		[8.0, "swarm", "drone", 10, ""],
+		[10.5, "pincer", "fighter", 6, "They're everywhere!"],
+		[13.0, "wall", "drone", 20, "Mine fence in the tube!"],
+		[16.0, "v", "fighter", 5, ""],
+		[18.5, "tail", "kamikaze", 4, ""],
+		[20.5, "swarm", "drone", 12, "Almost through, pilot!"],
+		[23.0, "pincer", "kamikaze", 6, ""],
+		[25.5, "v", "fighter", 5, "LAST STRETCH!"],
+	],
 	3: [                                                    # SKYLINE: fighters between the towers
 		[2.0, "v", "fighter", 3, "Bridges ahead: over or under, pilot."],
 		[5.5, "line", "drone", 5, ""],
@@ -163,6 +206,10 @@ var hangs: Array = []                # cave: static stalactites above the lane (
 var bridges: Array = []              # city: {pos, t, r, w (half width), y (lane height)}
 var towers: Array = []               # city: {pos (foot), t, r, hx, hz, h, lit}
 var roids: Array = []                # space: {s, x (where it crosses), y, dir, r, spin}
+var wgates: Array = []               # warp: {s, pos, a0, spin, gap}
+var streaks: Array = []              # warp: {s, ang, rad, len}
+var orbs: Array = []                 # warp: {s, x, y, gold, got}
+var snags: Array = []                # warp: {s, x, y, hit}
 var finale := false                  # cave: the lane ends in T's drill room
 var room_c := Vector3.ZERO           # the sphere centre
 var lane_len := 0.0                  # m of lane before the finale circle
@@ -188,10 +235,12 @@ func build(z: int, arena_center: Vector3, speed: float, box: Vector2, seed_v: in
 	finale = z == 0
 	shell_rank = []
 	ceil_y = float(theme.get("alt", ALT)) + HEX_A
-	var total := speed * (CAVE_LANE_S if finale else SECONDS)
+	var total := speed * (CAVE_LANE_S if finale else float(theme.get("seconds", SECONDS))) * float(theme.get("speed_k", 1.0))
 	var alt: float = theme.get("alt", ALT)
 	var wob := 0.0 if finale else 45.0      # the hex tunnel is straight and level
-	var sway := 0.0 if finale else 220.0    # the tunnel is straight (its walls are shader planes)
+	var sway := 0.0 if (finale or z == WARP) else 220.0    # the tunnels are straight (their walls are shader surfaces)
+	if z == WARP:
+		wob = 0.0
 	pts = PackedVector3Array()
 	lens = PackedFloat32Array()
 	var tot := 0.0
@@ -243,6 +292,10 @@ func build(z: int, arena_center: Vector3, speed: float, box: Vector2, seed_v: in
 	bridges.clear()
 	towers.clear()
 	roids.clear()
+	wgates.clear()
+	streaks.clear()
+	orbs.clear()
+	snags.clear()
 	t = 0.0
 	if finale:                              # stalactites over the drill room
 		for k in 40:
@@ -252,6 +305,9 @@ func build(z: int, arena_center: Vector3, speed: float, box: Vector2, seed_v: in
 			var roof := float(theme.ceil_room)
 			tip3.y = roof - rng.randf_range(40.0, 140.0)                 # the tall room: spikes far above you
 			hangs.append({"pos": tip3, "top": roof, "r": rng.randf_range(8.0, 16.0)})
+	if z == WARP:
+		tunnel_c = Vector2(origin.x, alt)
+		tunnel_z = Vector2(origin.z + 200.0, origin.z - tot - 3000.0)
 	if z != 2:
 		_build_theme(z, rng, box, alt)
 		return
@@ -289,6 +345,46 @@ func _build_theme(z: int, rng: RandomNumberGenerator, box: Vector2, alt: float) 
 			arches.append({"pos": fr[0], "t": fr[1], "r": fr[2], "w": box.x + ARCH_PAD, "h": box.y + ARCH_PAD})
 		a += ARCH_EVERY * (1.0 if z != 3 else 1.6)
 	match z:
+		WARP:                                               # THE WARP TUNNEL
+			arches.clear()
+			var g := LEAD_IN + 320.0
+			var sp := 1.0
+			while g < end - 300.0:
+				var u := g / end
+				var frg := frame_at(g)
+				wgates.append({"s": g, "pos": frg[0], "a0": rng.randf() * TAU, "spin": lerpf(WARP_SPIN[0], WARP_SPIN[1], u) * sp,
+					"gap": lerpf(WARP_GAP_W[0], WARP_GAP_W[1], u)})
+				sp = -sp
+				g += WARP_GATE_EVERY * rng.randf_range(0.9, 1.1)
+			var o := LEAD_IN
+			var pat := 0
+			while o < end - 400.0:                            # orb patterns, one every ~230 m
+				var ang0 := rng.randf() * TAU
+				match pat % 3:
+					0:                                            # a line along the lane
+						var lx0 := clampf(cos(ang0) * 40.0, -box.x * 0.9, box.x * 0.9)
+						var ly0 := clampf(sin(ang0) * 30.0, -box.y * 0.9, box.y * 0.9)
+						for q in 6:
+							orbs.append({"s": o + q * 40.0, "x": lx0, "y": ly0, "gold": q == 5, "got": false})
+					1:                                            # a ring round the lane
+						for q in 8:
+							var aq := TAU * q / 8.0
+							orbs.append({"s": o, "x": cos(aq) * 38.0, "y": sin(aq) * 30.0, "gold": q % 4 == 0, "got": false})
+					2:                                            # a spiral
+						for q in 10:
+							var aq2 := ang0 + q * 0.7
+							orbs.append({"s": o + q * 30.0, "x": cos(aq2) * 42.0, "y": sin(aq2) * 32.0, "gold": false, "got": false})
+				pat += 1
+				o += rng.randf_range(200.0, 260.0)
+			var sn := LEAD_IN + 400.0
+			while sn < end - 300.0:                           # snags: slow you down
+				var as2 := rng.randf() * TAU
+				snags.append({"s": sn, "x": cos(as2) * rng.randf_range(0.0, 45.0), "y": sin(as2) * rng.randf_range(0.0, 32.0), "hit": false})
+				sn += rng.randf_range(450.0, 700.0)
+			var k5 := 0.0
+			while k5 < end + 600.0:
+				streaks.append({"s": k5, "ang": rng.randf() * TAU, "rad": rng.randf_range(0.5, 0.93) * WARP_R, "len": rng.randf_range(50.0, 120.0)})
+				k5 += rng.randf_range(14.0, 30.0)
 		0:                                                  # LAVA TUBES
 			var k := LEAD_IN + 150.0
 			while k < end - 200.0:                           # the droppers: in the lane, they fall when you come
@@ -376,6 +472,18 @@ func tick(now: float, s_here: float, dt: float) -> Array:
 func drop_tip(d: Dictionary) -> Vector3:
 	return (d.pos as Vector3) + Vector3.DOWN * float(d.dy)
 
+## WARP: the gap's angle on gate g now (0 = the lane's right, PI/2 = up).
+func gate_gap_angle(g: Dictionary) -> float:
+	return float(g.a0) + float(g.spin) * t
+
+## WARP: is lane offset (lx, ly) through gate g's gap?
+func in_gap(g: Dictionary, lx: float, ly: float) -> bool:
+	var rr := Vector2(lx, ly).length()
+	if rr < WARP_GAP_IN:
+		return false
+	var da := absf(wrapf(atan2(ly, lx) - gate_gap_angle(g), -PI, PI))
+	return da < float(g.gap) * 0.5
+
 ## A drifting asteroid's centre now (it crosses its lane spot when you get there).
 func roid_pos(rd: Dictionary, speed: float) -> Vector3:
 	var fr := frame_at(float(rd.s))
@@ -396,6 +504,10 @@ static func shell_dir(k: int) -> Vector3:
 	var a := k * 2.399963                                  # golden angle: an even spread
 	return Vector3(cos(a) * rr, y, sin(a) * rr)
 
+## How far ahead a group appears: further in a fast level (the warp), so you still see it coming.
+func ahead() -> float:
+	return AHEAD * maxf(1.0, float(theme.get("speed_k", 1.0)) * 0.6)
+
 func script() -> Array:
 	return SCRIPTS.get(zone, SCRIPTS[2])
 
@@ -412,7 +524,7 @@ func formation(ev: Array, s_here: float, box: Vector2, rng: RandomNumberGenerato
 	var kind: String = ev[2]
 	var n: int = ev[3]
 	var tail := form == "tail"
-	var fr := frame_at(clampf(s_here + (-260.0 if tail else (PACK_AHEAD if form == "pack" else AHEAD)), 0.0, total()))
+	var fr := frame_at(clampf(s_here + (-260.0 if tail else (PACK_AHEAD if form == "pack" else ahead())), 0.0, total()))
 	var c: Vector3 = fr[0]
 	var t: Vector3 = fr[1]
 	var r: Vector3 = fr[2]
@@ -494,6 +606,12 @@ func hit(p: Vector3, margin := 0.0) -> bool:
 	for rd in roids:
 		if p.distance_to(roid_pos(rd, _speed)) < float(rd.r) + margin:
 			return true
+	for g in wgates:                                        # a warp gate: solid but for its gap
+		var fr := frame_at(float(g.s))
+		var dg: Vector3 = p - (fr[0] as Vector3)
+		if absf(dg.dot(fr[1])) < 5.0 + margin and Vector2(dg.dot(fr[2]), dg.y).length() < WARP_R:
+			if not in_gap(g, dg.dot(fr[2]), dg.y):
+				return true
 	for a in arches:
 		var d: Vector3 = p - a.pos
 		if absf(d.dot(a.t)) < ARCH_T * 0.5:

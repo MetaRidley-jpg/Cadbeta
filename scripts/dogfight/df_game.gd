@@ -183,6 +183,7 @@ var _crash_point := Vector3.ZERO
 var _crash_t := 0.0
 var _cam_pos := Vector3.ZERO
 var _cam_f := Vector3.ZERO                    # the trailing "behind" direction (SRB2 study)
+var _cam_prev_player := Vector3.INF            # the rail camera carries along with the jet
 const CAM_TURN_K := 6.0                       # how fast it catches up (1/s): lower = more trail
 var _cam_yaw := 0.0
 var _cam_up := Vector3.UP
@@ -964,8 +965,8 @@ func _enter_rainbow() -> void:
 	_shake = maxf(_shake, 0.6)
 	Sfx.play("power_up", 0.0, 0.0)
 	Sfx.play("thunder", -6.0, 0.0)
-	_show_msg("THROUGH THE RAINBOW", 3.0, "the hard section is the next build (1.0 item 5)")
-	Game.radio_say("You're through the rainbow, pilot. What's past it is still being built.")
+	_enter_rail(DfSegment.WARP)                       # 1.0 item 5: THE WARP TUNNEL (T: "a fast warp tunnel")
+	Game.radio_say("WARP TUNNEL! Find the gap in every gate. It only gets faster.")
 # ---------------------------------------------------------------- NEMESIS ACES (DfAces)
 const ACE_CHANCE := 0.45          # per wave from wave 2 (the first wave 2 of a match: always, if you have one)
 var _last_src: Variant = null     # who hit you last (a DfPlane), for the ace promotion
@@ -1241,16 +1242,75 @@ func rail_point(s: float) -> Vector3:
 	var l1 := rail_len[i]
 	return rail_pts[i - 1].lerp(rail_pts[i], clampf((s - l0) / maxf(0.01, l1 - l0), 0.0, 1.0))
 
-## The rail's speed now: slower in the cave's drill room (T: "its slower sequence").
+## The rail's speed now: slower in the cave's drill room (T: "its slower sequence"); the warp
+## tunnel: 3 x, a DASH on the warp gauge, slowed by a snag.
 func rail_speed() -> float:
 	if seg != null and seg.finale and rail_s > seg.lane_len:
 		return RAIL_SPEED * DfSegment.ROOM_SPEED_K
-	return RAIL_SPEED
+	var v := RAIL_SPEED * (float(seg.theme.get("speed_k", 1.0)) if seg != null else 1.0)
+	if seg != null and seg.zone == DfSegment.WARP:
+		if dash_on:
+			v *= DfSegment.DASH_K
+		if snag_t > 0.0:
+			v *= DfSegment.SNAG_K
+	return v
+
+# ---------------------------------------------------------------- THE PRISM CHASE (warp tunnel)
+## T: "look at sonic heroes special stages" + "combine with that". See DfSegment's PRISM knobs.
+var prism_s := 0.0                           # the prism's distance along the tube
+var warp_gauge := 0.0                        # 0..1 (cyan orbs fill it)
+var dash_on := false
+var snag_t := 0.0
+var prism_won := false
+var _orb_i := 0
+var _snag_i := 0
+func _warp_tick(dt: float) -> void:
+	prism_s = minf(prism_s + RAIL_SPEED * DfSegment.PRISM_K * dt, seg.total())
+	snag_t = maxf(0.0, snag_t - dt)
+	var want_dash: bool = player.boost_in or (controls != null and controls.boost)
+	dash_on = want_dash and warp_gauge > 0.0 and snag_t <= 0.0
+	if dash_on:
+		warp_gauge = maxf(0.0, warp_gauge - DfSegment.GAUGE_DRAIN * dt)
+		_shake = maxf(_shake, 0.15)
+	while _orb_i < seg.orbs.size() and float(seg.orbs[_orb_i].s) < rail_s - 12.0:
+		_orb_i += 1
+	var oi := _orb_i
+	while oi < seg.orbs.size() and float(seg.orbs[oi].s) < rail_s + 12.0:
+		var o: Dictionary = seg.orbs[oi]
+		if not o.got and absf(float(o.s) - rail_s) < 10.0 and Vector2(o.x, o.y).distance_to(rail_off) < DfSegment.ORB_R:
+			o.got = true
+			if o.gold:
+				score += 100.0
+				Sfx.play("hoop", -6.0, 0.05)
+			else:
+				warp_gauge = minf(1.0, warp_gauge + DfSegment.ORB_GAUGE)
+				score += 20.0
+				Sfx.play("tap", -8.0, 0.1)
+		oi += 1
+	while _snag_i < seg.snags.size() and float(seg.snags[_snag_i].s) < rail_s - 12.0:
+		_snag_i += 1
+	var si := _snag_i
+	while si < seg.snags.size() and float(seg.snags[si].s) < rail_s + 12.0:
+		var sn: Dictionary = seg.snags[si]
+		if not sn.hit and absf(float(sn.s) - rail_s) < 10.0 and Vector2(sn.x, sn.y).distance_to(rail_off) < 14.0:
+			sn.hit = true
+			snag_t = DfSegment.SNAG_T
+			_hit_player(6.0, false)
+			Sfx.play("crunch", -4.0, 0.1)
+			_shake = maxf(_shake, 0.5)
+		si += 1
+	if prism_s >= seg.total() - 1.0:                         # it reached the end first: it ESCAPED
+		prism_won = false
+		_exit_rail()
+	elif rail_s < seg.total() and prism_s - rail_s < DfSegment.CATCH:   # CAUGHT
+		prism_won = true
+		_exit_rail()
 
 func rail_total() -> float:
 	return rail_len[rail_len.size() - 1] if not rail_len.is_empty() else 0.0
 
 func _enter_rail(z := -1) -> void:
+	_cam_prev_player = Vector3.INF
 	var hv := Vector3(player.vel.x, 0.0, player.vel.z)
 	_seg_exit_dir = hv.normalized() if hv.length() > 1.0 else player.forward()
 	build_rail(z)
@@ -1266,6 +1326,13 @@ func _enter_rail(z := -1) -> void:
 	rail_s = 0.0
 	rail_off = Vector2.ZERO
 	rail_kills0 = kills
+	prism_s = DfSegment.PRISM_START
+	warp_gauge = 0.0
+	dash_on = false
+	snag_t = 0.0
+	prism_won = false
+	_orb_i = 0
+	_snag_i = 0
 	_shell_broken = 0
 	_pack_next = 0
 	_finale_said = false
@@ -1279,7 +1346,7 @@ func _enter_rail(z := -1) -> void:
 	projectiles.clear()
 	_white_flash = maxf(_white_flash, 0.8)
 	Sfx.play("power_up", -4.0, 0.0)
-	_show_msg(seg.theme.name, 2.5, "40 seconds: dodge the rocks, shoot what comes")
+	_show_msg(seg.theme.name, 2.5, "30 seconds at warp speed: fly the gaps" if seg.zone == DfSegment.WARP else "40 seconds: dodge the rocks, shoot what comes")
 	Game.radio_say("Through the gate. %s. Stay in the lane, pilot." % seg.theme.name)
 
 func _rail_move(dt: float) -> void:
@@ -1290,7 +1357,7 @@ func _rail_move(dt: float) -> void:
 	t = t.normalized() if t.length() > 0.01 else player.forward()
 	var right := t.cross(Vector3.UP).normalized()
 	var up := right.cross(t).normalized()
-	rail_off += Vector2(player.turn, player.pitch_in) * RAIL_MOVE * dt
+	rail_off += Vector2(player.turn, player.pitch_in) * RAIL_MOVE * (float(seg.theme.get("move_k", 1.0)) if seg != null else 1.0) * dt
 	rail_off = rail_off.clamp(-RAIL_BOX, RAIL_BOX)
 	var np := p + right * rail_off.x + up * rail_off.y
 	player.vel = (np - player.position) / maxf(dt, 0.001)
@@ -1336,6 +1403,10 @@ func _rail_tick(dt: float) -> void:
 					Sfx.play("crunch", -6.0, 0.1)
 		if seg.finale:
 			_finale_tick(dt)
+		if seg.zone == DfSegment.WARP:
+			_warp_tick(dt)
+			if not rail_on:
+				return
 		var sc: Array = seg.script()
 		while _seg_next < sc.size() and t_in >= float(sc[_seg_next][0]):
 			_seg_spawn(sc[_seg_next])
@@ -1407,7 +1478,7 @@ func _finale_burst() -> void:
 
 func _seg_spawn(ev: Array) -> void:
 	var form := String(ev[1])
-	var s0 := clampf(rail_s + (-260.0 if form == "tail" else (DfSegment.PACK_AHEAD if form == "pack" else DfSegment.AHEAD)), 0.0, seg.total())
+	var s0 := clampf(rail_s + (-260.0 if form == "tail" else (DfSegment.PACK_AHEAD if form == "pack" else seg.ahead())), 0.0, seg.total())
 	var fr0: Array = seg.frame_at(s0)
 	for f in seg.formation(ev, rail_s, RAIL_BOX, rng):
 		var e := DfPlane.new()
@@ -1522,12 +1593,12 @@ func _seg_enemy_step(e: DfPlane, dt: float) -> bool:
 				mode = "come"
 				mt = 0.0
 		"tail":
-			rs += (RAIL_SPEED + SEG_TAIL_FAST) * dt
+			rs += (rail_speed() + SEG_TAIL_FAST) * dt
 			if rs > rail_s + SEG_TAIL_TURN:
 				mode = "come"
 				mt = 0.0
 		"leave":
-			rs += RAIL_SPEED * dt                          # keeps pace while it peels away
+			rs += rail_speed() * dt                          # keeps pace while it peels away
 			lx += (1.0 if lx >= 0.0 else -1.0) * 110.0 * dt
 			ly += 60.0 * dt
 			if mt > SEG_LEAVE_T:
@@ -1569,6 +1640,7 @@ func _exit_rail() -> void:
 	Game.add_marrow(got)
 	rail_result = ("%d/%d DOWN · " % [down, seg_spawned] if seg != null else "") + ("PERFECT! " if perfect else "") + "+%d MARROW" % got
 	seg_clear_at = sim_time
+	var was_warp := _seg_zone == DfSegment.WARP
 	enemies = []                                   # the segment's own are gone...
 	for we in _world_enemies:                      # ...the open world's come back, bosses included
 		if we.alive:
@@ -1576,13 +1648,29 @@ func _exit_rail() -> void:
 	_world_enemies = []
 	projectiles.clear()
 	seg = null
-	if gate_center(_seg_zone) != Vector3.INF:     # teleported back: out through the gate, the way you went in
+	if was_warp:                                   # the warp tunnel: back out of the RAINBOW GATE
+		player.position = rainbow_center() + _seg_exit_dir * (RAINBOW_R + 160.0) + Vector3.UP * 10.0
+		player.yaw = atan2(-_seg_exit_dir.x, -_seg_exit_dir.z)
+		player.pitch = 0.0
+	elif gate_center(_seg_zone) != Vector3.INF:     # teleported back: out through the gate, the way you went in
 		player.position = gate_center(_seg_zone) + _seg_exit_dir * (GATE_R + 120.0) + Vector3.UP * 10.0
 		player.yaw = atan2(-_seg_exit_dir.x, -_seg_exit_dir.z)
 		player.pitch = 0.0
 	player.vel = player.forward() * player.speed
 	_white_flash = maxf(_white_flash, 0.8)
 	_update_camera(0.0)
+	if was_warp and prism_won:                     # 1.0 item 5 done: the hard section
+		hard_done = true
+		_show_msg("PRISM CAUGHT!", 3.0, rail_result)
+		Game.radio_say("You caught the prism! The way to the end is open.")
+		Sfx.play("win", -2.0, 0.0)
+		return
+	if was_warp:                                   # it got away: the rainbow stays open, try again
+		rainbow_entered = false
+		_show_msg("THE PRISM GOT AWAY", 3.0, "the rainbow gate is still open: try again")
+		Game.radio_say("It got away! Grab more cyan orbs and DASH. The rainbow's still open.")
+		Sfx.play("lose", -4.0, 0.0)
+		return
 	_show_msg("SEGMENT CLEAR!", 2.5, rail_result)
 	Game.radio_say("Segment clear. %s. Back to open sky." % rail_result)
 	_maybe_join_ally()                     # T: a beaten ace joins after a cleared segment
@@ -2876,6 +2964,28 @@ func _demo_inputs(dt: float) -> void:
 			var str2 := player.steer_to(pa, 2.2)
 			player.turn = str2.x
 			player.pitch_in = str2.y
+		elif rail_on and seg != null and seg.zone == DfSegment.WARP:      # the warp: steer for the next gate's gap
+			var ng: Dictionary = {}
+			for g in seg.wgates:
+				if float(g.s) > rail_s + 5.0:
+					ng = g
+					break
+			var want_off := Vector2.ZERO
+			for o in seg.orbs:                                          # the next orb (cyan first)
+				if not o.got and float(o.s) > rail_s + 20.0 and float(o.s) < rail_s + 900.0:
+					want_off = Vector2(o.x, o.y)
+					break
+			player.boost_in = warp_gauge > 0.3 or dash_on
+			if not ng.is_empty() and float(ng.s) - rail_s < 600.0:
+				var gt: float = (float(ng.s) - rail_s) / rail_speed()
+				var ga: float = float(ng.a0) + float(ng.spin) * (seg.t + gt)
+				want_off = (Vector2(cos(ga), sin(ga)) * 42.0).clamp(-RAIL_BOX, RAIL_BOX)
+			var dv := (want_off - rail_off) / 25.0
+			player.turn = clampf(dv.x, -1.0, 1.0)
+			player.pitch_in = clampf(dv.y, -1.0, 1.0)
+		elif not rail_on:                                                # back out: fly level
+			player.turn = 0.0
+			player.pitch_in = clampf(-player.pitch * 2.0, -1.0, 1.0)
 		elif rail_on:                                                    # weave a little on the rail
 			player.turn = sin(_demo_t * 0.9) * 0.6
 			player.pitch_in = sin(_demo_t * 0.6) * 0.4
@@ -4866,6 +4976,11 @@ func _update_camera(dt: float) -> void:
 	var desired := player.position - _cam_f * 34.0 + _cam_up * 7.5
 	if player.drift:
 		desired += player.vel.normalized().cross(_cam_up) * player.turn * -10.0
+	if rail_on and dt > 0.0 and _cam_prev_player != Vector3.INF:
+		# a rail level moves you FAST (the warp: 3x): carry the camera with you first, so the
+		# smoothing only eases turns and side moves (else it lags v/k m behind: a tiny jet)
+		_cam_pos += player.position - _cam_prev_player
+	_cam_prev_player = player.position
 	_cam_pos = desired if dt <= 0.0 else _cam_pos.lerp(desired, 1.0 - exp(-(4.0 if player.drift else 9.0) * dt))
 	# a lagging camera falls far to the side in a long hard drift (the jet slides off screen):
 	# keep it within 28 deg of the spot behind the jet, and at least 30 m away
@@ -4877,7 +4992,8 @@ func _update_camera(dt: float) -> void:
 	_cam_pos = player.position + off.normalized() * maxf(off.length(), 30.0)
 	_cam_pos.y = maxf(_cam_pos.y, world.ground_y(_cam_pos) + 3.0)
 	var stage := player.boost_stage()
-	_cam_fov = lerpf(_cam_fov, BOOST_FOV[stage], 1.0 - exp(-4.0 * dt))
+	var fov_want: float = BOOST_FOV[3] if (rail_on and seg != null and seg.zone == DfSegment.WARP) else BOOST_FOV[stage]   # the warp: top-speed FOV
+	_cam_fov = lerpf(_cam_fov, fov_want, 1.0 - exp(-4.0 * dt))
 	if stage == 3:
 		_shake = maxf(_shake, 0.12)
 	# long hard drifts swing the camera out; look nearer the jet then, so it stays in frame
@@ -4954,6 +5070,34 @@ func _show_msg(text: String, time: float, sub := "") -> void:
 	sub_msg.modulate.a = 1.0
 	_msg_t = maxf(0.45, time * MSG_TIME)
 	sub_msg.text = sub
+
+## THE PRISM CHASE HUD: the distance to the prism and the warp gauge (pixel-true).
+func _draw_warp_hud() -> void:
+	if not rail_on or seg == null or seg.zone != DfSegment.WARP:
+		return
+	var font := DfPix.font()
+	var gap := maxf(0.0, prism_s - rail_s)
+	var txt := "PRISM %d m" % int(gap)
+	var fs := DfPix.size(54)
+	var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var x0 := DfPix.snap(Vector2((hud.size.x - tw) * 0.5, 240.0))      # under the radio pop-up
+	hud.draw_string(font, x0 + Vector2(DfPix.PX, DfPix.PX), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("1a0f3a"))
+	hud.draw_string(font, x0, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("ffe6ff") if gap > 200.0 else Color("ffe14a"))
+	var bw := 360.0
+	var bp := DfPix.snap(Vector2((hud.size.x - bw) * 0.5, 264.0))
+	hud.draw_rect(Rect2(bp - Vector2(DfPix.PX, DfPix.PX), Vector2(bw, 21.0) + Vector2(DfPix.PX, DfPix.PX) * 2.0), Color("1a0f3a"))
+	var fill := roundf(bw * warp_gauge / DfPix.PX) * DfPix.PX
+	var steps := 8
+	for k in steps:                                       # stepped cyan, not a gradient
+		var x1 := bw * k / steps
+		var x2 := bw * (k + 1) / steps
+		if fill <= x1:
+			break
+		var col := Color("39c8ff").lerp(Color("e6fff8"), float(k) / steps)
+		if dash_on:
+			col = col.lerp(Color("ff6ad5"), 0.5)
+		hud.draw_rect(Rect2(bp + Vector2(x1, 0), Vector2(minf(x2, fill) - x1, 21.0)), col)
+	hud.draw_string(font, bp + Vector2(bw + 12.0, 20.0), "DASH" if warp_gauge > 0.0 else "", HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(27), Color("39c8ff"))
 
 func _update_hud(delta: float) -> void:
 	_fit_pixel_hud()
@@ -5091,6 +5235,7 @@ func _update_hud(delta: float) -> void:
 func _draw_hud() -> void:
 	var pt := DfProf.t0()
 	_draw_hud_body()
+	_draw_warp_hud()
 	DfProf.add("hud draw", pt)
 	if DfProf.on and world != null:
 		var font := DfPix.font()
@@ -5098,7 +5243,7 @@ func _draw_hud() -> void:
 		for line in DfProf.readout():
 			hud.draw_string(font, (Vector2(34, y)) + Vector2(DfPix.PX, DfPix.PX), line, HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(13), Color(0, 0, 0, 0.85))
 			hud.draw_string(font, Vector2(34, y), line, HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(13), Color("7dffb0"))
-			y += 15.0
+			y += 33.0                                 # one pixel-font line
 
 func _draw_hud_body() -> void:
 	if world == null or state == "idle" or state == "over":

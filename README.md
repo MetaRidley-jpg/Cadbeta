@@ -468,3 +468,7 @@ Sub-pixel sprites, 10 % alpha steps, boost afterimages, a trailing camera; the w
 ## Islands as geometry (2026-12-01)
 T (2026-12-01): "All of the above" (SRB2 study item 1: big things are geometry, not sprites).
 The floating islands are real 3D faces now (no sprite angle snaps), same shape and colours. `docs/srb2-study.md`.
+
+## The warp tunnel (2026-12-01)
+T (2026-12-01): "hard section is a fast warp tunnel" + "swirling effects far off backgrounds that move slowly mixed with blurry things close by" + "game speed should be way faster" + "look at sonic heroes special stages" + "combine with that".
+Behind the rainbow gate: a 30 s warp tunnel at 3x speed. Chase the rainbow PRISM: take cyan orbs, hold BOOST to dash, fly the gaps in the gates, miss the snags. Catch it before the tube ends. `docs/warp-tunnel.md`. Tests: dogfight 492.
