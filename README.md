@@ -491,3 +491,5 @@ The high score board now reads like an arcade SCORE RANKING: a red header band, 
 
 T (2026-12-04): "1st should be bigger and gold, 2nd should only be slightly bigger, 3rd same size". The 1st row is taller, gold and (where it fits) one letter size up; the 2nd row is a little taller with a heavier outline; the 3rd is unchanged.
 
+T (2026-12-04): "Continue work make it look better diagonal blue tiles banner waving in background and seamless scrolling". T (2026-12-04), on the first try (a flag on a pole): "It should be one object just the checkered background waving like a banner not a literal banner, much more zoomed in" + "Waves in the background and it scrolls". The ranking backdrop is now one object: big diagonal blue tiles that scroll with no seam and wave like a flag.
+

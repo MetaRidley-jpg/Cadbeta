@@ -731,3 +731,12 @@ T (2026-12-04): "1st should be bigger and gold, 2nd should only be slightly bigg
 - 3rd: unchanged. RECORDS screen: the ranking is now 70 % wide (the big 1st row crowded at 64 %).
 - Fixed on frames: the 1st row's s 4 letters ran into its plate on the PC RECORDS screen; now the step up needs room.
 - Tests: all 9 suites pass.
+
+## Ranking backdrop: waving diagonal tiles (2026-12-04)
+T (2026-12-04): "Continue work make it look better diagonal blue tiles banner waving in background and seamless scrolling".
+T (2026-12-04), on the first try (a flag on a pole): "It should be one object just the checkered background waving like a banner not a literal banner, much more zoomed in" + "Waves in the background and it scrolls".
+- The ranking backdrop (board, title board, RECORDS) is now big diagonal blue tiles that scroll with no seam and wave like a flag (vertical strips offset the tiles by whole texels; flat light bands from the slope).
+- 1 draw per frame; the tile texture is built once per screen size.
+- Cut on T's word: a separate flag + pole + emblem (first try).
+- Fixed on frames: the first tiles were too small (a busy mesh behind the text); slanted wave fronts broke into stair-step blocks (now vertical fronts, a flag wave); the 2 blues were too close (read as lines, not a checker).
+- Tests: shell 121 (the tile has no seam, the margin, the cache); all 9 suites pass.

@@ -74,6 +74,20 @@ func _ready() -> void:
 	check(DfRecords.grade({"win": true, "t": 60.0}) == "S" and DfRecords.grade({"win": true, "t": DfRecords.SILVER_T}) == "A" \
 		and DfRecords.grade({"win": true, "t": DfRecords.SILVER_T + 1.0}) == "B", "a clear grades S / A / B by its medal time")
 	check(DfRecords.grade({"p": 7}) == "C" and DfRecords.grade({"p": 4}) == "D" and DfRecords.grade({"p": 1}) == "E" and DfRecords.grade({}) == "E", "a run that did not clear grades C / D / E by progress")
+	# the ranking backdrop (T: "seamless scrolling"): the tile wraps on its period in x and y
+	var tim := DfShell.tile_img()
+	var tc := DfShell.TILE / 2
+	var seam_ok := DfShell.TILE % 2 == 0
+	# the pattern repeats every half period along the diagonal; with a wrap at the tile edge this only
+	# holds if the tile edge is no seam
+	for sy in DfShell.TILE:
+		for sx in DfShell.TILE:
+			if not tim.get_pixel(sx, sy).is_equal_approx(tim.get_pixel((sx + tc) % DfShell.TILE, (sy + tc) % DfShell.TILE)):
+				seam_ok = false
+	check(seam_ok, "ranking tile has no seam (the diagonal pattern wraps across the tile edge)")
+	var ttx := DfShell.tiles_tex(300, 200)
+	check(ttx.get_width() >= 300 + DfShell.TILE * 2 and ttx.get_height() >= 200 + DfShell.TILE * 2, "ranking tiles keep a 1-period margin for the scroll and the wave (%s)" % str(ttx.get_size()))
+	check(DfShell.tiles_tex(300, 200) == ttx, "ranking tiles are cached (built once per screen size)")
 	var ptx := DfPixText.tex("ACE", 3, "name")
 	check(ptx != null and ptx.get_height() == 9 * 3 + 2 + 2 and ptx.get_width() > 3 * 5 * 3, "pixel text: 9 font rows x 3 + outline + shadow (%s)" % str(ptx.get_size()))
 	check(DfPixText.tex("ACE", 3, "name") == ptx, "pixel text is cached (built once, not per frame)")

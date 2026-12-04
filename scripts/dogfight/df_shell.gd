@@ -1384,6 +1384,7 @@ func _draw_ranking(W: float, H: float, hi: int, bottom: float, title := RANK_TIT
 	var compact := H < 900.0
 	var hy := 14.0 if compact else 24.0
 	var hh := 84.0 if compact else 120.0
+	_rank_backdrop(W, H, hy + hh, bottom + 20.0)
 	_rank_header(hy, hh, W, 2 if compact else 3, title)
 	var per := 5 if compact else DfRecords.BOARD_N
 	var pages := ceili(float(DfRecords.BOARD_N) / per)
@@ -1393,18 +1394,122 @@ func _draw_ranking(W: float, H: float, hi: int, bottom: float, title := RANK_TIT
 		_t("%d-%d" % [page * per + 1, mini(DfRecords.BOARD_N, page * per + per)], Vector2(W - 170.0 - _safe_r(), hy + (hh - 27.0) * 0.5 - PX), 27, Color("fff6d0"), 2)   # the page, inside the band
 	var y0 := hy + hh + (22.0 if compact else 30.0)
 	var rw := minf(W - 80.0 - _safe_l() - _safe_r(), rw_max)
-	# the backdrop: deep teal in hard steps + one wide diagonal light streak (rows of 1 world px)
-	var bk := _snap_r(Rect2(0.0, hy + hh, W, bottom - hy - hh + 20.0))
-	draw_rect(bk, Color("0a2436", 0.82))
-	draw_rect(Rect2(bk.position, Vector2(bk.size.x, PX * 2.0)), Color("12101a"))
-	var nrow := int(bk.size.y / PX)
-	for j in nrow:
-		var sx := W * 0.30 + float(nrow - j) * PX * 0.9
-		draw_rect(Rect2(sx, bk.position.y + j * PX, W * 0.16, PX), Color("1e5a6e", 0.35))
-		draw_rect(Rect2(sx + W * 0.19, bk.position.y + j * PX, W * 0.03, PX), Color("1e5a6e", 0.25))
 	var bx := W * 0.5 - rw * 0.5 + (_safe_l() - _safe_r()) * 0.5 if x0 < 0.0 else x0
 	_draw_board(Rect2(bx, y0, rw, bottom - y0), hi, per, page)
 	return y0
+
+## THE BACKDROP. T (2026-12-04): "make it look better diagonal blue tiles banner waving in background
+## and seamless scrolling", then: "It should be one object just the checkered background waving like a
+## banner not a literal banner, much more zoomed in" + "Waves in the background and it scrolls".
+## ONE object: big diagonal blue tiles that scroll without a seam AND wave like a flag. The screen is a
+## row of thin strips; each strip edge samples the tiles with a wave offset (whole texels: the pixels
+## stay square) and each strip takes a flat shade from the slope (light bands roll across, no gradient).
+const TILE := 112                          # art px: one period of the pattern (2 diamonds, 56 px each)
+const TILE_SPEED := 10.0                   # art px per s, along the diagonal
+const WAVE_LEN := 0.95                     # wave length, x the screen width
+const WAVE_HZ := 0.3                       # wave speed (cycles per s)
+const WAVE_AMP := 9.0                      # art px: how far the cloth pulls the tiles
+const STRIP := 4                           # art px per strip (the cloth bends at strip edges)
+const SHADES := [0.68, 0.8, 0.9, 1.0]      # the flat light bands (dark side -> lit side)
+static var _tiles_tex: ImageTexture = null
+static var _tiles_key := Vector2i(-1, -1)
+
+## One tile period: squares turned 45 deg in 2 blues; the 2 top sides get a 3 px light bevel, the
+## 2 lower sides a 3 px dark bevel; a small glint in the top corner of the light diamonds.
+static func tile_img() -> Image:
+	var c := TILE / 2
+	var e := 3
+	var img := Image.create(TILE, TILE, false, Image.FORMAT_RGBA8)
+	var A := [Color("0d2860"), Color("1a4088"), Color("081a42")]   # base, light bevel, dark bevel
+	var B := [Color("1c4c9e"), Color("3070cc"), Color("11316c")]
+	for y in TILE:
+		for x in TILE:
+			var p := x + y
+			var q := x - y + TILE
+			var odd := (p / c + q / c) % 2 == 1
+			var k: Array = B if odd else A
+			var col: Color = k[0]
+			var pm := p % c
+			var qm := q % c
+			if pm < e or qm >= c - e:
+				col = k[1]
+			elif pm >= c - e or qm < e:
+				col = k[2]
+			if odd and pm >= e + 3 and pm < e + 7 and absi(qm - c / 2) <= 1:
+				col = Color("4a84e0")                             # the glint
+			img.set_pixel(x, y, col)
+	return img
+
+## The tiles for a screen of w x h art px, + a margin of one period on every side: the scroll window
+## and the wave offsets never sample outside it.
+static func tiles_tex(w: int, h: int) -> ImageTexture:
+	var key := Vector2i(w, h)
+	if _tiles_tex != null and _tiles_key == key:
+		return _tiles_tex
+	var tile := tile_img()
+	var nx := w / TILE + 4
+	var ny := h / TILE + 4
+	var img := Image.create(nx * TILE, ny * TILE, false, Image.FORMAT_RGBA8)
+	for j in ny:
+		for i in nx:
+			img.blit_rect(tile, Rect2i(0, 0, TILE, TILE), Vector2i(i * TILE, j * TILE))
+	_tiles_tex = ImageTexture.create_from_image(img)
+	_tiles_key = key
+	return _tiles_tex
+
+func _rank_backdrop(W: float, H: float, top: float, _bottom: float) -> void:
+	var aw := ceili(W / PX)
+	var ah := ceili(H / PX)
+	var tx := tiles_tex(aw, ah)
+	var ts := tx.get_size()
+	var o := float(TILE + int(t * TILE_SPEED) % TILE)       # the scroll (whole px, wraps on the period)
+	var k := TAU / (aw * WAVE_LEN)
+	var wt := t * TAU * WAVE_HZ
+	# a flag wave: vertical strips; each strip edge pulls the tiles up / down (and a little sideways) by
+	# whole texels, and each strip takes a flat shade from the slope there. One draw for the whole screen.
+	var n := ceili(float(aw) / STRIP)
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
+	var uvs := PackedVector2Array()
+	var idx := PackedInt32Array()
+	pts.resize(n * 4)
+	cols.resize(n * 4)
+	uvs.resize(n * 4)
+	idx.resize(n * 6)
+	var du := PackedFloat32Array()
+	var dv := PackedFloat32Array()
+	du.resize(n + 1)
+	dv.resize(n + 1)
+	for i in n + 1:
+		var ph := k * i * STRIP - wt
+		dv[i] = roundf(WAVE_AMP * sin(ph))
+		du[i] = roundf(WAVE_AMP * 0.4 * cos(ph))
+	for i in n:
+		var x0 := float(i * STRIP)
+		var x1 := float(mini(aw, (i + 1) * STRIP))
+		var ph := k * (i + 0.5) * STRIP - wt
+		var lv: float = SHADES[clampi(int((cos(ph) + 1.0) * 0.5 * SHADES.size()), 0, SHADES.size() - 1)]
+		var c := Color(lv, lv, lv)
+		var b := i * 4
+		pts[b] = Vector2(x0 * PX, 0.0)
+		pts[b + 1] = Vector2(x1 * PX, 0.0)
+		pts[b + 2] = Vector2(x1 * PX, ah * PX)
+		pts[b + 3] = Vector2(x0 * PX, ah * PX)
+		uvs[b] = Vector2((x0 + o + du[i]) / ts.x, (o + dv[i]) / ts.y)
+		uvs[b + 1] = Vector2((x1 + o + du[i + 1]) / ts.x, (o + dv[i + 1]) / ts.y)
+		uvs[b + 2] = Vector2((x1 + o + du[i + 1]) / ts.x, (ah + o + dv[i + 1]) / ts.y)
+		uvs[b + 3] = Vector2((x0 + o + du[i]) / ts.x, (ah + o + dv[i]) / ts.y)
+		for v in 4:
+			cols[b + v] = c
+		var q := i * 6
+		idx[q] = b
+		idx[q + 1] = b + 1
+		idx[q + 2] = b + 2
+		idx[q + 3] = b
+		idx[q + 4] = b + 2
+		idx[q + 5] = b + 3
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, pts, cols, uvs, PackedInt32Array(), PackedFloat32Array(), tx.get_rid())
+	draw_rect(_snap_r(Rect2(0.0, top, W, PX * 2.0)), INK)
 
 ## The rows (also the RECORDS screen's left column). The letter size steps with the room: s 3 / 2 / 1.
 ## T (2026-12-04): "1st should be bigger and gold, 2nd should only be slightly bigger, 3rd same size".

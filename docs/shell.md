@@ -4,7 +4,7 @@ T (2026-12-03): "Dogfight and yes focus on container items" + "Make a long list 
 T (2026-12-03), on the list: "High impact Demos should play on title screen yes all of the above high score board with 3 initials, top 3 are stylized bronze silver golds tell me when you're done thanks".
 
 The dogfight is the product. The shell is everything around a run: boot, title, menus, pause, settings, run end, records and saves.
-Code: `scripts/dogfight/df_shell.gd` (`DfShell`), `scripts/dogfight/df_records.gd` (`DfRecords`), `scripts/dogfight/df_dither.gdshader`. Test: `tests/shell_test.tscn` (118 checks).
+Code: `scripts/dogfight/df_shell.gd` (`DfShell`), `scripts/dogfight/df_records.gd` (`DfRecords`), `scripts/dogfight/df_dither.gdshader`. Test: `tests/shell_test.tscn` (121 checks).
 
 ## Shape
 - `DfShell` is one Control in DfGame's pixel HUD layer (`hud_vp`, 1/3 res). All screens are custom `_draw` in the pixel font. No Godot widgets (except a hidden LineEdit for paste on the SAVE CODE screen).
@@ -31,7 +31,13 @@ Code: `scripts/dogfight/df_shell.gd` (`DfShell`), `scripts/dogfight/df_records.g
 T (2026-12-04): "Score screen closer to this" (a screenshot of an arcade SCORE RANKING screen).
 Its mechanics, our art (nothing copied):
 - A full-width **red header band** in hard steps, slanted cut marks at both ends, the title (PILOT RANKING / RECORDS) in big slanted blue letters with a light + dark outline.
-- A deep teal **backdrop** in one flat tone + a wide diagonal light streak (rows of 1 world px).
+- **The backdrop (waving tiles).** T (2026-12-04): "Continue work make it look better diagonal blue tiles banner waving in background and seamless scrolling".
+  T (2026-12-04), on the first try (a flag on a pole): "It should be one object just the checkered background waving like a banner not a literal banner, much more zoomed in" + "Waves in the background and it scrolls".
+  - ONE object: big diagonal blue tiles (a 2-blue diamond checker, 56 art px diamonds, a 3 px light bevel on the top sides, a dark one on the lower sides, a small glint) fill the whole screen.
+  - It scrolls along the diagonal with no seam (`TILE_SPEED`, the window wraps on the period) and waves like a flag: thin vertical strips (`STRIP` 4 art px) pull the tiles up / down by whole texels, and each strip takes a flat shade from the slope (`SHADES`: 4 bands, no smooth gradient). The light bands roll across.
+  - Cost: the tile texture is built once per screen size (`tiles_tex`, with a 1-period margin for the scroll and the wave); a frame is 1 triangle-array draw (~190 strips on PC).
+  - Knobs (`DfShell`): `TILE` 112, `TILE_SPEED` 10, `WAVE_LEN` 0.95 (x screen width), `WAVE_HZ` 0.3, `WAVE_AMP` 9 art px, `STRIP` 4, `SHADES`.
+  - First try (cut): a separate flag on a pole with an emblem, over small tiles. T: not a literal banner.
 - Per row: a big blue **rank** + a small raised ordinal (1ST, 2ND, ...), **speed lines** into a **slanted plate** with the initials, a big yellow **score**, a purple **grade pill** (+ a star for a clear), the run time, and the **medal** for the top 3.
 - T's earlier ask stays: plates 1-3 are **gold / silver / bronze**; 4-10 are red; empty rows are dim.
 - **Grade** (`DfRecords.grade`): a clear = S / A / B by its medal time; no clear = C (6+ of 8), D (3+), E.
