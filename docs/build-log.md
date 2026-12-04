@@ -740,3 +740,11 @@ T (2026-12-04), on the first try (a flag on a pole): "It should be one object ju
 - Cut on T's word: a separate flag + pole + emblem (first try).
 - Fixed on frames: the first tiles were too small (a busy mesh behind the text); slanted wave fronts broke into stair-step blocks (now vertical fronts, a flag wave); the 2 blues were too close (read as lines, not a checker).
 - Tests: shell 121 (the tile has no seam, the margin, the cache); all 9 suites pass.
+
+## Forma experiment: 3D models -> pixel stacks (2026-12-04)
+T (2026-12-04): "Experiment with forma" -> "The 3d design git app for ai called forma, toy with it and see if it can help you" + "Going to bed test thoroughly give multiple examples turnarounds and mp4s".
+- Forma (`wrong-nebula/forma`, GPL-3.0, npm `forma-3d` 0.4.5) used as an OUTSIDE tool (not vendored). Checked first: no install scripts, no network, no child processes.
+- New: `tools/forma/obj_to_stack.py` (OBJ -> art/stacks strip: ray-parity voxels, mat() colours, normal-based flat tones), `tools/forma/test_obj_to_stack.py` (16 checks, no Forma needed), `tests/stack_preview.tscn` (turnarounds through the game's own baker), 6 example models in `tools/forma/examples/` (+ strips in `out/`).
+- In-game: the interceptor flew as the enemy fighter for one recording (0 errors), then the original art went back.
+- Fixed on frames: dome speckle, dark thin wings, a double-darkened belly, 1-voxel-too-fat models (the cube test), tall models cut off in the preview.
+- Verdict: good for SHAPE (mechanical / radial forms, editable as text), not for PAINT. Full write-up: `docs/forma-experiment.md`.

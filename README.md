@@ -493,3 +493,7 @@ T (2026-12-04): "1st should be bigger and gold, 2nd should only be slightly bigg
 
 T (2026-12-04): "Continue work make it look better diagonal blue tiles banner waving in background and seamless scrolling". T (2026-12-04), on the first try (a flag on a pole): "It should be one object just the checkered background waving like a banner not a literal banner, much more zoomed in" + "Waves in the background and it scrolls". The ranking backdrop is now one object: big diagonal blue tiles that scroll with no seam and wave like a flag.
 
+
+
+## Forma experiment (2026-12-04)
+T (2026-12-04): "Experiment with forma" -> "The 3d design git app for ai called forma, toy with it and see if it can help you" + "Going to bed test thoroughly give multiple examples turnarounds and mp4s". Forma (an outside 3D tool, GPL, not in the repo) builds models from a script; `tools/forma/obj_to_stack.py` turns them into our pixel stacks; `tests/stack_preview.tscn` shows turnarounds through the game's own baker. 6 examples, a 16-check converter test, and one in-game test flight. `docs/forma-experiment.md`.

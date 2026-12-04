@@ -1,0 +1,11 @@
+# the HEX GATE (portal to a segment level): an upright hex frame on 2 pylons, an inner glow rim
+def hexp(r) = [(r * cos(pi / 3 * i + pi / 6), r * sin(pi / 3 * i + pi / 6)) for i in range(6)]
+frame = extrude2d(hexp(14), -1.5, 1.5, holes=[hexp(10.5)])
+  | rot(90, 0, 0) | rot(0, 0, 90) | move(0, 0, 17)
+  | mat("frame", color=(0.40, 0.43, 0.52))
+rim = extrude2d(hexp(10.6), -0.6, 0.6, holes=[hexp(9.4)])
+  | rot(90, 0, 0) | rot(0, 0, 90) | move(0, 0, 17)
+  | mat("glow", color=(0.35, 0.95, 0.80), emissive=(0.3, 0.9, 0.8))
+pylons = box(3.2, 4.4, 9.5, z0=0, at=[(0, -10, 0), (0, 10, 0)])
+  | mat("pylon", color=(0.26, 0.28, 0.36))
+pad = cyl(3.2, 1.2, segs=6, z0=0) | mat("pad", color=(0.82, 0.62, 0.22))

@@ -1,0 +1,5 @@
+# a BONE pickup (the tycoon currency): a shaft + 4 knuckles
+shaft = cyl(1.1, 10, segs=12, axis=x, at=(0, 0, 2))
+  | mat("bone", color=(0.95, 0.91, 0.78))
+knobs = sphere(1.7, segs=16) | move(5, 1.2, 2) | add(sphere(1.7, segs=16), at=(5, -1.2, 2)) | add(sphere(1.7, segs=16), at=(-5, 1.2, 2)) | add(sphere(1.7, segs=16), at=(-5, -1.2, 2))
+  | mat("bone", color=(0.95, 0.91, 0.78))
