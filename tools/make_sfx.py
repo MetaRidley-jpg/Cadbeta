@@ -84,3 +84,7 @@ for c in range(46):
     if at + m < k:
         mix[at:at + m] += noise(m) * env(m, 0.0005, 0.012, 2.0) * 1.8
 save("cheer", crush(mix, 24), 0.7)
+# --- 2026-12-04: the SHELL's menu sounds (T's list item 39: move, confirm, back)
+k = n(0.04); save("ui_move", crush(sq(np.full(k, 990.0), k, 0.5) * env(k, 0.001, 0.04, 2)), 0.22)
+k = n(0.12); f = np.where(np.arange(k) < k // 2, 880, 1320); save("ui_ok", crush(sq(f, k, 0.5)) * env(k, 0.001, 0.12, 1.4), 0.28)
+k = n(0.12); f = np.where(np.arange(k) < k // 2, 660, 440); save("ui_back", crush(sq(f, k, 0.5)) * env(k, 0.001, 0.12, 1.4), 0.25)

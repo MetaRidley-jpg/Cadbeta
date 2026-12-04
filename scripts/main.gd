@@ -105,8 +105,19 @@ func _ready() -> void:
 	_debug_setup()
 	# T: focus on the dogfight. As the real start scene (not inside a test), boot straight
 	# into it; --tycoon skips this (screenshots of the old screens).
-	if Game.dogfight_focus and get_tree().current_scene == self and not OS.get_cmdline_user_args().has("--tycoon") and not in_minigame:
-		start_dogfight.call_deferred()
+	if Game.dogfight_focus and get_tree().current_scene == self and not OS.get_cmdline_user_args().has("--tycoon"):
+		_boot_shell.call_deferred()
+
+## THE SHELL (DfShell, docs/shell.md): the real boot shows the splash, then the title with the
+## attract demos. A debug flag that starts a match itself (--dogfight ...) skips it, unless
+## --title. --nosplash goes straight to the title.
+func _boot_shell() -> void:
+	var args := OS.get_cmdline_user_args()
+	if in_minigame and not args.has("--title"):
+		return
+	if not in_minigame:
+		start_dogfight()
+	%DogfightPage.shell.boot(not args.has("--nosplash"))
 
 func _connect_signals() -> void:
 	%DialogueBox.line_started.connect(%Portrait.set_expression)
@@ -744,6 +755,8 @@ func start_holdem(seed_value := -1) -> bool:
 	return true
 
 func _on_dogfight_finished(result_text: String) -> void:
+	if Game.dogfight_focus:
+		return                             # the SHELL shows the run end (DfShell: RUN OVER -> initials -> board)
 	%PopupTitle.text = "Dogfight over"
 	%PopupText.text = result_text
 	%PopupButton.text = "FLY AGAIN" if Game.dogfight_focus else "BACK"
@@ -1045,6 +1058,8 @@ func _rotate_cover_update(land: bool) -> void:
 	if _rotate_cover != null:
 		_rotate_cover.visible = need
 		_rotate_cover.size = get_viewport_rect().size
+	if need and %DogfightPage.shell != null:
+		%DogfightPage.shell.auto_pause()     # back upright: the run waits in the PAUSE menu
 	if get_tree().paused != need and (need or _rotate_cover != null):
 		get_tree().paused = need
 
@@ -1155,6 +1170,8 @@ func _radio_popup_tick(delta: float) -> void:
 	if %DialogueBox.is_busy():
 		_radio_vis = RADIO_HOLD
 	_radio_vis = maxf(0.0, _radio_vis - delta)
+	if %DogfightPage.shell != null and %DogfightPage.shell.covering():
+		_radio_vis = 0.0                   # no radio over the title / pause / end screens
 	stage.modulate.a = clampf(_radio_vis / 0.4, 0.0, 1.0)      # a short fade at the end
 	stage.visible = stage.modulate.a > 0.01
 
@@ -1450,6 +1467,10 @@ func _debug_setup() -> void:
 			df.debug_crash_at = float(args.dfcrashat)
 		if args.has("dfdemo"):    # scripted demo for GIFs
 			df.start_demo(String(args.dfdemo))
+		if args.has("dfboard"):   # the SHELL: a sample high score board (screenshots)
+			df.shell.debug_board()
+		if args.has("shell"):     # the SHELL screens: --shell=menu|pause|settings|over|victory|initials|board|records|credits|controls|code|training
+			df.shell.debug_open.call_deferred(String(args.shell))
 		if args.has("dfsky"):     # force a weather look: morning, rain, storm, eruption, impact, night
 			df.weather.set_preset(String(args.dfsky), true)
 			df._update_camera(0.0)

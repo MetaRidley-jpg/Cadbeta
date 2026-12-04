@@ -3,7 +3,7 @@
 # usage: bash tools/run_tests.sh            all suites, in parallel (fast)
 #        bash tools/run_tests.sh rules df   only these suites (names below)
 #        SERIAL=1 bash tools/run_tests.sh   one at a time (cleaner timings)
-#        CI=1 bash tools/run_tests.sh       only the CI gate (rules, df, touch)
+#        CI=1 bash tools/run_tests.sh       only the CI gate (rules, df, touch, shell)
 # Logs: build/test-logs/<name>.log  (look there when a suite fails)
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -16,8 +16,9 @@ ui|ui_smoke|8000|ALL PASSED
 cards|cards_test|8000|passed, 0 failed
 pool|pool_test|8000|passed, 0 failed
 chal|challenges_test|8000|passed, 0 failed
-holdem|holdem_test|8000|passed, 0 failed"
-[ -n "${CI:-}" ] && SUITES="$(echo "$SUITES" | grep -E '^(rules|df|touch)\|')"
+holdem|holdem_test|8000|passed, 0 failed
+shell|shell_test|30000|passed, 0 failed"
+[ -n "${CI:-}" ] && SUITES="$(echo "$SUITES" | grep -E '^(rules|df|touch|shell)\|')"
 if [ $# -gt 0 ]; then
   pat="^($(IFS='|'; echo "$*"))\|"
   SUITES="$(echo "$SUITES" | grep -E "$pat")"

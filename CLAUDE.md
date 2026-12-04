@@ -23,6 +23,7 @@ Read this first. Then `docs/build-log.md` (what was built, slice by slice) and `
 
 ## Current mode (T, 2026-11-29): FINISH THE DOGFIGHT (1.0)
 - The goal is Dogfight 1.0: `docs/dogfight-1.0.md` (the finish line, build order, SOFT FREEZE, parking lot). Build the 1.0 list in order. Small ideas (< ~1 h) may go in; big new ideas go to the parking lot unless T says they replace a 1.0 item. Every report says which 1.0 item it moved. Bosses: gunship (0), Queen (1), THE MILLSTONE (2), T's SNAKE DRAGON (3, `DfDragon`, `docs/snake-dragon.md`). All 4 built. A RUN = all 4 bases + all 4 portals (`DfGame.bases_down / portals_done / run_complete`), nothing carries over. T's art comes LAST.
+- The SHELL is built (2026-12-04, `docs/shell.md`): boot -> splash -> title with attract demos -> menu -> run -> pause / run over / RUN CLEAR! -> initials -> board. Catching the prism wins the run (`VICTORY_AT_HARD`) until the final boss (1.0 item 6) exists.
 
 ## Mode details (T, 2026-11-28)
 - **Cadavire is disconnected** (`Game.cadavire_on = false`) and the app **boots into the dogfight** (`Game.dogfight_focus`). The text box is RADIO (`Game.radio_say`). The portrait slot shows T's mute pilot (`DfPilotPortrait`, art slots in `art/pilot/`); the laser meter is T's katana under the bars (`DfSheathMeter`: no plate, dark blade lights up as it charges, thin glint when ready). Do not delete her code. `--tycoon` opens the old screens.
@@ -41,14 +42,14 @@ Read this first. Then `docs/build-log.md` (what was built, slice by slice) and `
 `bash tools/setup_godot.sh` — installs Godot 4.7.2 + web templates + xvfb / rsvg / ffmpeg / Pillow, then imports. In a Claude Code cloud session it runs by itself (SessionStart hook in `.claude/settings.json`), without the web templates (~1 GB; only a local web export needs them). If `godot` is not found after it ran, use `~/godot/godot` or `export PATH="$HOME/.local/bin:$PATH"`.
 
 ## Tests (run before every push)
-**One command: `bash tools/run_tests.sh`** — runs all 8 suites in parallel (~20 s), prints a PASS/FAIL table, exits 1 on any failure. Logs: `build/test-logs/<name>.log`. Pick suites: `bash tools/run_tests.sh rules df`. CI gate only: `CI=1 bash tools/run_tests.sh`. Timings: `SERIAL=1`. A broken suite is killed after 120 s.
+**One command: `bash tools/run_tests.sh`** — runs all 9 suites in parallel (~20 s), prints a PASS/FAIL table, exits 1 on any failure. Logs: `build/test-logs/<name>.log`. Pick suites: `bash tools/run_tests.sh rules df`. CI gate only: `CI=1 bash tools/run_tests.sh`. Timings: `SERIAL=1`. A broken suite is killed after 120 s.
 
 Suites (name: scene, about how many checks). A pass prints `N passed, 0 failed` (ui: `ALL PASSED`).
-`rules` test_runner 366 · `df` dogfight_test 498 · `touch` touch_test 27 · `ui` ui_smoke · `cards` cards_test 57 · `pool` pool_test 19 · `chal` challenges_test 116 · `holdem` holdem_test 54 (seeded: the same hands every run).
+`rules` test_runner 366 · `df` dogfight_test 498 · `touch` touch_test 27 · `ui` ui_smoke · `cards` cards_test 57 · `pool` pool_test 19 · `chal` challenges_test 116 · `holdem` holdem_test 54 (seeded: the same hands every run) · `shell` shell_test 113.
 - To add a suite: add one line to `SUITES` in `tools/run_tests.sh`.
 - cards_test prints one harmless "Drawing is only allowed inside _draw" error: the test times `_draw_room()` directly.
 - One suite by hand: `godot --headless --path . res://tests/<scene>.tscn --quit-after 30000 -- --fresh`.
-- `tests/holdem_stress.tscn` is optional and slow. CI gate (`.github/workflows/web.yml`): `CI=1 bash tools/run_tests.sh` (rules + df + touch).
+- `tests/holdem_stress.tscn` is optional and slow. CI gate (`.github/workflows/web.yml`): `CI=1 bash tools/run_tests.sh` (rules + df + touch + shell).
 
 ## Record screenshots / video
 ```
@@ -61,6 +62,7 @@ Useful ARGS:
 - Cards: `--dfcards=lance,flare` (hold cards), `--dfpick[=3]` (the pick screen). Demo `cards`.
 - Run end: `--dfrun` (all bases + portals: the RAINBOW GATE opens, `docs/rainbow-gate.md`). Demo `rainbow`.
 - HUD: `--safel=N` (fake a left notch; markers must stay on targets), `--dfko=N` (T's KO combo badge at count N, `DfKoBadge`, `docs/ko-badge.md`), `--dfhurt=hp,shield` (T's bar states), `--dfhex` (hex panel with some progress). WIDE HUD (PC + phone, T 2026-11-30: widescreen first, no vertical) = bottom centre [minimap | `DfHexPanel`] (`WIDE_MAP_K` 1.93) / katana / bars (1/4 width). Tall phone fallback: katana / bars / [map | hex]. Touch buttons `DfControls.ui_scale` 1.3 wide / 0.8 tall, none on PC (`touch_ui()`). Upright real phone = TURN YOUR PHONE cover + pause.
+- SHELL (`docs/shell.md`): `--dogfight --shell=NAME` (menu title board_attract pause training over victory initials board credits settings records controls code), `--dfboard` (sample board), `--nosplash`, `--nofocuspause`, `--title` (boot the shell with `--dogfight`; never with `--shell=`). A plain boot = splash -> title with attract demos.
 - UI: `--tab=N`, `--playopts`, `--fever`, `--marrow=N`, `--memlog` (MEM lines), `--phone`.
 - Cards: `--holdem --hebuy=5 --heauto --fast`, `--cards --bjauto`.
 - Full list: `grep -rhoE 'args\.has\("[a-z_]+"\)' scripts/`.
@@ -96,6 +98,9 @@ Useful ARGS:
 - **The warp track is GEOMETRY** (`DfRender._draw_warp_track`, sorted at INF = the floor), not a shader tube: the path BENDS, and a shader tube can only follow a straight axis. The shader draws only the vortex sky (`seg_floor` 5).
 - **Rail camera at high speed:** the camera carries along with the jet before it smooths (`_cam_prev_player`); without it, it lags v/k m behind (a tiny jet in the 3x warp).
 - **Draw-list sort:** packed keys (native), not `sort_custom` with a lambda. Contrails: one item per run.
+- **The SHELL (`DfShell`, `docs/shell.md`):** DfGame has NO class_name (type it `Node`). The UI is 1280 units tall; the shell draws at U = 2 on touch and lays out in `dsize()` units. Pause is `DfGame.paused` (not a tree pause). `_fit_pixel_hud()` runs first in `DfGame._process` (a pause in frame 1 drew 3x zoomed). A real `start()` resets `Game.radio_quiet` and closes the shell; attract demos set `attract` before `start()`.
+- **Match keys in DfRender `_draw_units` must be unique:** a duplicate key silently sends items to the first branch ("spark" did).
+- **Phone frames:** a temporary `override.cfg` with ONLY `window_width_override` / `window_height_override` (1280x592) + `--phone`. Changing `viewport_*` changes the UI base and gives a wrong, 2x-too-big layout. Delete the file after; never commit it.
 - **Draw call count:** the card room crashed iPhone Safari at ~14k draw calls; batch with `RenderingServer.canvas_item_add_triangle_array`.
 
 ## Open work (see docs/todo.md)

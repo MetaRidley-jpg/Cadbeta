@@ -1,0 +1,68 @@
+# The shell: title, menus, pause, run end, records (DfShell)
+
+T (2026-12-03): "Dogfight and yes focus on container items" + "Make a long list with me first".
+T (2026-12-03), on the list: "High impact Demos should play on title screen yes all of the above high score board with 3 initials, top 3 are stylized bronze silver golds tell me when you're done thanks".
+
+The dogfight is the product. The shell is everything around a run: boot, title, menus, pause, settings, run end, records and saves.
+Code: `scripts/dogfight/df_shell.gd` (`DfShell`), `scripts/dogfight/df_records.gd` (`DfRecords`), `scripts/dogfight/df_dither.gdshader`. Test: `tests/shell_test.tscn` (113 checks).
+
+## Shape
+- `DfShell` is one Control in DfGame's pixel HUD layer (`hud_vp`, 1/3 res). All screens are custom `_draw` in the pixel font. No Godot widgets (except a hidden LineEdit for paste on the SAVE CODE screen).
+- **Scale:** the UI is 1280 units tall (PC ~2275 x 1280, phone landscape ~2767 x 1280). On touch the shell draws at `U = 2` (`DfControls.touch_ui()`), so rows are ~66 phone px tall. Layout uses design units = size / U (`dsize()`). Whole numbers only: the pixel grid holds.
+- **Pause = `DfGame.paused`.** `_process` stops the game clock and the renderer. It is NOT a tree pause (the shell must still run). The rotate cover in main still uses a tree pause and also calls `shell.auto_pause()`.
+- **Screens** (`scr`): splash, title (sub: press | menu | board), pause, settings, controls, code, confirm, records, credits, over, victory, initials, board.
+- **Input:** keys, game pad (buttons + stick latch), mouse and touch on every screen (`_input`, `_gui_input`, a 150 ms de-duplicate so a touch is not also a mouse click).
+
+## The 42 items (T's list, all built)
+| | Item | Where |
+|---|---|---|
+| A1-6 | Boot splash ("METARIDLEY PRESENTS", 1.8 s), title with the logo, PRESS ANY KEY, menu (CONTINUE / FLY / START ZONE / RECORDS / SETTINGS / CREDITS), attract demos behind the title | `boot`, `open_title`, `_attract_next` |
+| A5 | **Attract demos** (T: "High impact Demos should play on title screen"): dragon, bossko (KO replay), warp + prism, rings, mill, queen_attack, rainbow, volcano. 13 s each, silent, no HUD, no radio, no records. After every 2 demos the board shows for 7 s (BEST PILOTS) | `ATTRACT`, `DfGame.attract_run` |
+| A4 | Placeholder logo from our pixel font (sunset bands, sheared). **T's art slot:** replace `art/ui/title_logo.png` (any size; drawn at whole-number scale) | `tools/ui/make_title_logo.py` |
+| B7-12 | Pause: II button / Esc / P / pad Start. RESUME, SKIP TRAINING (only in training), SETTINGS, RESTART RUN (asks), QUIT TO TITLE (asks, keeps the save). Auto-pause on focus loss, phone lock, tab switch. The run panel: time, score, bases, portals, waves, KOs, cards, allies | `open_pause`, `_draw_pause` |
+| C13-25 | Settings (2 columns): SOUND + MUSIC bars (0-10, real audio buses), ASSIST, KO REPLAYS, INVERT PITCH, SHOW FPS, VIBRATION, BUTTON SIZE (S/M/L), BUTTONS ON (left/right swap), SCREEN SHAKE (off/low/full), FLASHES (low/mid/full), PLAY TRAINING, CONTROLS (key / pad / touch table), SAVE CODE, RESET SAVE (asks), BACK | `SET_ROWS`, `Game.df_set` |
+| D26-28 | First-run training (6 steps: steer, climb, boost, drift, spin, laser at a frozen drone; skip in pause). "RUN N" card at the start. START ZONE choice after the first clear | `DfGame.tut_*`, `begin_run` |
+| E29-34 | RUN OVER screen (stats, best ace down or the ace who shot you down, NEW BEST flags). Victory: RUN CLEAR! (rainbow) + a medal by time, then credits, then initials / board. Board: FLY AGAIN / TITLE | `_draw_over`, `_on_victory` |
+| E (T) | **High score board, 3 initials, top 3 in gold / silver / bronze** (T's ask): 10 rows; the top 3 rows are banded metal plates with a pixel medal; your new row has a yellow frame. Initials: up / down per slot, or type, or tap the arrows. Last initials are remembered | `_draw_board`, `_draw_initials` |
+| F35-37 | Records screen (board + runs, clears, best time / score / wave, aces beaten, medals, nemeses). **Mid-run checkpoint** + CONTINUE. **Save code** (copy / paste a text backup) | `DfRecords.snapshot / apply`, `export_code` |
+| G38-42 | Dither wipe between screens, menu sounds (ui_move / ui_ok / ui_back), all inputs on all menus, a dark boot splash, the tycoon-cut measure (below) | |
+
+## Knobs
+- `DfShell`: `ATTRACT` (demo list), `ATTRACT_T` 13 s, `ATTRACT_BOARD` 2 (the board after every N demos), `BOARD_SHOW_T` 7 s, `MENU_IDLE_T` 30 s (menu falls back to the title), `SPLASH_T` 1.8, `WIPE_T` 0.42, `INPUT_DELAY` 0.18, `ROW_H` 66.
+- `DfRecords`: `BOARD_N` 10, **`GOLD_T` 20:00, `SILVER_T` 35:00** (guesses; T tunes after real runs), `SNAP_V` 1.
+- `DfGame`: `VICTORY_AT_HARD` = true (catching the prism wins the run **until the final boss exists**, 1.0 item 6), `SHAKE_K`, `FLASH_K`, `btn_k()`, `PAD_DEAD` 0.2, `ATTRACT_SEED` 5.
+- Board order: score, then the win flag, then time.
+
+## The checkpoint (mid-run save)
+- Keeps: world seed, run number, bases, portals, cards, boss flags, score, kills, KOs, waves, time, HP, shield, allies, aces, position, heading.
+- Saved on: a wave start, a base taken, a portal cleared, a card pick, pause, focus loss, web `visibilitychange` / `pagehide`.
+- Cleared on: run over, victory. QUIT TO TITLE keeps it (CONTINUE on the menu).
+- **It is progress only:** live enemies and a boss mid-fight are not saved. A reload starts the next wave.
+
+## Save code
+`"CDV1:" + base64(deflate(JSON of the save))`. The import checks the text (regex + length) before it decodes. Safari can delete web storage after 7 days away: the code is the backup.
+
+## Tycoon cut (item 42, measured, not done)
+- Tycoon-only files: scripts ~0.35 MB of source, gallery + card-table art ~0.1 MB imported. Total ~0.5 MB.
+- The web download is mostly the engine (`index.wasm`, tens of MB). Cutting the tycoon saves ~1%. **Recommendation: do not cut it for size.** A bigger gain (not measured): a custom engine build without 3D.
+
+## Debug flags
+`--dogfight --shell=NAME` (menu, title, board_attract, pause, training, over, victory, initials, board, credits, settings, records, controls, code), `--dfboard` (a sample board), `--title` (boot the shell with `--dogfight`), `--nosplash`, `--nofocuspause`.
+Do not combine `--shell=` with `--title`: the boot runs after `debug_open` and covers it.
+
+## Fixes found on frames
+- An empty board showed plain rows: the top 3 plates now always show (the style is the first thing you see).
+- The board on the title covered the logo: wide screens put the logo left and the board right; a phone shows the board alone.
+- Your own row was orange (read as bronze): now a yellow frame.
+- Big initials lost their lower half (the bevel was as wide as the stroke): a 1 px bevel.
+- Phone: the victory and controls screens overflowed (640 design units tall): compact spacing.
+- An old renderer bug: two draw items shared the key "spark", so hit sparks went to the prism-sparkle draw (25 script errors in attract). The prism key is now "pspark".
+- A real match never starts under a shell screen (`DfGame.start()` clears the quiet radio and closes the shell).
+
+## Risks (hostile audit)
+- No real phone test yet of the menus, touch sizes, Safari focus / pagehide events, or the iOS clipboard (the paste field is the fallback).
+- The medal times are guesses. A run is long (4 bases + 4 portals + warp): real times may all be bronze.
+- The checkpoint is progress only: quitting mid-boss gives the boss back at full HP. Players can see this as lost progress.
+- `VICTORY_AT_HARD` makes the prism the ending. When the final boss is built, move `_win()` there.
+- The board is local only (per device, per browser). No server, no cheating defence, no sync.
+- Attract demos run the full renderer on the title: the same cost as play on a phone.

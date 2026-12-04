@@ -1,0 +1,1528 @@
+class_name DfShell
+extends Control
+## THE SHELL (docs/shell.md): everything round the flying. T (2026-12-04): "High impact Demos
+## should play on title screen yes all of the above high score board with 3 initials, top 3 are
+## stylized bronze silver golds". Screens: SPLASH -> TITLE (attract demos play behind it) ->
+## a run -> PAUSE (button / Esc / P / pad Start / the app loses focus) -> RUN OVER or VICTORY ->
+## 3 INITIALS -> the HIGH SCORE BOARD. Also SETTINGS, CONTROLS, SAVE CODE, RECORDS, CREDITS.
+##
+## It lives in DfGame's pixel HUD layer (DfPix): 1 shell pixel = 1 world pixel, the pixel font,
+## chunky panels, Bayer-dither fades (df_dither.gdshader). Layout in UI units (720 tall).
+## Input: touch, mouse, keys (arrows / WASD, Enter / Space, Esc / Backspace) and a pad (d-pad /
+## left stick, A, B, Start) on every screen. The world does not pause the tree: DfGame.paused
+## stops the game clock.
+
+const PX := DfPix.PX
+# ---- the palette (the HUD's): dark ink panels, cream text, yellow / orange highlight
+const INK := Color("12101a")
+const PANEL := Color("1d1a2e")
+const PANEL_HI := Color("2a2640")
+const EDGE := Color("4a4466")
+const CREAM := Color("e8dcc0")
+const DIM := Color("8a84a8")
+const YEL := Color("ffe14a")
+const ORANGE := Color("f26a1b")
+const CYAN := Color("39f3ff")
+const RED := Color("ff3b4f")
+const GREEN := Color("5cff8a")
+## Metal bands for the top 3 (T: "top 3 are stylized bronze silver golds"): light, mid, dark, deep.
+const GOLD := [Color("fff6b0"), Color("ffd23a"), Color("c98a0e"), Color("6e4304")]
+const SILVER := [Color("ffffff"), Color("cfd8e6"), Color("8c98ac"), Color("4a5266")]
+const BRONZE := [Color("ffd2a8"), Color("e0894a"), Color("9e5228"), Color("552a12")]
+const RAINBOW := [Color("ff3b4f"), Color("ff9a2e"), Color("ffe14a"), Color("5cff8a"), Color("39f3ff"), Color("b48cff")]
+
+## ATTRACT MODE (T: "High impact Demos should play on title screen"): the scripted demos, one
+## after another, silent, no records. ATTRACT_T s each; the board shows every ATTRACT_BOARD demos.
+const ATTRACT := ["dragon", "bossko", "warp", "rings", "mill", "queen_attack", "rainbow", "volcano"]
+const ATTRACT_T := 13.0
+const ATTRACT_BOARD := 2
+const BOARD_SHOW_T := 7.0
+const MENU_IDLE_T := 30.0            # the title menu goes back to "press start" after this
+const SPLASH_T := 1.8
+const WIPE_T := 0.42                 # the pixel wipe: in, swap, out
+const INPUT_DELAY := 0.18            # a new screen ignores input this long (one tap = one action)
+const ROW_H := 66.0                  # a menu row (a thumb on the phone: ~36 px)
+const CRED_SPEED := 46.0             # credits scroll, UI units / s (held = x6)
+const ZONE_NAMES := ["ISLANDS", "ALIEN HIVE", "SKY ISLES", "ZONE 4"]
+
+var game: Node                       # DfGame (the dogfight scene script has no class_name)
+var scr := ""                        # "" = playing; splash title pause settings controls code confirm records credits over initials board victory
+var sub := ""                        # title: press | menu | board
+var sel := 0
+var items: Array = []                # {id, text, kind: btn | val | bar | up | dn, r: Rect2, val, slot}
+var t := 0.0                         # real s on this screen
+var _ret := ""                       # where settings / controls / code / records / credits go back to
+var _confirm := {}                   # {title, text, yes: Callable, no: Callable}
+var _toast := ""
+var _toast_t := 0.0
+var _last_tap := 0
+var _pad_latch := Vector2.ZERO
+var _held_fast := false
+# the wipe + the dim (Bayer dither)
+var _wipe: ColorRect
+var _dim: ColorRect
+var _wipe_t := -1.0
+var _wipe_fn: Callable
+var _wipe_fired := false
+var _dim_a := 0.0
+# attract
+var _att_i := 0
+var _att_t := 0.0
+var _att_n := 0
+var _idle := 0.0
+# run end
+var end := {}                        # DfGame.last_end
+var _ini := "AAA"
+var _ini_i := 0
+var board_hi := -1                   # the row you just made (it blinks)
+var _after_credits := ""
+var _cred: PackedStringArray = []
+var _cred_y := 0.0
+var _code_edit: LineEdit
+var _logo: Texture2D = null
+## THE SHELL SCALE: touch screens draw everything at 2x (one canvas transform: a 2x step keeps
+## every pixel on the grid). The UI is 1280 units tall on PC and phone; on an iPhone held
+## sideways 1 unit is ~0.3 css px, so a 1x 66-unit row would be ~20 px (too small for a thumb).
+## Layout and input work in DESIGN units = UI units / U.
+var U := 1.0
+func dsize() -> Vector2:
+	return size / U
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	var sh: Shader = load("res://scripts/dogfight/df_dither.gdshader")
+	_dim = ColorRect.new()                         # a FLAT dim in 10% steps (a dither over a moving world read as a screen door)
+	_dim.color = Color(INK, 0.0)
+	_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_dim.show_behind_parent = true                 # under the shell's own drawing
+	add_child(_dim)
+	_wipe = ColorRect.new()
+	_wipe.material = ShaderMaterial.new()
+	(_wipe.material as ShaderMaterial).shader = sh
+	(_wipe.material as ShaderMaterial).set_shader_parameter("sweep", 0.6)
+	_wipe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wipe.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_wipe.z_index = 10
+	_wipe.visible = false
+	add_child(_wipe)
+	_code_edit = LineEdit.new()
+	_code_edit.visible = false
+	_code_edit.placeholder_text = "PASTE A SAVE CODE HERE"
+	_code_edit.add_theme_font_override("font", DfPix.font())
+	_code_edit.add_theme_font_size_override("font_size", DfPix.size(27))
+	add_child(_code_edit)
+	if ResourceLoader.exists("res://art/ui/title_logo.png"):
+		_logo = load("res://art/ui/title_logo.png")
+	game.finished.connect(_on_finished)
+	game.checkpoint.connect(save_checkpoint)
+	game.victory.connect(_on_victory)
+	_web_hooks()
+
+# =====================================================================
+# Flow
+# =====================================================================
+## The real boot (main.gd): the splash, then the title with the attract demos.
+func boot(splash := true) -> void:
+	_att_i = 0
+	_attract_next()
+	if splash:
+		_open("splash")
+	else:
+		open_title()
+
+func open_title(menu := false) -> void:
+	if not game.attract:
+		_attract_next()
+	_open("title")
+	sub = "menu" if menu else "press"
+	_idle = 0.0
+	if menu:
+		sel = 0
+
+func covering() -> bool:             # the radio pop-up hides while a screen is up
+	return scr != ""
+
+func playing_run() -> bool:
+	return game.demo == "" and not game.attract and game.state in ["intro", "wave", "break", "crash", "replay"] and game.world != null
+
+func open_pause() -> void:
+	if scr != "" or not playing_run() or game.paused:
+		return
+	game.paused = true
+	game.controls.release_all()
+	Sfx.stop_loops()
+	save_checkpoint()
+	_open("pause")
+	Sfx.play("ui_back", -6.0, 0.0)
+
+## Lost focus (a call, the lock button, another app or tab): pause + save the checkpoint.
+func auto_pause() -> void:
+	if scr == "" and playing_run():
+		open_pause()
+	elif playing_run():
+		save_checkpoint()
+
+func resume() -> void:
+	game.paused = false
+	game._tick_acc = 0.0
+	_close()
+
+func _open(name: String) -> void:
+	scr = name
+	t = 0.0
+	sel = 0
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	if game.controls != null:
+		game.controls.release_all()
+		game.controls.enabled = false
+	_code_edit.visible = false
+	Game.radio_quiet = true
+	_build()
+	queue_redraw()
+
+func _close() -> void:
+	scr = ""
+	sub = ""
+	items = []
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_code_edit.visible = false
+	Game.radio_quiet = false
+	if game.controls != null:
+		game.controls.enabled = game.state != "crash" and game.state != "over"
+	queue_redraw()
+
+## The pixel wipe: cover -> fn() -> uncover.
+func wipe_to(fn: Callable) -> void:
+	if _wipe_t >= 0.0:
+		return
+	_wipe_t = 0.0
+	_wipe_fn = fn
+	_wipe_fired = false
+	_wipe.visible = true
+
+func _begin_run(snap: Dictionary) -> void:
+	wipe_to(func() -> void:
+		Game.sfx_attract_mute = false
+		_close()
+		game.begin_run(snap))
+
+func _to_title(menu := true) -> void:
+	wipe_to(func() -> void:
+		game.paused = false
+		open_title(menu))
+
+# ---------------------------------------------------------------- attract mode
+func _attract_next() -> void:
+	var name: String = ATTRACT[_att_i % ATTRACT.size()]
+	_att_i += 1
+	_att_n += 1
+	_att_t = 0.0
+	game.attract_run(name)
+
+# ---------------------------------------------------------------- the checkpoint (DfRecords)
+func save_checkpoint() -> void:
+	if not playing_run() or game.state == "crash" or game.won:
+		return
+	Game.df_run_save = DfRecords.snapshot(game)
+	if Game.autosave_enabled:
+		Game.save_game()
+
+# ---------------------------------------------------------------- run end
+func _on_finished(_txt: String) -> void:
+	if not Game.dogfight_focus:
+		return                               # the old minigame path: main.gd's popup
+	if game.attract:
+		_attract_next()                      # a demo ended (bossko: the KO): the next one
+		return
+	if game.demo != "":
+		return
+	end = game.last_end.duplicate()
+	if Game.autosave_enabled:
+		Game.save_game()
+	_open("over")
+
+func _on_victory() -> void:
+	if not Game.dogfight_focus:
+		return
+	end = game.last_end.duplicate()
+	var medal := DfRecords.medal_for(float(end.get("time", 0.0)))
+	end["medal"] = medal
+	Game.df_clears += 1
+	Game.df_medals[medal] = int(Game.df_medals.get(medal, 0)) + 1
+	if Game.df_best_time <= 0.0 or float(end.time) < Game.df_best_time:
+		Game.df_best_time = float(end.time)
+		end["best_time"] = true
+	if Game.autosave_enabled:
+		Game.save_game()
+	wipe_to(func() -> void: _open("victory"))
+
+func _after_stats() -> void:
+	if DfRecords.qualifies(int(end.get("score", 0))):
+		_ini = Game.df_last_ini
+		_ini_i = 0
+		_open("initials")
+	else:
+		board_hi = -1
+		_open("board")
+
+func _submit_initials() -> void:
+	_ini = DfRecords.clean_ini(_ini)
+	Game.df_last_ini = _ini
+	board_hi = DfRecords.insert({"i": _ini, "s": int(end.get("score", 0)), "p": int(end.get("progress", 0)),
+		"t": float(end.get("time", 0.0)), "win": bool(end.get("win", false)), "d": int(Time.get_unix_time_from_system())})
+	if Game.autosave_enabled:
+		Game.save_game()
+	Sfx.play("win", -4.0, 0.0)
+	_open("board")
+
+# =====================================================================
+# Per frame
+# =====================================================================
+func _process(delta: float) -> void:
+	var d := delta / maxf(Engine.time_scale, 0.01)          # real time: the KO slow-mo must not slow menus
+	U = 2.0 if DfControls.touch_ui() else 1.0
+	t += d
+	_toast_t = maxf(0.0, _toast_t - d)
+	if _wipe_t >= 0.0:
+		_wipe_t += d
+		var k := _wipe_t / WIPE_T
+		var amt := clampf(k * 2.0, 0.0, 1.0) if k < 0.5 else clampf(2.0 - k * 2.0, 0.0, 1.0)
+		if k >= 0.5 and not _wipe_fired:
+			_wipe_fired = true
+			if _wipe_fn.is_valid():
+				_wipe_fn.call()
+		(_wipe.material as ShaderMaterial).set_shader_parameter("amount", amt)
+		if k >= 1.0:
+			_wipe_t = -1.0
+			_wipe.visible = false
+	# the dim: a dither over the world (pause / end screens); the title keeps the demo bright
+	var want_dim := 0.0
+	match scr:
+		"pause", "settings", "controls", "code", "confirm":
+			want_dim = 0.6
+		"records", "over", "initials", "board", "victory":
+			want_dim = 0.7
+		"credits":
+			want_dim = 0.85
+		"splash":
+			want_dim = 1.0
+		"title":
+			want_dim = 0.6 if sub == "board" else (0.3 if sub == "menu" else 0.0)
+	_dim_a = move_toward(_dim_a, want_dim, d * 3.0)
+	_dim.color = Color(INK, snappedf(_dim_a, 0.1))
+	_dim.visible = _dim_a > 0.04
+	# the HUD: on in play and under PAUSE (and its settings); off on the title and the end screens
+	var show_hud: bool = not game.attract and (scr == "" or scr == "pause" or (_ret == "pause" and scr in ["settings", "controls", "code", "confirm"]))
+	if game.hud.visible != show_hud:
+		game.hud.visible = show_hud
+	match scr:
+		"splash":
+			if t > SPLASH_T:
+				_splash_done()
+		"title":
+			_att_t += d
+			if _att_t > ATTRACT_T and _wipe_t < 0.0:
+				wipe_to(_attract_next)
+				_att_t = -10.0
+			if sub == "press" and _att_n % (ATTRACT_BOARD + 1) == 0 and _att_t >= 0.0:
+				sub = "board"
+				t = 0.0
+			elif sub == "board" and t > BOARD_SHOW_T:
+				sub = "press"
+				_att_n += 1
+			if sub == "menu":
+				_idle += d
+				if _idle > MENU_IDLE_T:
+					sub = "press"
+					_build()
+		"credits":
+			_cred_y += CRED_SPEED * d * (6.0 if _held_fast else 1.0)
+			if _cred_y > _cred_h() + dsize().y * 0.5:
+				_credits_done()
+		"pause":
+			if game.player != null and not game.paused:
+				game.paused = true
+	if scr != "" or _toast_t > 0.0 or (game.tut_on and game.state != "over"):
+		_build()
+		queue_redraw()
+	_code_edit_layout()
+
+func _splash_done() -> void:
+	if scr == "splash":
+		wipe_to(func() -> void: open_title())
+		scr = "splash_out"
+
+# =====================================================================
+# Items (the menu rows of each screen)
+# =====================================================================
+func _btn(id: String, text: String, r: Rect2, kind := "btn") -> Dictionary:
+	return {"id": id, "text": text, "kind": kind, "r": r, "val": "", "slot": -1}
+
+func _column(ids: Array, texts: Array, cx: float, top: float, w: float, h := ROW_H, gap := 8.0) -> Array:
+	var out: Array = []
+	for i in ids.size():
+		out.append(_btn(ids[i], texts[i], _snap_r(Rect2(cx - w * 0.5, top + i * (h + gap), w, h))))
+	return out
+
+func _build() -> void:
+	var W := dsize().x
+	var H := dsize().y
+	var keep := sel
+	items = []
+	match scr:
+		"title":
+			if sub == "menu":
+				var ids: Array = []
+				var tx: Array = []
+				if DfRecords.valid(Game.df_run_save):
+					ids.append("continue")
+					tx.append("CONTINUE RUN %d" % int(Game.df_run_save.get("run", 0)))
+				ids.append_array(["fly"])
+				tx.append_array(["FLY"])
+				if Game.df_clears > 0:
+					ids.append("zone")
+					tx.append("START: %s" % ZONE_NAMES[clampi(int(Game.dset("zone")), 0, 3)])
+				ids.append_array(["records", "settings", "credits"])
+				tx.append_array(["RECORDS", "SETTINGS", "CREDITS"])
+				var top := H * 0.36
+				items = _column(ids, tx, W * 0.5, top, 480.0, minf(ROW_H, (H - top - 30.0) / ids.size() - 8.0))
+				for it in items:
+					if it.id == "zone":
+						it.kind = "val"
+		"pause":
+			var pid := ["resume", "settings", "restart", "quit"]
+			var ptx := ["RESUME", "SETTINGS", "RESTART RUN", "QUIT TO TITLE"]
+			if game.tut_on:
+				pid.insert(1, "skip")
+				ptx.insert(1, "SKIP TRAINING")
+			items = _column(pid, ptx, _left_x() + 230.0, H * 0.1 + 100.0, 420.0, minf(ROW_H, (H * 0.74 - 100.0) / pid.size() - 8.0))
+		"settings":
+			_build_settings(W, H)
+		"controls", "records":
+			items = [_btn("back", "BACK", _snap_r(Rect2(W * 0.5 - 150.0, H - ROW_H - 24.0, 300.0, ROW_H)))]
+		"code":
+			items = _column(["copy", "paste", "load", "back"], ["COPY MY SAVE CODE", "PASTE A CODE", "LOAD THE PASTED CODE", "BACK"],
+				W * 0.5, H * 0.3, 560.0)
+		"confirm":
+			items = [_btn("yes", "YES", _snap_r(Rect2(W * 0.5 - 330.0, H * 0.58, 300.0, ROW_H))),
+				_btn("no", "NO", _snap_r(Rect2(W * 0.5 + 30.0, H * 0.58, 300.0, ROW_H)))]
+			keep = 1 if t < 0.05 else keep              # NO is the safe default
+		"credits":
+			items = [_btn("back", "SKIP", _snap_r(Rect2(W - 220.0 - _safe_r(), 24.0, 190.0, 60.0)))]
+		"over", "victory":
+			items = [_btn("next", "NEXT", _snap_r(Rect2(W * 0.5 - 170.0, H - ROW_H - 30.0, 340.0, ROW_H)))]
+		"initials":
+			var cw := 120.0
+			var x0 := W * 0.5 - cw * 1.5
+			var y0 := H * 0.36
+			for i in 3:
+				var up := _btn("up", "", _snap_r(Rect2(x0 + i * cw + 12.0, y0 - 78.0, cw - 24.0, 66.0)), "up")
+				up.slot = i
+				var dn := _btn("dn", "", _snap_r(Rect2(x0 + i * cw + 12.0, y0 + 132.0, cw - 24.0, 66.0)), "dn")
+				dn.slot = i
+				items.append(up)
+				items.append(dn)
+			items.append(_btn("ok", "OK", _snap_r(Rect2(W * 0.5 - 150.0, H - ROW_H - 30.0, 300.0, ROW_H))))
+			keep = items.size() - 1 if t < 0.05 else keep
+		"board":
+			items = [_btn("again", "FLY AGAIN", _snap_r(Rect2(W * 0.5 - 330.0, H - ROW_H - 24.0, 310.0, ROW_H))),
+				_btn("title", "TITLE", _snap_r(Rect2(W * 0.5 + 20.0, H - ROW_H - 24.0, 310.0, ROW_H)))]
+	sel = clampi(keep, 0, maxi(0, items.size() - 1))
+
+const SET_ROWS := [
+	["sfx", "SOUND", "bar"], ["music", "MUSIC", "bar"], ["assist", "ASSIST", "val"], ["replays", "KO REPLAYS", "val"],
+	["invert", "INVERT PITCH", "val"], ["fps", "SHOW FPS", "val"], ["vibe", "VIBRATION", "val"], ["training", "PLAY TRAINING", "btn"],
+	["btn", "BUTTON SIZE", "val"], ["swap", "BUTTONS ON", "val"], ["shake", "SCREEN SHAKE", "val"], ["flash", "FLASHES", "val"],
+	["controls", "CONTROLS", "btn"], ["code", "SAVE CODE", "btn"], ["reset", "RESET SAVE", "btn"], ["back", "BACK", "btn"],
+]
+
+func _build_settings(W: float, H: float) -> void:
+	var cols := 2
+	var rows := ceili(SET_ROWS.size() / float(cols))
+	var top := 96.0
+	var gap := 6.0
+	var h := minf(ROW_H, (H - top - 20.0) / rows - gap)
+	var cw := minf(600.0, (W - _safe_l() - _safe_r() - 80.0) / cols)
+	var x0 := W * 0.5 - cw * cols * 0.5 - 10.0
+	for i in SET_ROWS.size():
+		var c := i / rows
+		var r := i % rows
+		var row: Array = SET_ROWS[i]
+		var it := _btn(row[0], row[1], _snap_r(Rect2(x0 + c * (cw + 20.0), top + r * (h + gap), cw, h)), row[2])
+		it.val = _set_val(row[0])
+		items.append(it)
+
+func _set_val(id: String) -> String:
+	match id:
+		"sfx", "music":
+			return str(int(Game.dset(id)))
+		"assist":
+			return "ON" if Game.df_assist else "OFF"
+		"replays":
+			return "ON" if Game.df_replays else "OFF"
+		"invert", "fps", "vibe":
+			return "ON" if bool(Game.dset(id)) else "OFF"
+		"btn":
+			return {"S": "SMALL", "M": "MEDIUM", "L": "LARGE"}.get(String(Game.dset("btn")), "MEDIUM")
+		"swap":
+			return "LEFT" if bool(Game.dset("swap")) else "RIGHT"
+		"shake":
+			return ["OFF", "LOW", "FULL"][clampi(int(Game.dset("shake")), 0, 2)]
+		"flash":
+			return ["MIN", "LOW", "FULL"][clampi(int(Game.dset("flash")), 0, 2)]
+	return ""
+
+## Change one setting (dir +1 / -1). Saved at once.
+func _set_step(id: String, dir: int) -> void:
+	match id:
+		"sfx", "music":
+			Game.df_set[id] = clampi(int(Game.dset(id)) + dir, 0, 10)
+			Game.apply_audio()
+		"assist":
+			Game.df_assist = not Game.df_assist
+			if game.player != null:
+				game.player.assist = Game.df_assist
+		"replays":
+			Game.df_replays = not Game.df_replays
+		"invert", "vibe":
+			Game.df_set[id] = not bool(Game.dset(id))
+		"fps":
+			Game.df_set.fps = not bool(Game.dset("fps"))
+			DfProf.on = bool(Game.df_set.fps) or DfProf._detect()
+		"btn":
+			var order := ["S", "M", "L"]
+			Game.df_set.btn = order[posmod(order.find(String(Game.dset("btn"))) + dir, 3)]
+		"swap":
+			Game.df_set.swap = not bool(Game.dset("swap"))
+		"shake", "flash":
+			Game.df_set[id] = posmod(int(Game.dset(id)) + dir, 3)
+		"zone":
+			Game.df_set.zone = posmod(int(Game.dset("zone")) + dir, 4)
+	if Game.autosave_enabled:
+		Game.save_game()
+
+# =====================================================================
+# Actions
+# =====================================================================
+func _activate(i: int, dir := 1) -> void:
+	if i < 0 or i >= items.size():
+		return
+	var it: Dictionary = items[i]
+	var id: String = it.id
+	Sfx.play("ui_ok", -6.0, 0.0)
+	match scr:
+		"title":
+			match id:
+				"continue":
+					_begin_run(Game.df_run_save)
+				"fly":
+					if DfRecords.valid(Game.df_run_save):
+						_ask("NEW RUN?", "YOUR SAVED RUN %d IS LOST." % int(Game.df_run_save.get("run", 0)), func() -> void:
+							Game.df_run_save = {}
+							_begin_run({}), func() -> void: open_title(true))
+					else:
+						_begin_run({})
+				"zone":
+					_set_step("zone", dir)
+				"records":
+					_ret = "title"
+					_open("records")
+				"settings":
+					_ret = "title"
+					_open("settings")
+				"credits":
+					_after_credits = "title"
+					_open_credits()
+		"pause":
+			match id:
+				"resume":
+					resume()
+				"skip":
+					game.tut_skip()
+					resume()
+				"settings":
+					_ret = "pause"
+					_open("settings")
+				"restart":
+					_ask("RESTART?", "THIS RUN IS LOST.", func() -> void:
+						Game.df_run_save = {}
+						game.paused = false
+						_begin_run({}), func() -> void: _open("pause"))
+				"quit":
+					_ask("QUIT TO TITLE?", "YOUR RUN IS SAVED: CONTINUE IT FROM THE TITLE.", func() -> void:
+						save_checkpoint()
+						game.paused = false
+						Game.minigame_active = false
+						_to_title(true), func() -> void: _open("pause"))
+		"settings":
+			match id:
+				"back":
+					_back()
+				"controls":
+					_open("controls")
+				"code":
+					_open("code")
+				"training":
+					Game.df_tut_done = false
+					if Game.autosave_enabled:
+						Game.save_game()
+					toast("TRAINING PLAYS ON YOUR NEXT RUN")
+				"reset":
+					_ask("RESET SAVE?", "ALL RECORDS, ACES, MEDALS AND SETTINGS ARE DELETED.", _reset_save, func() -> void: _open("settings"))
+				_:
+					_set_step(id, dir)
+		"controls", "records":
+			_back()
+		"code":
+			match id:
+				"copy":
+					var code := export_code()
+					DisplayServer.clipboard_set(code)
+					_code_edit.text = code
+					_code_edit.visible = true
+					toast("COPIED (OR SELECT THE TEXT AND COPY IT)")
+				"paste":
+					_code_edit.text = ""
+					_code_edit.visible = true
+					_code_edit.grab_focus()
+				"load":
+					if import_code(_code_edit.text):
+						toast("SAVE LOADED")
+						get_tree().reload_current_scene.call_deferred()
+					else:
+						toast("THAT CODE DOES NOT WORK")
+				"back":
+					_back()
+		"confirm":
+			var fn: Callable = _confirm.yes if id == "yes" else _confirm.no
+			if fn.is_valid():
+				fn.call()
+		"credits":
+			_credits_done()
+		"over":
+			_after_stats()
+		"victory":
+			_after_credits = "initials"
+			_open_credits()
+		"initials":
+			match id:
+				"up", "dn":
+					_ini_i = int(it.slot)
+					_ini_letter(1 if id == "up" else -1)
+				"ok":
+					_submit_initials()
+		"board":
+			match id:
+				"again":
+					_begin_run({})
+				"title":
+					_to_title(true)
+
+func _back() -> void:
+	Sfx.play("ui_back", -6.0, 0.0)
+	match scr:
+		"title":
+			if sub == "menu":
+				sub = "press"
+		"pause":
+			resume()
+		"settings", "controls", "code", "records":
+			if scr in ["controls", "code"]:
+				_open("settings")
+			elif _ret == "pause":
+				_open("pause")
+			else:
+				open_title(true)
+		"confirm":
+			var fn: Callable = _confirm.no
+			if fn.is_valid():
+				fn.call()
+		"credits":
+			_credits_done()
+		"initials":
+			_ini_i = maxi(0, _ini_i - 1)
+
+func _ask(title: String, text: String, yes: Callable, no: Callable) -> void:
+	_confirm = {"title": title, "text": text, "yes": yes, "no": no}
+	_open("confirm")
+	sel = 1
+
+func toast(text: String) -> void:
+	_toast = text
+	_toast_t = 2.4
+
+func _ini_letter(dir: int) -> void:
+	var L := DfRecords.LETTERS
+	var chars := _ini.split("")
+	var cur := L.find(chars[_ini_i])
+	chars[_ini_i] = L[posmod(cur + dir, L.length())]
+	_ini = "".join(chars)
+	Sfx.play("tap", -10.0, 0.0)
+
+func _reset_save() -> void:
+	Game.wipe_save()
+	Game.from_dict({})
+	Game.df_run_save = {}
+	Game.save_game()
+	get_tree().reload_current_scene.call_deferred()
+
+## SAVE CODE (Safari can wipe a web save after 7 days without a visit): the whole save as text.
+const CODE_TAG := "CDV1:"
+static func export_code() -> String:
+	var raw := JSON.stringify(Game.to_dict()).to_utf8_buffer()
+	return CODE_TAG + Marshalls.raw_to_base64(raw.compress(FileAccess.COMPRESSION_DEFLATE))
+
+static func import_code(code: String) -> bool:
+	var c := code.strip_edges().replace(" ", "").replace("\n", "")
+	if not c.begins_with(CODE_TAG):
+		return false
+	var b64 := c.trim_prefix(CODE_TAG)
+	var re := RegEx.create_from_string("^[A-Za-z0-9+/]+=*$")
+	if b64.length() % 4 != 0 or re.search(b64) == null:      # not base64: refuse before the engine complains
+		return false
+	var bytes := Marshalls.base64_to_raw(b64)
+	if bytes.is_empty():
+		return false
+	var raw := bytes.decompress_dynamic(8 * 1024 * 1024, FileAccess.COMPRESSION_DEFLATE)
+	var data: Variant = JSON.parse_string(raw.get_string_from_utf8())
+	if not data is Dictionary or not (data as Dictionary).has("v"):
+		return false
+	Game.from_dict(data)
+	Game.save_game()
+	return true
+
+# ---------------------------------------------------------------- credits
+func _open_credits() -> void:
+	_cred = credits_lines(maxi(30, int((dsize().x - 120.0) / 19.0)))
+	_cred_y = 0.0
+	_open("credits")
+
+func _cred_h() -> float:
+	return _cred.size() * 36.0
+
+func _credits_done() -> void:
+	if scr != "credits":
+		return
+	if _after_credits == "initials":
+		_after_credits = ""
+		_after_stats()
+	else:
+		open_title(true)
+
+## The credits + every licence the engine needs (Godot's MIT licence and its third-party parts).
+const CREDITS := [
+	"#CADAVIRE: DOGFIGHT", "",
+	"*DIRECTION, DESIGN AND ART", "METARIDLEY", "",
+	"*CODE", "CLAUDE (ANTHROPIC)", "",
+	"*PIXEL FONT, SOUNDS, SPRITE STACKS", "MADE FOR THIS GAME WITH ITS OWN TOOLS", "",
+	"*ENGINE", "GODOT ENGINE 4 (MIT LICENCE)", "",
+	"#THANK YOU FOR PLAYING", "", "", "",
+	"*(C) 2026 METARIDLEY. ALL RIGHTS RESERVED.", "", "",
+	"#LICENCES", "",
+]
+static func credits_lines(wrap: int) -> PackedStringArray:
+	var out := PackedStringArray()
+	for l in CREDITS:
+		out.append(l)
+	out.append("*GODOT ENGINE")
+	for l in _wrap(Engine.get_license_text(), wrap):
+		out.append(l)
+	out.append("")
+	var used := {}
+	for comp in Engine.get_copyright_info():
+		out.append("*" + String(comp.get("name", "")).to_upper())
+		for part in comp.get("parts", []):
+			for cr in part.get("copyright", []):
+				for l in _wrap("(C) " + String(cr), wrap):
+					out.append(l)
+			var lic := String(part.get("license", ""))
+			out.append("LICENCE: " + lic)
+			used[lic] = true
+		out.append("")
+	var info := Engine.get_license_info()
+	for lic in info:
+		out.append("*" + String(lic).to_upper())
+		for l in _wrap(String(info[lic]), wrap):
+			out.append(l)
+		out.append("")
+	return out
+
+static func _wrap(text: String, n: int) -> PackedStringArray:
+	var out := PackedStringArray()
+	for para in text.split("\n"):
+		var line := ""
+		for w in para.split(" ", false):
+			if line.length() + w.length() + 1 > n and line != "":
+				out.append(line)
+				line = ""
+			line = (line + " " + w) if line != "" else w
+		out.append(line)
+	return out
+
+# ---------------------------------------------------------------- debug (screenshots, tests)
+func debug_board() -> void:
+	Game.df_board = []
+	var names := ["MRY", "ACE", "ZAP", "KOI", "RAY", "MOX", "BUG", "DOT", "JET", "SKY"]
+	for i in 10:
+		DfRecords.insert({"i": names[i], "s": 48000 - i * 4100 - (i * i) * 90, "p": 8 - i / 2, "t": 1100.0 + i * 140.0, "win": i < 2, "d": 0})
+
+func debug_end(win: bool) -> Dictionary:
+	return {"score": 31250, "time": 1394.0, "waves": 9, "kills": 61, "kos": 7, "progress": 8 if win else 5, "run": 12,
+		"aces": [{"name": "IRON SHRIKE", "rank": 3}], "killer": {} if win else {"name": "ASH MANTIS", "rank": 2}, "win": win,
+		"best_score": true, "best_wave": false, "best_prog": win, "medal": "silver"}
+
+func debug_open(name: String) -> void:
+	match name:
+		"menu":
+			boot(false)
+			sub = "menu"
+			_build()
+		"title":
+			boot(false)
+		"board_attract":
+			boot(false)
+			sub = "board"
+		"pause", "training":
+			game.begin_run({})
+			if name == "training":
+				game.tut_begin()
+			else:
+				await get_tree().create_timer(1.0).timeout      # let the world draw first (a real pause comes mid-flight)
+				game.run_no = 12
+				game.give_card("lance")
+				game.give_card("flare")
+				game.bases_down = [0, 2]
+				game.portals_done = [1]
+				open_pause()
+		"over", "victory":
+			end = debug_end(name == "victory")
+			_open(name)
+		"initials":
+			end = debug_end(false)
+			_ini = "ACE"
+			_open("initials")
+		"board":
+			end = debug_end(false)
+			board_hi = 3
+			_open("board")
+		"credits":
+			_after_credits = "title"
+			_open_credits()
+		_:
+			_ret = "title"
+			_open(name)
+
+# =====================================================================
+# Input
+# =====================================================================
+func _input(event: InputEvent) -> void:
+	var k := event as InputEventKey
+	var jb := event as InputEventJoypadButton
+	var jm := event as InputEventJoypadMotion
+	if scr == "":
+		if not playing_run():
+			return
+		if (k != null and k.pressed and not k.echo and k.keycode in [KEY_ESCAPE, KEY_P]) \
+				or (jb != null and jb.pressed and jb.button_index == JOY_BUTTON_START):
+			open_pause()
+			get_viewport().set_input_as_handled()
+		return
+	if t < INPUT_DELAY or _wipe_t >= 0.0:
+		return
+	if _code_edit.visible and _code_edit.has_focus():
+		if k != null and k.pressed and k.keycode == KEY_ESCAPE:
+			_code_edit.release_focus()
+		return
+	var nav := Vector2.ZERO
+	var ok := false
+	var back := false
+	if k != null:
+		if scr == "credits":
+			_held_fast = k.pressed and k.keycode in [KEY_DOWN, KEY_S, KEY_SPACE]
+		if not k.pressed:
+			return
+		if scr == "initials" and k.unicode > 0 and not k.echo:
+			var ch := String.chr(k.unicode).to_upper()
+			if DfRecords.LETTERS.contains(ch) and ch != " ":
+				var chars := _ini.split("")
+				chars[_ini_i] = ch
+				_ini = "".join(chars)
+				_ini_i = mini(2, _ini_i + 1)
+				Sfx.play("tap", -10.0, 0.0)
+				get_viewport().set_input_as_handled()
+				return
+		match k.keycode:
+			KEY_UP, KEY_W: nav = Vector2.UP
+			KEY_DOWN, KEY_S: nav = Vector2.DOWN
+			KEY_LEFT, KEY_A: nav = Vector2.LEFT
+			KEY_RIGHT, KEY_D: nav = Vector2.RIGHT
+			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: ok = not k.echo
+			KEY_ESCAPE, KEY_BACKSPACE: back = not k.echo
+			KEY_P:
+				back = scr == "pause" and not k.echo
+	elif jb != null:
+		if scr == "credits":
+			_held_fast = jb.pressed and jb.button_index == JOY_BUTTON_DPAD_DOWN
+		if not jb.pressed:
+			return
+		match jb.button_index:
+			JOY_BUTTON_DPAD_UP: nav = Vector2.UP
+			JOY_BUTTON_DPAD_DOWN: nav = Vector2.DOWN
+			JOY_BUTTON_DPAD_LEFT: nav = Vector2.LEFT
+			JOY_BUTTON_DPAD_RIGHT: nav = Vector2.RIGHT
+			JOY_BUTTON_A: ok = true
+			JOY_BUTTON_B: back = true
+			JOY_BUTTON_START: ok = scr != "pause"; back = scr == "pause"
+	elif jm != null and (jm.axis == JOY_AXIS_LEFT_X or jm.axis == JOY_AXIS_LEFT_Y):
+		var v := jm.axis_value
+		var ax := 0 if jm.axis == JOY_AXIS_LEFT_X else 1
+		if absf(v) < 0.3:
+			_pad_latch[ax] = 0.0
+		elif absf(v) > 0.6 and _pad_latch[ax] == 0.0:
+			_pad_latch[ax] = signf(v)
+			nav = Vector2(signf(v), 0.0) if ax == 0 else Vector2(0.0, signf(v))
+	else:
+		return
+	if nav == Vector2.ZERO and not ok and not back:
+		return
+	get_viewport().set_input_as_handled()
+	_idle = 0.0
+	if scr == "splash":
+		_splash_done()
+		return
+	if scr == "title" and sub != "menu":
+		sub = "menu"
+		sel = 0
+		_build()
+		Sfx.play("ui_ok", -6.0, 0.0)
+		return
+	if back:
+		_back()
+		return
+	if scr == "initials":
+		if nav.y != 0.0:
+			_ini_letter(1 if nav.y < 0.0 else -1)
+		elif nav.x != 0.0:
+			_ini_i = clampi(_ini_i + int(nav.x), 0, 2)
+			Sfx.play("ui_move", -8.0, 0.0)
+		elif ok:
+			if _ini_i < 2:
+				_ini_i += 1
+			else:
+				_submit_initials()
+		return
+	if ok:
+		_activate(sel)
+		return
+	if items.is_empty():
+		return
+	var cur: Dictionary = items[sel]
+	if nav.x != 0.0 and cur.kind in ["val", "bar"]:
+		_activate(sel, int(nav.x))
+		return
+	sel = _nav_from(sel, nav)
+	Sfx.play("ui_move", -8.0, 0.0)
+
+## The nearest item in a direction (menus are columns, settings a grid, confirm a row).
+func _nav_from(i: int, dir: Vector2) -> int:
+	var c0: Vector2 = (items[i].r as Rect2).get_center()
+	var best := i
+	var bd := INF
+	for j in items.size():
+		if j == i:
+			continue
+		var c: Vector2 = (items[j].r as Rect2).get_center()
+		var dv := c - c0
+		if dv.dot(dir) <= 1.0:
+			continue
+		var along := absf(dv.dot(dir))
+		var side := absf(dv.dot(Vector2(-dir.y, dir.x)))
+		var score := along + side * 3.0
+		if score < bd:
+			bd = score
+			best = j
+	if best == i and dir.y != 0.0:            # wrap round a column
+		best = posmod(i + int(dir.y), items.size())
+	return best
+
+func _gui_input(event: InputEvent) -> void:
+	if scr == "":
+		return
+	var mm := event as InputEventMouseMotion
+	if mm != null and mm.button_mask == 0:
+		for i in items.size():
+			if (items[i].r as Rect2).has_point(mm.position / U) and sel != i:
+				sel = i
+		return
+	var pos := Vector2.INF
+	var mb := event as InputEventMouseButton
+	var st := event as InputEventScreenTouch
+	if mb != null and mb.button_index == MOUSE_BUTTON_LEFT:
+		if scr == "credits":
+			_held_fast = mb.pressed
+		if mb.pressed:
+			pos = mb.position / U
+	elif st != null:
+		if scr == "credits":
+			_held_fast = st.pressed
+		if st.pressed:
+			pos = st.position / U
+	if pos == Vector2.INF:
+		return
+	accept_event()
+	var now := Time.get_ticks_msec()
+	if now - _last_tap < 150 or t < INPUT_DELAY or _wipe_t >= 0.0:     # one tap = one action (touch + its mouse twin)
+		return
+	_last_tap = now
+	_idle = 0.0
+	if scr == "splash":
+		_splash_done()
+		return
+	if scr == "title" and sub != "menu":
+		sub = "menu"
+		sel = 0
+		_build()
+		Sfx.play("ui_ok", -6.0, 0.0)
+		return
+	for i in items.size():
+		var r: Rect2 = items[i].r
+		if not r.has_point(pos):
+			continue
+		sel = i
+		var it: Dictionary = items[i]
+		if it.kind == "bar":
+			var bar := _bar_rect(r)
+			if pos.x >= bar.position.x - 30.0:
+				var v := clampi(roundi((pos.x - bar.position.x) / bar.size.x * 10.0), 0, 10)
+				Game.df_set[it.id] = v
+				Game.apply_audio()
+				if Game.autosave_enabled:
+					Game.save_game()
+				Sfx.play("ui_move", -6.0, 0.0)
+			return
+		if it.kind == "val":
+			var lax := r.end.x - 20.0 - 48.0 - _tw(String(it.val), 27)
+			if absf(pos.x - lax) < 34.0:
+				_activate(i, -1)                 # the "<" arrow
+				return
+		_activate(i, 1)
+		return
+
+# ---------------------------------------------------------------- web: a hidden tab = pause + save
+var _js_cb = null
+func _web_hooks() -> void:
+	if not OS.has_feature("web"):
+		return
+	_js_cb = JavaScriptBridge.create_callback(func(_args: Array) -> void:
+		var hidden: Variant = JavaScriptBridge.eval("document.hidden", true)
+		if hidden is bool and hidden:
+			auto_pause())
+	var doc: JavaScriptObject = JavaScriptBridge.get_interface("document")
+	if doc != null:
+		doc.addEventListener("visibilitychange", _js_cb)
+	var win: JavaScriptObject = JavaScriptBridge.get_interface("window")
+	if win != null:
+		win.addEventListener("pagehide", _js_cb)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		if is_inside_tree() and game != null and DisplayServer.get_name() != "headless" and not OS.get_cmdline_user_args().has("--nofocuspause"):
+			auto_pause()
+
+func _code_edit_layout() -> void:
+	if not _code_edit.visible:
+		return
+	_code_edit.position = _snap(Vector2(dsize().x * 0.5 - 420.0, dsize().y * 0.3 - 84.0)) * U
+	_code_edit.size = Vector2(840.0, 60.0) * U
+	_code_edit.add_theme_font_size_override("font_size", DfPix.size(27.0 * U))
+
+# =====================================================================
+# Drawing
+# =====================================================================
+func _snap(v: Vector2) -> Vector2:
+	return DfPix.snap(v)
+
+func _snap_r(r: Rect2) -> Rect2:
+	return Rect2(_snap(r.position), _snap(r.size))
+
+func _safe_l() -> float:
+	return Game.safe_lr.x / U
+
+func _safe_r() -> float:
+	return Game.safe_lr.y / U
+
+func _left_x() -> float:
+	return maxf(60.0, _safe_l() + 40.0)
+
+func _font() -> Font:
+	return DfPix.font()
+
+func _tw(text: String, sz: int) -> float:
+	return _font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
+
+## Text: pos.y = the TOP of the line; align 0 left, 1 centre, 2 right; a 1 px shadow.
+func _t(text: String, pos: Vector2, sz: int, col: Color, align := 0, shadow := true) -> void:
+	var f := _font()
+	var w := _tw(text, sz)
+	var x := pos.x - (w * 0.5 if align == 1 else (w if align == 2 else 0.0))
+	var p := _snap(Vector2(x, pos.y + f.get_ascent(sz)))
+	if shadow:
+		draw_string(f, p + Vector2(PX, PX) * float(sz / 27), text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, Color(0, 0, 0, 0.85 * col.a))
+	draw_string(f, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, col)
+
+## Metal text (gold / silver / bronze): a dark bottom edge, a light top edge, the mid body.
+func _metal(text: String, pos: Vector2, sz: int, bands: Array, align := 0, thin := false) -> void:
+	var o := PX * (1.0 if thin else float(sz / 27))     # thin: a 1 world-px bevel (big letters on a dark slot)
+	_t(text, pos + Vector2(0, o), sz, bands[3], align, false)
+	_t(text, pos + Vector2(o, o * 2.0), sz, Color(0, 0, 0, 0.8), align, false)
+	_t(text, pos + Vector2(0, -o), sz, bands[0], align, false)
+	_t(text, pos, sz, bands[1], align, false)
+
+## A chunky panel: cut corners, a 1 px edge, a light top band, a dark bottom band.
+func _panel(r: Rect2, fill := PANEL, edge := EDGE) -> void:
+	r = _snap_r(r)
+	draw_rect(Rect2(r.position + Vector2(PX, 0), Vector2(r.size.x - PX * 2.0, r.size.y)), edge)
+	draw_rect(Rect2(r.position + Vector2(0, PX), Vector2(r.size.x, r.size.y - PX * 2.0)), edge)
+	var ri := r.grow(-PX)
+	draw_rect(ri, fill)
+	draw_rect(Rect2(ri.position, Vector2(ri.size.x, PX)), fill.lightened(0.18))
+	draw_rect(Rect2(ri.position + Vector2(0, ri.size.y - PX), Vector2(ri.size.x, PX)), fill.darkened(0.35))
+
+## A pixel arrow (a stack of rects): dir 1 right, -1 left, 2 up, -2 down.
+func _arrow(c: Vector2, dir: int, col: Color, s := 1) -> void:
+	c = _snap(c)
+	for k in 4:
+		var len := float((4 - k) * 2 - 1) * PX * s
+		var off := float(k) * PX * s - PX * s * 1.5
+		var r: Rect2
+		match dir:
+			1: r = Rect2(c + Vector2(off, -len * 0.5), Vector2(PX * s, len))
+			-1: r = Rect2(c + Vector2(-off - PX * s, -len * 0.5), Vector2(PX * s, len))
+			2: r = Rect2(c + Vector2(-len * 0.5, -off - PX * s), Vector2(len, PX * s))
+			_: r = Rect2(c + Vector2(-len * 0.5, off), Vector2(len, PX * s))
+		draw_rect(_snap_r(r), col)
+
+func _draw_item(it: Dictionary, on: bool) -> void:
+	var r: Rect2 = it.r
+	var fill := ORANGE if on else PANEL
+	var edge := YEL if on else EDGE
+	if it.kind == "up" or it.kind == "dn":
+		_panel(r, PANEL_HI if on else PANEL, edge)
+		_arrow(r.get_center(), 2 if it.kind == "up" else -2, YEL if on else CREAM, 2)
+		return
+	_panel(r, fill, edge)
+	var tc := INK if on else CREAM
+	var ty := r.position.y + (r.size.y - 27.0) * 0.5 - PX
+	if it.kind == "btn":
+		_t(String(it.text), Vector2(r.get_center().x, ty), 27, tc, 1, not on)
+		if on:
+			_arrow(Vector2(r.position.x + 24.0, r.get_center().y), 1, INK)
+		return
+	_t(String(it.text), Vector2(r.position.x + 22.0, ty), 27, tc, 0, not on)
+	if it.kind == "bar":
+		var bar := _bar_rect(r)
+		var v := int(Game.dset(String(it.id)))
+		for k in 10:
+			var seg := _snap_r(Rect2(bar.position.x + k * bar.size.x / 10.0, bar.position.y, bar.size.x / 10.0 - PX, bar.size.y))
+			draw_rect(seg, (INK if on else YEL) if k < v else Color(tc, 0.25))
+		_t(str(v), Vector2(r.end.x - 20.0, ty), 27, tc, 2, not on)
+	else:
+		var vx := r.end.x - 20.0
+		var val := String(it.val)
+		_t(val, Vector2(vx - 30.0, ty), 27, tc, 2, not on)
+		_arrow(Vector2(vx - 6.0, r.get_center().y), 1, tc)
+		_arrow(Vector2(vx - 48.0 - _tw(val, 27), r.get_center().y), -1, tc)
+
+func _bar_rect(r: Rect2) -> Rect2:
+	var w := minf(220.0, r.size.x * 0.42)
+	return _snap_r(Rect2(r.end.x - 70.0 - w, r.get_center().y - 9.0, w, 18.0))
+
+func _draw() -> void:
+	if scr == "" and _toast_t <= 0.0 and not game.tut_on:
+		return
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(U, U))
+	var W := dsize().x
+	var H := dsize().y
+	match scr:
+		"splash", "splash_out":
+			draw_rect(Rect2(Vector2.ZERO, dsize()), INK)
+			_metal("METARIDLEY", Vector2(W * 0.5, H * 0.42), 81, GOLD, 1)
+			_t("PRESENTS", Vector2(W * 0.5, H * 0.42 + 110.0), 27, DIM, 1)
+		"title":
+			_draw_title(W, H)
+		"pause":
+			_draw_pause(W, H)
+		"settings":
+			_head("SETTINGS", W)
+			for i in items.size():
+				_draw_item(items[i], i == sel)
+		"controls":
+			_draw_controls(W, H)
+		"code":
+			_head("SAVE CODE", W)
+			_t("A BACKUP: SAFARI CAN DELETE A WEB SAVE AFTER 7 DAYS AWAY.", Vector2(W * 0.5, H * 0.3 - 140.0), 27, DIM, 1)
+			for i in items.size():
+				_draw_item(items[i], i == sel)
+		"confirm":
+			_panel(Rect2(W * 0.5 - 420.0, H * 0.26, 840.0, H * 0.48), PANEL, YEL)
+			_t(String(_confirm.get("title", "")), Vector2(W * 0.5, H * 0.3), 54, YEL, 1)
+			_t(String(_confirm.get("text", "")), Vector2(W * 0.5, H * 0.3 + 90.0), 27, CREAM, 1)
+			for i in items.size():
+				_draw_item(items[i], i == sel)
+		"records":
+			_draw_records(W, H)
+		"credits":
+			_draw_credits(W, H)
+		"over":
+			_draw_over(W, H, false)
+		"victory":
+			_draw_over(W, H, true)
+		"initials":
+			_draw_initials(W, H)
+		"board":
+			_head("HIGH SCORES", W)
+			_draw_board(Rect2(W * 0.5 - 430.0, 100.0, 860.0, H - 220.0), board_hi)
+			for i in items.size():
+				_draw_item(items[i], i == sel)
+	if scr == "" and game.tut_on:
+		_draw_training(W, H)
+	if _toast_t > 0.0 and _toast != "":
+		var tw := _tw(_toast, 27) + 60.0
+		_panel(Rect2(W * 0.5 - tw * 0.5, H - 150.0, tw, 54.0), INK, YEL)
+		_t(_toast, Vector2(W * 0.5, H - 150.0 + 12.0), 27, YEL, 1)
+
+func _head(text: String, W: float) -> void:
+	_t(text, Vector2(W * 0.5, 26.0), 54, YEL, 1)
+
+## The LOGO: T's art slot art/ui/title_logo.png (tools/ui/make_title_logo.py makes the placeholder).
+func _draw_logo(c: Vector2, k: int) -> void:
+	if _logo != null:
+		var s := _logo.get_size() * PX * float(k)          # WHOLE steps only: 1 logo px = k world px
+		draw_texture_rect(_logo, _snap_r(Rect2(c - s * 0.5, s)), false)
+	else:
+		_metal("CADAVIRE", c - Vector2(0, 54.0 * k), 54 * k, GOLD, 1)
+
+func _draw_title(W: float, H: float) -> void:
+	var blink := fmod(t, 1.0) < 0.62
+	if sub == "board":
+		var press := "TAP TO START" if DfControls.touch_ui() else "PRESS ANY KEY"
+		if W >= 1700.0:                          # wide: the logo on the left, the board on the right
+			var lc := Vector2(W * 0.27, H * 0.42)
+			_draw_logo(lc, 1)
+			if blink:
+				_t(press, Vector2(lc.x, H * 0.66), 54, YEL, 1)
+			_t("BEST PILOTS", Vector2(W * 0.52 + 430.0, H * 0.1), 54, YEL, 1)
+			_draw_board(Rect2(W * 0.52, H * 0.1 + 90.0, 860.0, H * 0.9 - 200.0), -1)
+		else:                                    # narrow (a phone at 2x): the board alone
+			_t("BEST PILOTS", Vector2(W * 0.5, 26.0), 54, YEL, 1)
+			_draw_board(Rect2(W * 0.5 - 430.0, 110.0, 860.0, H - 180.0), -1)
+			if blink:
+				_t(press, Vector2(W * 0.5, H - 52.0), 27, YEL, 1)
+		return
+	if sub == "menu":
+		_draw_logo(Vector2(W * 0.5, H * 0.18), 1)
+		for i in items.size():
+			_draw_item(items[i], i == sel)
+	else:
+		_draw_logo(Vector2(W * 0.5, H * 0.3), 2 if W >= 1400.0 else 1)
+		if blink:
+			_t("TAP TO START" if DfControls.touch_ui() else "PRESS ANY KEY", Vector2(W * 0.5, H * 0.66), 54, YEL, 1)
+		if not Game.df_board.is_empty():
+			var top: Dictionary = Game.df_board[0]
+			_metal("HI-SCORE  %s  %d" % [String(top.get("i", "AAA")), int(top.get("s", 0))], Vector2(W * 0.5, H * 0.66 + 84.0), 27, GOLD, 1)
+	_t("(C) 2026 METARIDLEY", Vector2(W * 0.5, H - 40.0), 27, Color(CREAM, 0.6), 1)
+
+func _draw_pause(W: float, H: float) -> void:
+	var lx := _left_x()
+	var ph := H * 0.8
+	if not items.is_empty():
+		ph = (items[items.size() - 1].r as Rect2).end.y + 36.0 - H * 0.1
+	_panel(Rect2(lx, H * 0.1, 460.0, ph), PANEL, YEL)
+	_t("PAUSED", Vector2(lx + 230.0, H * 0.1 + 26.0), 54, YEL, 1)
+	for i in items.size():
+		_draw_item(items[i], i == sel)
+	# the run, on the right (T's list item 10: the pause panel shows the run)
+	var rx := lx + 500.0
+	var rw := minf(560.0, W - rx - 40.0 - _safe_r())
+	if rw < 300.0:
+		return
+	var need := 106.0 + 6.0 * 40.0 + 50.0 + 40.0 * maxi(1, game.cards.size()) + 60.0
+	_panel(Rect2(rx, H * 0.1, rw, clampf(need, ph, H * 0.88)), Color(PANEL, 0.92), EDGE)
+	var y := H * 0.1 + 26.0
+	_t("RUN %d" % game.run_no, Vector2(rx + 26.0, y), 54, CREAM)
+	y += 80.0
+	var lines := [
+		["TIME", DfRecords.fmt_time(game.sim_time)], ["SCORE", str(int(game.score))],
+		["BASES", "%d / 4" % game.bases_down.size()], ["PORTALS", "%d / 4" % game.portals_done.size()],
+		["WAVES", str(game.waves_cleared)], ["KOS", str(game.takedowns)],
+	]
+	for l in lines:
+		_t(l[0], Vector2(rx + 26.0, y), 27, DIM)
+		_t(l[1], Vector2(rx + rw - 26.0, y), 27, CREAM, 2)
+		y += 40.0
+	y += 10.0
+	_t("CARDS", Vector2(rx + 26.0, y), 27, GREEN)
+	y += 40.0
+	if game.cards.is_empty():
+		_t("NONE YET (CLEAR A PORTAL)", Vector2(rx + 26.0, y), 27, DIM)
+		y += 40.0
+	for slot in game.cards:
+		_t(String(DfCards.CARDS[game.cards[slot]].name), Vector2(rx + 26.0, y), 27, CREAM)
+		y += 40.0
+	var al: Array = []
+	for a in game.allies:
+		if a.alive:
+			al.append(String(a.ace.get("name", "")))
+	if not al.is_empty():
+		_t("ALLIES: " + ", ".join(al), Vector2(rx + 26.0, y + 10.0), 27, CYAN)
+
+func _draw_controls(W: float, H: float) -> void:
+	_head("CONTROLS", W)
+	var cols := [
+		["KEYBOARD", ["STEER  WASD / ARROWS", "BOOST  SHIFT", "DRIFT  SPACE", "SPIN  Q / E", "LASER  L", "PAUSE  ESC / P"]],
+		["GAME PAD", ["STEER  L STICK / D-PAD", "BOOST  RT", "DRIFT  LT", "SPIN  LB / RB", "LASER  A", "PAUSE  START"]],
+		["TOUCH", ["STEER  DRAG LEFT SIDE", "BOOST  HOLD BOOST", "DRIFT  HOLD DRIFT", "SPIN  SPIN / DOUBLE-TAP", "LASER  TAP WHEN LOCKED", "PAUSE  II (TOP)"]],
+	]
+	var cw := minf(440.0, (W - 80.0) / 3.0)
+	var x0 := W * 0.5 - cw * 1.5
+	var compact := H < 900.0
+	var step := 44.0 if compact else 74.0
+	for i in 3:
+		var x := x0 + i * cw
+		_panel(Rect2(x + 8.0, 100.0, cw - 16.0, 80.0 + 6.0 * step))    # fits the 6 rows
+		_t(cols[i][0], Vector2(x + cw * 0.5, 120.0), 27, YEL, 1)
+		var y := 170.0 if compact else 180.0
+		for l in cols[i][1]:
+			var parts := String(l).split("  ")
+			_t(parts[0], Vector2(x + 28.0, y), 27, DIM)
+			if compact:                          # a phone: label and value on one line
+				_t(parts[1], Vector2(x + cw - 28.0, y), 27, CREAM, 2)
+			else:
+				_t(parts[1], Vector2(x + 28.0, y + 32.0), 27, CREAM)
+			y += step
+	_t("REMAPPING COMES AFTER 1.0.", Vector2(W * 0.5, 100.0 + 80.0 + 6.0 * step + 24.0), 27, DIM, 1)
+	for i in items.size():
+		_draw_item(items[i], i == sel)
+
+## The HIGH SCORE BOARD. Rows 1-3: gold, silver, bronze plates (T). hi = a row that blinks.
+func _draw_board(r: Rect2, hi: int) -> void:
+	var b: Array = Game.df_board
+	var n := DfRecords.BOARD_N
+	var rh := minf(52.0, (r.size.y - 12.0) / n)
+	_panel(Rect2(r.position - Vector2(12.0, 8.0), Vector2(r.size.x + 24.0, rh * n + 16.0)), Color(PANEL, 0.94))
+	var x := r.position.x
+	var w := r.size.x
+	for i in n:
+		var y := r.position.y + i * rh
+		var row: Dictionary = b[i] if i < b.size() else {}
+		var bands: Array = [GOLD, SILVER, BRONZE][i] if i < 3 else []
+		var blink := i == hi and fmod(t, 0.5) < 0.25
+		if not bands.is_empty():
+			# a banded metal plate (also on an empty top-3 row: the style is the reward you see first): deep edge, dark, mid, light stripe
+			var pr := _snap_r(Rect2(x, y + 3.0, w, rh - 6.0))
+			draw_rect(pr, bands[3])
+			draw_rect(pr.grow(-PX), bands[2])
+			draw_rect(_snap_r(Rect2(pr.position + Vector2(PX, PX), Vector2(pr.size.x - PX * 2.0, PX * 2.0))), bands[1])
+			draw_rect(_snap_r(Rect2(pr.position + Vector2(PX, PX), Vector2(pr.size.x - PX * 2.0, PX))), bands[0])
+			_medal(Vector2(x + 104.0, y + rh * 0.5 + 3.0), bands, i + 1, 0.8)
+		elif i == hi:                            # your row: a yellow frame (not orange: that reads as bronze)
+			var hr := _snap_r(Rect2(x, y + 3.0, w, rh - 6.0))
+			draw_rect(hr, Color(YEL, 0.16))
+			for e in [Rect2(hr.position, Vector2(hr.size.x, PX)), Rect2(hr.position + Vector2(0, hr.size.y - PX), Vector2(hr.size.x, PX)),
+					Rect2(hr.position, Vector2(PX, hr.size.y)), Rect2(hr.position + Vector2(hr.size.x - PX, 0), Vector2(PX, hr.size.y))]:
+				draw_rect(e, YEL)                    # a 1 world-px frame as 4 filled rects (a stroked rect can blur 2 px)
+		var ty := y + (rh - 27.0) * 0.5 - PX
+		var rank: String = ["1ST", "2ND", "3RD"][i] if i < 3 else "%dTH" % (i + 1)
+		if blink:
+			continue
+		var tcol := YEL if i == hi else CREAM
+		if not bands.is_empty() and row.is_empty():
+			_t(rank, Vector2(x + 16.0, ty), 27, INK, 0, false)
+			_t("---", Vector2(x + 150.0, ty), 27, Color(INK, 0.6), 0, false)
+		elif not bands.is_empty():
+			_t(rank, Vector2(x + 16.0, ty), 27, INK, 0, false)
+			_t(String(row.get("i", "")), Vector2(x + 150.0, ty), 27, INK, 0, false)
+			_t(str(int(row.get("s", 0))), Vector2(x + w * 0.62, ty), 27, INK, 2, false)
+			_t(_row_tail(row), Vector2(x + w - 18.0, ty), 27, INK, 2, false)
+		elif row.is_empty():
+			_t(rank, Vector2(x + 16.0, ty), 27, Color(DIM, 0.6))
+			_t("---", Vector2(x + 150.0, ty), 27, Color(DIM, 0.6))
+		else:
+			_t(rank, Vector2(x + 16.0, ty), 27, DIM)
+			_t(String(row.get("i", "")), Vector2(x + 150.0, ty), 27, tcol)
+			_t(str(int(row.get("s", 0))), Vector2(x + w * 0.62, ty), 27, tcol, 2)
+			_t(_row_tail(row), Vector2(x + w - 18.0, ty), 27, DIM, 2)
+
+func _row_tail(row: Dictionary) -> String:
+	if bool(row.get("win", false)):
+		return "CLEAR " + DfRecords.fmt_time(float(row.get("t", 0.0)))
+	return "%d/8  %s" % [int(row.get("p", 0)), DfRecords.fmt_time(float(row.get("t", 0.0)))]
+
+## A pixel medal: a ribbon and a banded disc with the place number.
+func _medal(c: Vector2, bands: Array, place: int, k := 1.0) -> void:
+	c = _snap(c)
+	var rr := 15.0 * k
+	draw_rect(_snap_r(Rect2(c + Vector2(-rr * 0.6, -rr * 1.5), Vector2(rr * 0.5, rr))), RED)
+	draw_rect(_snap_r(Rect2(c + Vector2(rr * 0.1, -rr * 1.5), Vector2(rr * 0.5, rr))), Color("3a6cff"))
+	for yy in range(-int(rr / PX), int(rr / PX) + 1):
+		var y := float(yy) * PX
+		var hw := sqrt(maxf(0.0, rr * rr - y * y))
+		var col: Color = bands[3]
+		draw_rect(_snap_r(Rect2(c + Vector2(-hw, y), Vector2(hw * 2.0, PX))), col)
+		var hw2 := maxf(0.0, hw - PX)
+		col = bands[0] if y < -rr * 0.35 else (bands[1] if y < rr * 0.35 else bands[2])
+		draw_rect(_snap_r(Rect2(c + Vector2(-hw2, y), Vector2(hw2 * 2.0, PX))), col)
+	_t(str(place), c - Vector2(0, 13.0 * k), 27 if k < 2.0 else 54, bands[3], 1, false)
+
+func _draw_records(W: float, H: float) -> void:
+	_head("RECORDS", W)
+	var bw := minf(760.0, W * 0.55)
+	var bx := maxf(_left_x(), W * 0.5 - bw - 220.0)
+	_draw_board(Rect2(bx, 100.0, bw, H - 230.0), -1)
+	var rx := bx + bw + 40.0
+	var rw := W - rx - 40.0 - _safe_r()
+	if rw < 260.0:
+		return
+	# the stats panel matches the board's panel (no tall empty box)
+	var need := 20.0 + 6.0 * 40.0 + 30.0 + 80.0 + (36.0 + 34.0 * mini(3, Game.df_aces.size()) if not Game.df_aces.is_empty() else 0.0)
+	var board_h := minf(52.0, (H - 242.0) / DfRecords.BOARD_N) * DfRecords.BOARD_N + 16.0
+	_panel(Rect2(rx, 92.0, rw, maxf(need, board_h)))
+	var y := 120.0
+	var bt := DfRecords.fmt_time(Game.df_best_time) if Game.df_best_time > 0.0 else "--"
+	var lines := [["RUNS", str(Game.df_runs)], ["CLEARED", str(Game.df_clears)], ["BEST TIME", bt],
+		["BEST SCORE", str(Game.df_best_score)], ["BEST WAVE", str(Game.df_best_wave)], ["ACES BEATEN", str(Game.df_aces_beaten.size())]]
+	for l in lines:
+		_t(l[0], Vector2(rx + 24.0, y), 27, DIM)
+		_t(l[1], Vector2(rx + rw - 24.0, y), 27, CREAM, 2)
+		y += 40.0
+	y += 30.0
+	var mk := [["gold", GOLD], ["silver", SILVER], ["bronze", BRONZE]]
+	for i in 3:
+		var mx := rx + 50.0 + i * (rw - 60.0) / 3.0
+		_medal(Vector2(mx, y + 26.0), mk[i][1], i + 1)
+		_t("x%d" % int(Game.df_medals.get(mk[i][0], 0)), Vector2(mx + 26.0, y + 12.0), 27, CREAM)
+	y += 80.0
+	if not Game.df_aces.is_empty():
+		_t("NEMESES", Vector2(rx + 24.0, y), 27, RED)
+		y += 36.0
+		var ac: Array = Game.df_aces.duplicate()
+		ac.sort_custom(func(a, b): return int(a.rank) > int(b.rank))
+		for i in mini(3, ac.size()):
+			_t("%s  R%d" % [String(ac[i].name), int(ac[i].rank)], Vector2(rx + 24.0, y), 27, CREAM)
+			y += 34.0
+	for i in items.size():
+		_draw_item(items[i], i == sel)
+
+func _draw_credits(W: float, H: float) -> void:
+	var y0 := H - _cred_y
+	for i in _cred.size():
+		var y := y0 + i * 36.0
+		if y < -40.0 or y > H + 10.0:
+			continue
+		var l: String = _cred[i]
+		if l.begins_with("#"):
+			_metal(l.substr(1), Vector2(W * 0.5, y - 12.0), 54, GOLD, 1)
+		elif l.begins_with("*"):
+			_t(l.substr(1), Vector2(W * 0.5, y), 27, YEL, 1)
+		else:
+			_t(l, Vector2(W * 0.5, y), 27, CREAM, 1)
+	for i in items.size():
+		_draw_item(items[i], i == sel)
+
+func _draw_over(W: float, H: float, win: bool) -> void:
+	var y := 40.0
+	if win:
+		var c: int = int(t * 8.0)
+		var title := "RUN CLEAR!"
+		var x := W * 0.5 - _tw(title, 81) * 0.5
+		for i in title.length():
+			var ch := title[i]
+			var bands := [RAINBOW[(i + c) % 6].lightened(0.5), RAINBOW[(i + c) % 6], RAINBOW[(i + c) % 6].darkened(0.4), INK]
+			_metal(ch, Vector2(x, y), 81, bands)
+			x += _tw(ch, 81)
+	else:
+		_metal("RUN OVER", Vector2(W * 0.5, y), 81, [Color("ffb0b8"), RED, Color("9a1828"), INK], 1)
+	y += 120.0
+	var compact := H < 900.0                     # a phone at 2x: 640 design units tall
+	var ls := 36.0 if compact else 44.0
+	var ph := maxf(6.0 * ls + 66.0, 0.0 if compact else 360.0)
+	var pw := 640.0
+	var px := W * 0.5 - pw * 0.5
+	if win:
+		px = W * 0.5 - pw - 20.0
+	_panel(Rect2(px, y - 16.0, pw, ph))
+	var best_s: bool = end.get("best_score", false)
+	var best_w: bool = end.get("best_wave", false)
+	var lines := [
+		["SCORE", str(int(end.get("score", 0))), best_s], ["TIME", DfRecords.fmt_time(float(end.get("time", 0.0))), bool(end.get("best_time", false))],
+		["PROGRESS (BASES + PORTALS)" if pw > 900.0 else "PROGRESS", "%d / 8" % int(end.get("progress", 0)), bool(end.get("best_prog", false))],
+		["WAVES", str(int(end.get("waves", 0))), best_w], ["KILLS", str(int(end.get("kills", 0))), false], ["KOS", str(int(end.get("kos", 0))), false],
+	]
+	for l in lines:
+		_t(l[0], Vector2(px + 26.0, y), 27, DIM)
+		_t(l[1], Vector2(px + pw - 26.0, y), 27, CREAM, 2)
+		if l[2] and fmod(t, 0.8) < 0.55:
+			_t("NEW BEST!", Vector2(px + pw - 176.0, y), 27, YEL, 2)     # right of the label, left of the value
+		y += ls
+	var aces: Array = end.get("aces", [])
+	if not aces.is_empty():
+		var top: Dictionary = aces[0]
+		for a in aces:
+			if int(a.rank) > int(top.rank):
+				top = a
+		_t("BEST ACE DOWN: %s (R%d)" % [String(top.name), int(top.rank)], Vector2(px + 26.0, y + 6.0), 27, CYAN)
+	elif not (end.get("killer", {}) as Dictionary).is_empty():
+		var kb: Dictionary = end.killer
+		_t("SHOT DOWN BY ACE %s (R%d)" % [String(kb.get("name", "")), int(kb.get("rank", 0))], Vector2(px + 26.0, y + 6.0), 27, RED)
+	if win:
+		var medal: String = end.get("medal", "bronze")
+		var bands: Array = {"gold": GOLD, "silver": SILVER, "bronze": BRONZE}[medal]
+		var mc := Vector2(W * 0.5 + 20.0 + 300.0, 144.0 + ph * (0.36 if compact else 0.4))
+		var pop := clampf((t - 0.6) * 3.0, 0.0, 1.0)
+		_panel(Rect2(mc.x - 300.0, 144.0, 600.0, ph), Color(PANEL, 0.94))
+		if pop > 0.0:
+			_medal(mc, bands, {"gold": 1, "silver": 2, "bronze": 3}[medal], 1.0 + (1.0 if compact else 2.0) * pop)
+			_metal(medal.to_upper() + " MEDAL", Vector2(mc.x, mc.y + (50.0 if compact else 90.0)), 54, bands, 1)
+			_t("GOLD UNDER %s  SILVER UNDER %s" % [DfRecords.fmt_time(DfRecords.GOLD_T), DfRecords.fmt_time(DfRecords.SILVER_T)], Vector2(mc.x, 144.0 + ph - 44.0), 27, DIM, 1)
+	if DfRecords.qualifies(int(end.get("score", 0))) and fmod(t, 0.8) < 0.55:
+		var hy := 144.0 + ph + 22.0 if compact else H - ROW_H - 80.0
+		_t("A HIGH SCORE! ENTER YOUR INITIALS", Vector2(W * 0.5, hy), 27, YEL, 1)
+	for i in items.size():
+		_draw_item(items[i], i == sel)
+
+func _draw_initials(W: float, H: float) -> void:
+	_head("ENTER YOUR INITIALS", W)
+	_t("SCORE %d" % int(end.get("score", 0)), Vector2(W * 0.5, 96.0), 27, CREAM, 1)
+	var cw := 120.0
+	var x0 := W * 0.5 - cw * 1.5
+	var y0 := H * 0.36
+	for i in 3:
+		var r := _snap_r(Rect2(x0 + i * cw + 8.0, y0 - 4.0, cw - 16.0, 128.0))
+		var on := i == _ini_i
+		_panel(r, PANEL_HI if on else PANEL, YEL if on else EDGE)
+		if on and fmod(t, 0.6) < 0.4:
+			draw_rect(_snap_r(Rect2(r.position.x + 12.0, r.end.y - 18.0, r.size.x - 24.0, PX * 2.0)), YEL)
+		_metal(_ini[i], Vector2(r.get_center().x, y0 + 18.0), 81, GOLD if on else SILVER, 1, true)
+	for i in items.size():
+		_draw_item(items[i], i == sel)
+	var hint := "TAP THE ARROWS" if DfControls.touch_ui() else "UP / DOWN: LETTER   LEFT / RIGHT: SLOT   OR TYPE"
+	var hw := _tw(hint, 27) + 48.0
+	_panel(Rect2(W * 0.5 - hw * 0.5, H * 0.36 + 210.0, hw, 50.0), Color(PANEL, 0.94))
+	_t(hint, Vector2(W * 0.5, H * 0.36 + 222.0), 27, CREAM, 1)
+
+# ---------------------------------------------------------------- the first-run TRAINING (1.0 item 8)
+func _draw_training(W: float, _H: float) -> void:
+	var step: Dictionary = game.tut_step()
+	if step.is_empty():
+		return
+	var pw := minf(760.0, W - 120.0)
+	var r := Rect2(W * 0.5 - pw * 0.5, 150.0, pw, 118.0)
+	_panel(r, Color(INK, 0.92), CYAN)
+	_t("TRAINING %d / %d" % [int(step.i) + 1, int(step.n)], Vector2(r.position.x + 22.0, r.position.y + 14.0), 27, CYAN)
+	_t("SKIP: PAUSE (II)" if DfControls.touch_ui() else "SKIP: PAUSE (ESC)", Vector2(r.end.x - 22.0, r.position.y + 14.0), 27, DIM, 2)
+	_t(String(step.title), Vector2(r.position.x + 22.0, r.position.y + 50.0), 27, YEL)
+	_t(String(step.how), Vector2(r.position.x + 22.0, r.position.y + 82.0), 27, CREAM)
+	var k := clampf(float(step.k), 0.0, 1.0)
+	draw_rect(_snap_r(Rect2(r.position.x + PX, r.end.y - PX * 3.0, (r.size.x - PX * 2.0) * k, PX * 2.0)), CYAN)

@@ -1284,7 +1284,7 @@ func _draw_gate(ci: CanvasItem, c: Vector3, n: Vector3, open: bool, label := "PO
 	_band(ci, r0, r1, Color(GATE_GREY, fa))
 	_band(ci, r1, r2, Color(GATE_MINT if open else GATE_GREY.lightened(0.25), fa))
 	_band(ci, r2, r3, Color(GATE_BLUE if open else GATE_GREY.darkened(0.2), fa))
-	if open and cp.z > 600.0:                    # far: a label so you know what it is
+	if open and cp.z > 600.0 and not game.attract:   # far: a label so you know what it is (not on the title)
 		var font := DfPix.font()                    # the pixel font at its native size (1 px = 1 world px)
 		var lp0 := Vector2(cp.x - 20, cp.y - focal / cp.z * R - 4).round()
 		ci.draw_string(font, lp0 + Vector2.ONE, label, HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.FONT_PX, Color(0, 0, 0, fa))
@@ -1352,7 +1352,7 @@ func _draw_rainbow(ci: CanvasItem, c: Vector3, n: Vector3) -> void:
 			for v in 6:
 				hexi.append(Vector2(lp.x, lp.y) + Vector2(cos(TAU * v / 6.0), sin(TAU * v / 6.0)) * lr * 0.7)
 			ci.draw_colored_polygon(hexi, Color(lc, fa))
-	if cp.z > 700.0:                                                   # far: a label (sealed: its count)
+	if cp.z > 700.0 and not game.attract:                              # far: a label (sealed: its count)
 		var font := DfPix.font()
 		var lit_n := 0
 		for l in locks:
@@ -1435,7 +1435,7 @@ func _queue_segment_props(list: Array, sg: DfSegment, amb: Color) -> void:
 				var spw: Vector3 = game.rail_local_to_world(sp.p)
 				var spq := project(spw)
 				if spq.z > 1.5:
-					list.append([spq.z, "spark", spq, sp])
+					list.append([spq.z, "pspark", spq, sp])
 		else:
 			var ps2: float = game.prism_s
 			var fp: Array = sg.frame_at(clampf(ps2, 0.0, sg.total()))
@@ -2518,7 +2518,7 @@ func _draw_units() -> void:
 				ci.draw_circle(sc2, srr * 0.3, Color("ff3c6a"))
 			"prism":
 				_draw_prism(ci, it[2], it[3], it[4])
-			"spark":
+			"pspark":
 				_draw_spark(ci, it[2], it[3])
 			"pop":                                                     # a white ring that grows and steps out
 				var pk: float = it[3]

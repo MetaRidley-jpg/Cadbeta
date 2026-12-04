@@ -676,12 +676,15 @@ func _ready() -> void:
 	for k in 120:
 		df.sim_step(1.0 / 30.0)
 	check(df.state == "over", "crash leads to the end screen")
-	check(main.get_node("%PopupLayer").visible, "result popup")
+	check(df.shell.scr == "over" and not main.get_node("%PopupLayer").visible, "focus mode: the SHELL shows RUN OVER (not the old popup)")
 	check(not Game.minigame_active, "minigame flag cleared")
-	check(main.get_node("%PopupButton").text == "FLY AGAIN", "focus mode: the end popup offers FLY AGAIN")
-	main.get_node("%PopupButton").pressed.emit()
-	await get_tree().process_frame
+	df.shell._open("board")
+	check(String(df.shell.items[0].id) == "again", "the board offers FLY AGAIN")
+	df.shell._activate(0)
+	for k in 20:
+		df.shell._process(0.05)
 	check(main.in_minigame and df.state != "over" and Engine.time_scale == 1.0, "FLY AGAIN restarts the dogfight (T: focus on dogfight)")
+	df.shell._close()
 	# the old path still works with the focus off (disconnected, not deleted)
 	Game.dogfight_focus = false
 	df.player.hp = 0.0

@@ -24,10 +24,10 @@ A stranger opens the link, learns the controls, plays a run with a beginning, mi
 | 4 | Rainbow gate: sealed in the middle with 8 progress lamps, opens at 8/8 (`docs/rainbow-gate.md`) | ✅ (leads to item 5) |
 | 5 | Scripted hard linear section: the WARP TUNNEL + THE PRISM CHASE (`docs/warp-tunnel.md`) | ✅ built, T tunes |
 | 6 | Final boss | ❌ |
-| 7 | Victory: credits + medal | ❌ |
-| 8 | First-run tutorial (~30 s: steer, boost, drift, spin, laser) | ❌ |
+| 7 | Victory: credits + medal (`docs/shell.md`; for now the prism catch = the win, `VICTORY_AT_HARD`) | ✅ built, moves to the final boss |
+| 8 | First-run tutorial (~30 s: steer, boost, drift, spin, laser) (`docs/shell.md`) | ✅ built, T tests |
 | 9 | Difficulty pass (fighter lethality, ally balance) on T's phone | ❌ |
-| 10 | Title / pause / settings (sound, controls) | ❌ |
+| 10 | Title / pause / settings (sound, controls) + attract demos, high score board, records, checkpoint (`docs/shell.md`) | ✅ built, T tests |
 | 11 | T's art: player jet, fighters, pilot frames (+ his ace name list) | placeholders |
 | 12 | Music | ❌ |
 | 13 | Phone performance check (`?prof`) + bug sweep (incl. the flaky hold'em check) | ongoing |
@@ -41,5 +41,5 @@ Small ideas (under about an hour) can still go in. Big ones go to the parking lo
 ## Risks (hostile audit)
 - Widescreen first (2026-11-30): a phone held upright now shows a cover, not the game. If a player never turns the phone, the run never starts. The cover must stay obvious.
 - This ending is the biggest option: 3 new bosses + a new zone + a scripted section. Each boss so far took 1-2 slices. Expect 8-12 slices before the ending exists, then tuning.
-- A run that must clear 4 bases + 4 portals + a gauntlet in ONE run (T's choice) is LONG for a phone (mobile sessions median 5-6 min): a real risk to finishing runs. Options later: a mid-run save when the app closes, or shorter zones.
+- A run that must clear 4 bases + 4 portals + a gauntlet in ONE run (T's choice) is LONG for a phone (mobile sessions median 5-6 min): a real risk to finishing runs. A mid-run save is built (2026-12-04, progress only). Shorter zones are still an option.
 - "Soft freeze" leaks: small ideas add up. The parking lot only works if it is used.

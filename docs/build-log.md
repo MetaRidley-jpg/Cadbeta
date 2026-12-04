@@ -700,3 +700,18 @@ T (2026-12-02): "when it completes it swirls around you and shrinks and goes fas
 - `docs/warp-tunnel.md`. Tests: dogfight 498 (the catch starts in the tube, the orbit speeds up, sparkles, it shrinks to nothing, then back at the gate).
 - (2026-12-02) T: "other axis, x". The catch orbit turns round the jet's X (wing) axis: a vertical loop over the top and back toward you. Centre raised, lower half flattened: the first try dropped under the jet behind the HUD panel.
 - (2026-12-02) T: "No man it should go flat around you clock wise". The catch orbit is a FLAT ring round the jet, clockwise from above (front -> right -> behind -> left), 5 m up. End speed capped at 20 rad/s (30 rad/s moved ~1 rad per frame: the spin can read as backwards).
+
+## The SHELL: title, attract demos, pause, settings, run end, high score board (2026-12-04)
+T (2026-12-03): "Dogfight and yes focus on container items" + "Make a long list with me first".
+T (2026-12-03): "High impact Demos should play on title screen yes all of the above high score board with 3 initials, top 3 are stylized bronze silver golds tell me when you're done thanks".
+- **All 42 items on the list are built** (`docs/shell.md`). `DfShell` = one custom-drawn Control in the pixel HUD layer; 2x scale on touch.
+- **Title:** splash, pixel logo (placeholder, T's slot `art/ui/title_logo.png`), 8 silent attract demos (dragon, KO replay, warp + prism, rings, Millstone, Queen, rainbow gate, volcano), BEST PILOTS board after every 2 demos.
+- **Board:** 10 rows, 3 initials, top 3 on banded GOLD / SILVER / BRONZE plates with pixel medals; your row in a yellow frame.
+- **Pause** (II / Esc / P / Start; auto on focus loss, lock, tab switch) with a run panel. **Settings:** sound + music buses, assist, replays, invert, FPS, vibration, button size, button side, shake, flashes, training, controls, save code, reset.
+- **Run flow:** first-run training (6 steps), RUN N card, START ZONE after a clear, RUN OVER / RUN CLEAR! screens with NEW BEST flags, medal by time, credits with the Godot licence text, initials, board, FLY AGAIN.
+- **Saves:** a mid-run checkpoint + CONTINUE (progress only), a copy / paste save code.
+- `VICTORY_AT_HARD`: catching the prism wins the run until the final boss (1.0 item 6) exists.
+- Fixes: an old "spark" draw-key clash in DfRender (hit sparks drew as prism sparkles: script errors); a quiet radio leaked into the next match (`DfGame.start()` now resets it); focus pause is off in headless.
+- Tycoon cut measured: ~0.5 MB of a download that is mostly the engine. Not worth it for size.
+- Tests: new suite `shell` 113; dogfight 498; all 9 suites pass.
+

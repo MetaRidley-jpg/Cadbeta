@@ -480,3 +480,8 @@ The warp is now a bending, banking half-pipe through a slow swirling vortex, wit
 ## The prism catch (2026-12-02)
 T (2026-12-02): "when it completes it swirls around you and shrinks and goes faster until its not visible and have sparkles, then teleport back" + "no the prism".
 Catch the prism: it orbits your jet faster and faster, shrinks away in sparkles, pops, and a flash sends you back. Tests: dogfight 498.
+
+## The shell (2026-12-04)
+T (2026-12-03): "High impact Demos should play on title screen yes all of the above high score board with 3 initials, top 3 are stylized bronze silver golds tell me when you're done thanks".
+Title with silent attract demos, menu, pause, settings, training, run over / run clear, medals, credits, a 10-row board with 3 initials and gold / silver / bronze plates, a mid-run CONTINUE, a save code. `docs/shell.md`. Tests: shell 113, dogfight 498.
+

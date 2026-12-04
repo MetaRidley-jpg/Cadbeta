@@ -1,3 +1,4 @@
+class_name DfControls
 extends Control
 ## Multi-touch flight controls. Left side: floating stick (drag up = climb).
 ## Right side: BOOST (hold), DRIFT (hold), SPIN (tap: barrel roll), LASER (tap when charged + locked).
@@ -57,15 +58,23 @@ static func touch_ui() -> bool:
 		return _web_touch == 1
 	return false
 
+## SETTINGS (DfShell): "swap" puts the buttons on the LEFT and the stick on the right.
+static func swapped() -> bool:
+	return bool(Game.dset("swap"))
+
 func button_centers() -> Dictionary:
 	var s := size
 	var u := ui_scale
-	return {
+	var d := {
 		"boost": Vector2(s.x - 92.0 * u, s.y - 110.0 * u),
 		"drift": Vector2(s.x - 228.0 * u, s.y - 82.0 * u),
 		"spin": Vector2(s.x - 92.0 * u, s.y - 250.0 * u),
 		"laser": Vector2(s.x - 228.0 * u, s.y - 214.0 * u),
 	}
+	if swapped():
+		for k in d:
+			d[k].x = s.x - d[k].x
+	return d
 
 ## Width the button block takes from the right edge (the HUD cluster keeps clear of it).
 func block_width() -> float:
@@ -77,7 +86,8 @@ func _role_at(p: Vector2) -> String:
 	for k in bc:
 		if p.distance_to(bc[k]) < br[k] + 18.0 * ui_scale:
 			return k
-	if p.x < size.x * 0.6 and p.y > size.y * 0.45:
+	var on_side := p.x > size.x * 0.4 if swapped() else p.x < size.x * 0.6
+	if on_side and p.y > size.y * 0.45:
 		return "stick"
 	return ""
 
@@ -164,7 +174,7 @@ func draw_into(ci: CanvasItem) -> void:
 		var k := _stick_origin + (_stick_pos - _stick_origin).limit_length(STICK_RADIUS)
 		ci.draw_circle(k, 34.0 * ui_scale, Color(1, 1, 1, 0.5))
 	else:
-		var c := Vector2(size.x * 0.25, size.y - 120.0 * ui_scale)
+		var c := Vector2(size.x * (0.75 if swapped() else 0.25), size.y - 120.0 * ui_scale)
 		ci.draw_arc(c, STICK_RADIUS, 0, TAU, 40, dim, DfPix.w(2.0))
 		ci.draw_string(font, c + Vector2(-70, 6), "DRAG TO STEER", HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(27), dim)
 		ci.draw_string(font, c + Vector2(-70, 6 + 42), "DOUBLE-TAP: SPIN", HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(27), dim)

@@ -19,7 +19,11 @@ var cadavire_on := false
 var dogfight_focus := true
 signal radio(text: String)
 
+var radio_quiet := false        # DfShell: the title's attract demos and the menus keep the radio quiet
+
 func radio_say(text: String) -> void:
+	if radio_quiet:
+		return
 	radio.emit(text)
 signal taste_test(i: int, quality: int, eaten: float)
 signal floating(text: String, i: int)          # i = building index, -1 = top bar
@@ -64,6 +68,34 @@ var fast_table := false                # card tables: quick AI turns, calm camer
 var df_assist := true                  # dogfight: wings level when you let go
 var df_replays := true                 # dogfight: fighting-game KO replay
 var sfx_on := true                     # sound effects (Fold page toggle)
+# ---- the dogfight SHELL (DfShell, docs/shell.md): settings, records, the high score board
+## T (2026-12-04): "yes all of the above" (the container list) + "high score board with 3
+## initials, top 3 are stylized bronze silver gold". Keys: sfx / music 0..10, invert, btn S/M/L,
+## swap (stick right), shake + flash 0 off / 1 low / 2 full, vibe, fps, zone (start zone).
+const DF_SET_DEFAULT := {"sfx": 8, "music": 7, "invert": false, "btn": "M", "swap": false,
+	"shake": 2, "flash": 2, "vibe": true, "fps": false, "zone": 0}
+var df_set := DF_SET_DEFAULT.duplicate()
+var df_board: Array = []               # top 10: {i: "ABC", s: score, p: bases + portals, t: run s, win: bool, d: unix}
+var df_last_ini := "AAA"
+var df_runs := 0                       # runs started
+var df_clears := 0                     # runs finished (victory)
+var df_best_time := 0.0                # fastest finished run (s), 0 = none
+var df_medals := {"gold": 0, "silver": 0, "bronze": 0}
+var df_tut_done := false               # the first-run training was played (or skipped)
+var df_run_save := {}                  # the mid-run checkpoint (DfRecords.snapshot); {} = none
+var sfx_attract_mute := false          # the title's attract demos run silent
+
+func dset(k: String) -> Variant:
+	return df_set.get(k, DF_SET_DEFAULT.get(k))
+
+## Volumes: 0..10 steps on the SFX and Music buses (Sfx makes them). 0 = off.
+func apply_audio() -> void:
+	sfx_on = int(dset("sfx")) > 0
+	for pair in [["SFX", int(dset("sfx"))], ["Music", int(dset("music"))]]:
+		var b := AudioServer.get_bus_index(pair[0])
+		if b >= 0:
+			AudioServer.set_bus_mute(b, pair[1] <= 0)
+			AudioServer.set_bus_volume_db(b, linear_to_db(maxf(0.001, pair[1] / 10.0)))
 var rank := 0
 var rebury_count := 0
 var marrow_claimed: Array = []
@@ -111,6 +143,7 @@ func _ready() -> void:
 	new_run(false)
 	if not OS.get_cmdline_user_args().has("--fresh"):
 		load_game()
+	apply_audio.call_deferred()             # after Sfx made its buses
 	_taste_timer = _next_taste_delay()
 	_talk_timer = 6.0
 
@@ -760,6 +793,8 @@ func to_dict() -> Dictionary:
 		"fever_total": fever_total, "buy_mode_idx": buy_mode_idx,
 		"challenges": Challenges.to_dict(),
 		"table_away": table_away, "fast_table": fast_table, "df_assist": df_assist, "df_replays": df_replays, "sfx_on": sfx_on,
+		"df_set": df_set, "df_board": df_board, "df_last_ini": df_last_ini, "df_runs": df_runs, "df_clears": df_clears,
+		"df_best_time": df_best_time, "df_medals": df_medals, "df_tut_done": df_tut_done, "df_run_save": df_run_save,
 	}
 
 ## Seconds until a Hold'em player who went home broke comes back (0 = here).
@@ -845,6 +880,28 @@ func from_dict(d: Dictionary) -> void:
 	df_assist = bool(d.get("df_assist", true))
 	df_replays = bool(d.get("df_replays", true))
 	sfx_on = bool(d.get("sfx_on", true))
+	df_set = DF_SET_DEFAULT.duplicate()
+	var ds = d.get("df_set", {})
+	if ds is Dictionary:
+		for k in ds:
+			if df_set.has(k):
+				df_set[k] = ds[k]
+	if not d.has("df_set") and not sfx_on:
+		df_set.sfx = 0                       # an old save with sound off stays silent
+	var bd = d.get("df_board", [])
+	df_board = bd if bd is Array else []
+	df_last_ini = String(d.get("df_last_ini", "AAA"))
+	df_runs = int(d.get("df_runs", 0))
+	df_clears = int(d.get("df_clears", 0))
+	df_best_time = float(d.get("df_best_time", 0.0))
+	var md = d.get("df_medals", {})
+	df_medals = {"gold": 0, "silver": 0, "bronze": 0}
+	if md is Dictionary:
+		for k in df_medals:
+			df_medals[k] = int(md.get(k, 0))
+	df_tut_done = bool(d.get("df_tut_done", false))
+	var rs = d.get("df_run_save", {})
+	df_run_save = rs if rs is Dictionary else {}
 
 func _arr(d: Dictionary, key: String, i: int, fallback):
 	var a = d.get(key, [])

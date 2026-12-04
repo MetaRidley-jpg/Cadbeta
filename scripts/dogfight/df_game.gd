@@ -7,6 +7,29 @@ extends Control
 ## Weather marks time passing: morning, rain, fog+thunder, volcano, asteroid, night.
 
 signal finished(result_text: String)
+## THE SHELL (DfShell, docs/shell.md): title, pause, settings, run end, the high score board.
+signal checkpoint                     # run progress changed: the shell saves the mid-run checkpoint
+signal victory                        # the run is won (the shell shows the victory screens)
+## Until 1.0 item 6 (the final boss) is built, the run ENDS when you catch the prism (item 5).
+## Set false when the final boss exists: then its KO wins the run (final_done).
+const VICTORY_AT_HARD := true
+var shell: DfShell
+var world_seed := 0                   # the world this run was built from (the checkpoint keeps it)
+var run_no := 0                       # RUN N (Game.df_runs at the start)
+var run_aces: Array = []              # aces you shot down this run (names, for the end screen)
+var last_open_pos := Vector3.ZERO     # the last open-sky position (a checkpoint inside a segment uses it)
+## SETTINGS knobs (Game.df_set): shake / flash 0 off, 1 low, 2 full; the pad stick dead zone.
+const SHAKE_K := [0.0, 0.4, 1.0]
+const FLASH_K := [0.15, 0.5, 1.0]
+const PAD_DEAD := 0.2
+## VIBRATION (setting): Android browsers and phones buzz; iPhone Safari has no vibration API (a no-op).
+func btn_k() -> float:                # SETTINGS: touch button size S / M / L
+	return {"S": 0.85, "M": 1.0, "L": 1.18}.get(String(Game.dset("btn")), 1.0)
+func buzz(ms: int) -> void:
+	if bool(Game.dset("vibe")) and demo == "" and not attract:
+		Input.vibrate_handheld(ms)
+var paused := false                   # the shell's PAUSE: the game clock stops (the tree does not pause)
+var attract := false                  # the title's ATTRACT demos: no records, no radio, no sound
 
 const SHRINK := 3                 # world renders at 1/3 res, nearest filter = 1 art px = 3 screen px
 const AREA_RADIUS := DfWorld.AREA_RADIUS
@@ -339,6 +362,7 @@ func pick_card(i: int) -> void:
 		controls.bomb_queued = false
 	Sfx.play("card", -2.0, 0.0)
 	Sfx.play("power_up", -8.0, 0.0)
+	checkpoint.emit()
 	_show_msg(String(DfCards.CARDS[id].name), 2.0, ("replaces " + String(DfCards.CARDS[old].name)) if old != "" else String(DfCards.CARDS[id].fx))
 	Game.radio_say("%s card. %s." % [String(DfCards.CARDS[id].name).capitalize(), DfCards.CARDS[id].fx])
 
@@ -418,7 +442,16 @@ func _ready() -> void:
 	minimap = DfMinimap.new()                        # T: "between buttons and top right on pc"
 	minimap.game = self
 	hud.add_child(minimap)
-	quit_button.pressed.connect(_on_quit)
+	shell = DfShell.new()                            # the SHELL: title, pause, settings, the board (on top)
+	shell.name = "Shell"
+	shell.game = self
+	hud_vp.add_child(shell)
+	shell.theme = _pix_theme
+	quit_button.pressed.connect(func() -> void:
+		if shell != null:
+			shell.open_pause()
+		else:
+			_on_quit())
 	# cinematic letterbox bars (KO + replay), on top of everything
 	_lb_top = ColorRect.new()
 	_lb_bot = ColorRect.new()
@@ -468,6 +501,13 @@ func start(seed_value := -1) -> void:
 	seg = null
 	_world_enemies = []
 	ko_combo = 0
+	# A real match (not a title demo) never starts under a shell screen: a start from outside the
+	# shell (the debug flags, the tests) must not leave the radio quiet or an end screen up.
+	if not attract:
+		Game.radio_quiet = false
+		Game.sfx_attract_mute = false
+		if shell != null and shell.scr != "":
+			shell._close()
 	ko_cheers = 0
 	_ko_last_t = -INF
 	rail_s = 0.0
@@ -484,6 +524,11 @@ func start(seed_value := -1) -> void:
 	rainbow_open_at = -1.0           # 1.0 item 4: sealed again
 	rainbow_entered = false
 	cards = {}                       # T: cards last one run
+	run_aces = []
+	paused = false
+	won = false
+	tut_on = false                   # a crash in training must not leave the next match waiting
+	_tut_drone = null
 	card_offer = []
 	lance_t = 0.0
 	_lance_hit = {}
@@ -499,7 +544,8 @@ func start(seed_value := -1) -> void:
 		weather_rng.randomize()
 	weather_log = []
 	world = DfWorld.new()
-	world.build(rng.randi_range(1, 9999) if seed_value < 0 else seed_value)
+	world_seed = rng.randi_range(1, 9999) if seed_value < 0 else seed_value
+	world.build(world_seed)
 	weather = DfWeather.new()
 	weather.setup(world)
 	rings.setup(func(p: Vector3) -> float: return world.ground_y(p), (seed_value if seed_value >= 0 else rng.randi()) + 77, world.spires)
@@ -569,7 +615,7 @@ func start(seed_value := -1) -> void:
 	_last_kill = {}
 	_lb = 0.0
 	_quit_armed = 0.0
-	quit_button.text = "QUIT"
+	quit_button.text = "II"                 # the shell's PAUSE button (QUIT is in the pause menu)
 	# T: "Make sure the wave 1 weather loads on boot": roll wave 1 now and show it during
 	# GET READY (it used to start in morning and switch when the wave began).
 	_wave1_plan = wave_plan(1)
@@ -611,6 +657,7 @@ static func wanted_tick_hz() -> int:
 func _process(delta: float) -> void:
 	render_due = true
 	frame_dt = delta
+	_fit_pixel_hud()                         # first: a pause / an end screen in frame 1 must not see a 0-size HUD layer
 	if state == "idle" or state == "over" or world == null:
 		if Engine.max_fps != 0:
 			Engine.max_fps = 0                     # menus: the screen's own rate
@@ -618,6 +665,10 @@ func _process(delta: float) -> void:
 		return
 	if Engine.max_fps != tick_hz:
 		Engine.max_fps = tick_hz
+	if paused:                          # the shell's PAUSE: the world holds its last frame
+		render_due = false
+		_letterbox(delta)
+		return
 	if state == "replay":
 		if replay.step(self, delta):
 			var c: Array = replay.camera(self)
@@ -914,6 +965,7 @@ func _take_base(z: int) -> void:
 	if bases_down.has(z):
 		return
 	bases_down.append(z)
+	checkpoint.emit()
 	Game.radio_say("BASE TAKEN: %s. Bases %d/%d, portals %d/%d." % [DfWorld.ZONE_NAMES[z], bases_down.size(), ZONES, portals_done.size(), ZONES])
 	_check_gate()
 
@@ -922,6 +974,7 @@ func _clear_portal(z: int) -> void:
 		return
 	portals_done.append(z)
 	_check_gate()
+	checkpoint.emit()
 
 func run_complete() -> bool:
 	return bases_down.size() >= ZONES and portals_done.size() >= ZONES
@@ -1145,6 +1198,7 @@ func _ace_down(e: DfPlane) -> void:
 			Game.df_aces.erase(a)
 	Game.df_aces_beaten.append({"name": ad.name, "rank": int(ad.rank)})
 	_ace_beaten_run = true
+	run_aces.append({"name": String(ad.name), "rank": int(ad.rank)})
 	score += 500.0 * int(ad.rank)
 	_pilot_kill_t = 1.5
 	_shake = maxf(_shake, 0.8)
@@ -1770,6 +1824,8 @@ func _exit_rail() -> void:
 		_show_msg("PRISM CAUGHT!", 3.0, rail_result)
 		Game.radio_say("You caught the prism! The way to the end is open.")
 		Sfx.play("win", -2.0, 0.0)
+		if VICTORY_AT_HARD and demo == "" and not attract:
+			_win()
 		return
 	if was_warp:                                   # it got away: the rainbow stays open, try again
 		rainbow_entered = false
@@ -1970,10 +2026,14 @@ func _queen_down(e: DfPlane) -> void:
 var _radio_course := Vector3.INF
 func sim_step(dt: float) -> void:
 	sim_time += dt
+	if not rail_on and player != null:
+		last_open_pos = player.position
 	if flare_t > 0.0:
 		flare_t = maxf(0.0, flare_t - dt)
 		flare_pos += Vector3.DOWN * 12.0 * dt          # the flares fall
 	_pilot_tick(dt)
+	if tut_on:
+		_tut_tick(dt)
 	if (demo == "" or demo == "sky" or demo == "rail") and state == "wave" and not rail_on:
 		var gz := nearest_gate()
 		if gz >= 0 and gate_open(gz) and player.position.distance_to(gate_center(gz)) < GATE_R * GATE_IN:
@@ -2012,7 +2072,7 @@ func sim_step(dt: float) -> void:
 	_zaps_step(dt)
 	match state:
 		"intro":
-			if not rail_on:                       # the open world waits while you are in a segment
+			if not rail_on and not tut_on:        # the open world waits in a segment and in TRAINING
 				_timer -= dt
 			if _timer <= 0.0:
 				_next_wave()
@@ -3216,10 +3276,27 @@ func _read_inputs() -> void:
 		kp += 1.0
 	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
 		kp -= 1.0
+	# a game pad (DfShell bindings): left stick steers, RT boost, LT drift, LB / RB roll, A laser
+	var jx := Input.get_joy_axis(0, JOY_AXIS_LEFT_X)
+	var jy := Input.get_joy_axis(0, JOY_AXIS_LEFT_Y)
+	if absf(jx) > PAD_DEAD:
+		kt += (jx - signf(jx) * PAD_DEAD) / (1.0 - PAD_DEAD)
+	if absf(jy) > PAD_DEAD:
+		kp -= (jy - signf(jy) * PAD_DEAD) / (1.0 - PAD_DEAD)     # stick up = climb (like the touch stick)
+	if Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_LEFT):
+		kt -= 1.0
+	if Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_RIGHT):
+		kt += 1.0
+	if Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_UP):
+		kp += 1.0
+	if Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_DOWN):
+		kp -= 1.0
 	player.turn = clampf(controls.turn + kt, -1.0, 1.0)
-	player.pitch_in = clampf(controls.pitch + kp, -1.0, 1.0)
-	# barrel roll: Q / E, or double-tap the stick (rolls toward the side you steer)
-	var rk := (1 if Input.is_key_pressed(KEY_E) else 0) - (1 if Input.is_key_pressed(KEY_Q) else 0)
+	var pin := clampf(controls.pitch + kp, -1.0, 1.0)
+	player.pitch_in = -pin if bool(Game.dset("invert")) else pin      # SETTINGS: invert pitch
+	# barrel roll: Q / E, or double-tap the stick (rolls toward the side you steer); pad LB / RB
+	var rk := (1 if Input.is_key_pressed(KEY_E) or Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER) else 0) \
+		- (1 if Input.is_key_pressed(KEY_Q) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_SHOULDER) else 0)
 	if rk != 0 and _roll_key_was == 0:
 		player.roll_in = rk
 	_roll_key_was = rk
@@ -3228,8 +3305,8 @@ func _read_inputs() -> void:
 		player.roll_in = -1 if player.turn < -0.15 else 1
 		controls.spin_lit = 0.25
 	controls.spin_lit = maxf(0.0, controls.spin_lit - get_process_delta_time())
-	player.boost_in = controls.boost or Input.is_key_pressed(KEY_SHIFT) or force_boost
-	player.drift = controls.drift or Input.is_key_pressed(KEY_SPACE)
+	player.boost_in = controls.boost or Input.is_key_pressed(KEY_SHIFT) or force_boost or Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT) > 0.4
+	player.drift = controls.drift or Input.is_key_pressed(KEY_SPACE) or Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT) > 0.4
 
 ## Test / demo pilot: chase the nearest target, avoid terrain, use boost, drift, bombs.
 func _autopilot() -> void:
@@ -3444,7 +3521,7 @@ func _laser_step(dt: float) -> void:
 	controls.laser_charge = laser_charge
 	controls.laser_locked = laser_target != null
 	controls.queue_redraw()
-	var key := Input.is_key_pressed(KEY_E) or Input.is_key_pressed(KEY_L)
+	var key := Input.is_key_pressed(KEY_E) or Input.is_key_pressed(KEY_L) or Input.is_joy_button_pressed(0, JOY_BUTTON_A)
 	if (controls.laser_queued or (key and not _laser_key_was)) and laser_ready() and (laser_target != null or (has_card("lance") and not cyan_laser)):
 		fire_laser()
 	if lance_t > 0.0:
@@ -4354,6 +4431,7 @@ func _hit_player(v: float, dodge := true, from := Vector3.INF) -> void:
 	_red_flash = minf(1.0, _red_flash + 0.35)
 	Sfx.play("hit", -4.0)
 	_shake = maxf(_shake, 0.25)
+	buzz(35)
 	if player.damage(v):
 		_crash()
 		return
@@ -4380,6 +4458,7 @@ func _crash() -> void:
 		fx.splash(player.position, 2.5)
 	player.visible = false
 	_shake = 1.2
+	buzz(220)
 	Engine.time_scale = 0.45
 	_slowmo_until = Time.get_ticks_msec() + 1300
 	controls.release_all()
@@ -4466,11 +4545,13 @@ func _next_wave() -> void:
 	_show_msg(_wave_def.title, 2.5)
 	if demo == "":
 		Game.radio_say("%s. %s. %d hostiles." % [_wave_def.title, DfWorld.ZONE_NAMES[DfWorld.zone_of(player.position)], int(_wave_def.fighters) + int(_wave_def.kamikaze)])
+	if demo == "" and not attract:
+		checkpoint.emit()
 	if demo == "" and wave >= 2:
 		_maybe_send_ace()                      # after the wave's own radio + title, so the nemesis line is the one you read
 	if _wave_def.say != "":
 		Game.say.emit(_wave_def.say, 2)
-	if _wave_def.get("boss", false):
+	if _wave_def.get("boss", false) and not bases_down.has(0):   # a checkpoint run: the gunship stays down
 		_spawn_boss()
 	if _wave_def.get("asteroid", false):
 		var main_isl: Dictionary = world.islands[0]
@@ -5002,6 +5083,11 @@ func _finish() -> void:
 	Engine.time_scale = 1.0
 	_slowmo_until = 0
 	controls.release_all()
+	if attract or demo != "":               # the title's demos (and GIF demos) touch no records
+		finished.emit("")
+		return
+	Game.df_run_save = {}                   # the run is over: no checkpoint to continue
+	last_end = _end_stats(false)
 	var s := int(score)
 	var best := s > Game.df_best_score
 	Game.df_best_score = maxi(Game.df_best_score, s)
@@ -5013,6 +5099,191 @@ func _finish() -> void:
 	if not killed_by_ace.is_empty():                # the nemesis hook, at the moment it hurts most
 		txt += "\n\nShot down by ACE %s (rank %d).\n%s" % [killed_by_ace.name, int(killed_by_ace.rank), "A hard fight: it grew stronger." if killed_by_ace.get("tenuous", false) else "It barely tried. It will be waiting."]
 	finished.emit(txt)
+
+## The end screen's numbers (taken BEFORE the records update, so NEW BEST can be shown).
+var last_end := {}
+func _end_stats(win: bool) -> Dictionary:
+	var s := int(score)
+	var prog := bases_down.size() + portals_done.size()
+	var best_p := 0
+	for row in Game.df_board:
+		best_p = maxi(best_p, int(row.get("p", 0)))
+	return {"score": s, "time": sim_time, "waves": waves_cleared, "kills": kills, "kos": takedowns, "progress": prog,
+		"aces": run_aces.duplicate(), "killer": killed_by_ace.duplicate(), "win": win, "run": run_no,
+		"best_score": s > Game.df_best_score and s > 0, "best_wave": waves_cleared > Game.df_best_wave, "best_prog": prog > best_p and prog > 0}
+
+# ---------------------------------------------------------------- THE SHELL's run flow
+## The title's ATTRACT demos (DfShell): a silent demo with no HUD, no radio, no records.
+## bossko must be able to die (the KO replay); the others fly in god mode.
+const ATTRACT_SEED := 5
+func attract_run(name: String) -> void:
+	attract = true
+	Game.radio_quiet = true
+	Game.sfx_attract_mute = true
+	paused = false
+	tut_on = false
+	start(ATTRACT_SEED)
+	autopilot = false
+	force_boost = false
+	debug_crash_at = -1.0
+	if name != "bossko":
+		player.max_hp = 1.0e9
+		player.hp = 1.0e9
+	if name == "warp":                           # the WARP TUNNEL + the prism chase (as --dfseg=4 --dfdemo=rail)
+		_enter_rail(DfSegment.WARP)
+		start_demo("rail")
+	else:
+		start_demo(name)
+	hud.visible = false
+	controls.enabled = false
+	controls.release_all()
+
+## A real run (FLY / CONTINUE / FLY AGAIN): a fresh match, or a checkpoint put back (DfRecords).
+func begin_run(snap := {}) -> void:
+	attract = false
+	Game.radio_quiet = false
+	Game.sfx_attract_mute = false
+	demo = ""
+	_demo_t = 0.0
+	_demo_phase = ""
+	autopilot = false
+	force_boost = false
+	debug_crash_at = -1.0
+	debug_orbit = -1.0
+	hud.visible = true
+	if DfRecords.valid(snap):
+		start(int(snap.seed))
+		DfRecords.apply(self, snap)
+		_show_msg("RUN %d" % run_no, 2.5, "CONTINUED: %d / 8 DONE" % (bases_down.size() + portals_done.size()))
+	else:
+		start()
+		Game.df_runs += 1
+		run_no = Game.df_runs
+		var z := clampi(int(Game.dset("zone")), 0, 3) if Game.df_clears > 0 else 0
+		if z != 0:                               # START ZONE (unlocked by a cleared run)
+			var zc := DfWorld.zone_center(z)
+			player.position = Vector3(zc.x, maxf(world.ground_y(zc) + 90.0, 120.0), zc.z)
+			var to := DfWorld.center() - player.position
+			player.yaw = atan2(-to.x, -to.z)
+			player.vel = player.forward() * player.speed
+			_cam_pos = player.position + Vector3(0, 8, 34)
+			_update_camera(0.0)
+		_show_msg("RUN %d" % run_no, 2.5, "4 BASES · 4 PORTALS · THE RAINBOW GATE")
+		if not Game.df_tut_done:
+			tut_begin()
+	Game.start_minigame()
+	controls.enabled = true
+	checkpoint.emit()
+
+# ---------------------------------------------------------------- 1.0 item 8: the first-run TRAINING
+## T's list: "First run: the tutorial runs before the open world, and you can skip it after
+## that". ~30 s, one move at a time: steer, climb, boost, drift, spin, laser (a still drone).
+## The waves wait (the intro timer holds). Skip: the pause menu. Done once (Game.df_tut_done);
+## SETTINGS > PLAY TRAINING plays it again on the next run.
+const TUT := [
+	{"id": "steer", "title": "STEER", "touch": "DRAG THE LEFT SIDE LEFT AND RIGHT", "keys": "A / D OR LEFT / RIGHT", "pad": "LEFT STICK LEFT / RIGHT", "need": 1.2},
+	{"id": "climb", "title": "CLIMB AND DIVE", "touch": "DRAG UP TO CLIMB, DOWN TO DIVE", "keys": "W / S OR UP / DOWN", "pad": "LEFT STICK UP / DOWN", "need": 1.0},
+	{"id": "boost", "title": "BOOST", "touch": "HOLD BOOST", "keys": "HOLD SHIFT", "pad": "HOLD RT", "need": 1.0},
+	{"id": "drift", "title": "DRIFT: A TIGHT TURN", "touch": "HOLD DRIFT AND STEER", "keys": "HOLD SPACE AND STEER", "pad": "HOLD LT AND STEER", "need": 0.8},
+	{"id": "spin", "title": "SPIN: IT DODGES BULLETS", "touch": "TAP SPIN (OR DOUBLE-TAP THE STICK)", "keys": "Q OR E", "pad": "LB OR RB", "need": 1.0},
+	{"id": "laser", "title": "LASER: SHOOT THE DRONE", "touch": "AIM AT IT, TAP LASER WHEN LOCKED", "keys": "AIM AT IT, PRESS L WHEN LOCKED", "pad": "AIM AT IT, PRESS A WHEN LOCKED", "need": 1.0},
+]
+var tut_on := false
+var tut_i := 0
+var tut_prog := 0.0
+var _tut_drone: DfPlane = null
+
+func tut_begin() -> void:
+	tut_on = true
+	tut_i = 0
+	tut_prog = 0.0
+	_tut_drone = null
+	_timer = maxf(_timer, 3.0)
+
+func tut_skip() -> void:
+	if not tut_on:
+		return
+	tut_on = false
+	Game.df_tut_done = true
+	if _tut_drone != null:
+		enemies.erase(_tut_drone)
+		_tut_drone = null
+	_timer = 3.0
+	_show_msg("GET READY", 2.5, "the first wave is coming")
+
+## For the shell's panel: {i, n, title, how, k (0..1)}; {} = off.
+func tut_step() -> Dictionary:
+	if not tut_on or tut_i >= TUT.size():
+		return {}
+	var st: Dictionary = TUT[tut_i]
+	var how := String(st.touch) if DfControls.touch_ui() else (String(st.pad) if not Input.get_connected_joypads().is_empty() else String(st.keys))
+	return {"i": tut_i, "n": TUT.size(), "title": st.title, "how": how, "k": tut_prog / float(st.need)}
+
+func _tut_tick(dt: float) -> void:
+	if rail_on or state == "crash" or state == "over":
+		return
+	var st: Dictionary = TUT[tut_i]
+	match String(st.id):
+		"steer":
+			tut_prog += absf(player.turn) * dt if absf(player.turn) > 0.3 else 0.0
+		"climb":
+			tut_prog += absf(player.pitch_in) * dt if absf(player.pitch_in) > 0.3 else 0.0
+		"boost":
+			tut_prog += dt if player.boosting else 0.0
+			player.boost = maxf(player.boost, 30.0)          # never empty in training
+		"drift":
+			tut_prog += dt if player.drift and absf(player.turn) > 0.3 else 0.0
+		"spin":
+			if player.rolling():
+				tut_prog = 1.0
+		"laser":
+			laser_charge = maxf(laser_charge, 1.0)
+			if _tut_drone == null or (not _tut_drone.alive and tut_prog < 0.5):
+				if _tut_drone != null and not _tut_drone.alive:
+					tut_prog = 1.0
+				else:
+					var f := player.forward()
+					f.y = 0.0
+					f = f.normalized() if f.length() > 0.1 else Vector3.FORWARD
+					var pos := player.position + f * 300.0
+					pos.y = maxf(player.position.y, world.ground_y(pos) + 60.0)
+					_demo_target("drone", pos, true)
+					_tut_drone = enemies[enemies.size() - 1]
+			elif _tut_drone.alive and _tut_drone.position.distance_to(player.position) > 1100.0:
+				enemies.erase(_tut_drone)               # lost it: a new one ahead
+				_tut_drone = null
+	if tut_prog >= float(st.need):
+		tut_i += 1
+		tut_prog = 0.0
+		Sfx.play("hoop", -6.0, 0.0)
+		if tut_i >= TUT.size():
+			tut_on = false
+			Game.df_tut_done = true
+			_tut_drone = null
+			_timer = 3.0
+			_show_msg("TRAINING DONE", 2.5, "good luck, pilot")
+			Game.radio_say("Training done. Four bases, four portals. Go.")
+
+## The run is WON (VICTORY_AT_HARD: the prism is caught; later: the final boss). The world stops,
+## the shell shows victory -> medal -> credits -> the board.
+var won := false
+func _win() -> void:
+	if state == "over":
+		return
+	won = true
+	final_done = true
+	state = "over"
+	Engine.time_scale = 1.0
+	_slowmo_until = 0
+	controls.release_all()
+	controls.enabled = false
+	Sfx.loop("boost_loop", false)
+	Game.df_run_save = {}
+	last_end = _end_stats(true)
+	Game.df_best_score = maxi(Game.df_best_score, int(score))
+	Game.df_best_wave = maxi(Game.df_best_wave, waves_cleared)
+	Game.end_minigame(true, 1.0 + 0.5 * waves_cleared)
+	victory.emit()
 
 func _on_quit() -> void:
 	if state == "over" or state == "idle":
@@ -5056,7 +5327,7 @@ func _update_camera(dt: float) -> void:
 	_shake = maxf(0.0, _shake - dt * 1.8)
 	# a SMOOTH shake (sum of sines), not white noise: white noise read as jitter
 	var st := sim_time
-	var shake_v := Vector3(sin(st * 41.0) + 0.5 * sin(st * 67.0 + 1.3), sin(st * 37.0 + 2.1) + 0.5 * sin(st * 59.0), sin(st * 47.0 + 0.7)) * 0.67 * _shake * 2.5
+	var shake_v: Vector3 = Vector3(sin(st * 41.0) + 0.5 * sin(st * 67.0 + 1.3), sin(st * 37.0 + 2.1) + 0.5 * sin(st * 59.0), sin(st * 47.0 + 0.7)) * 0.67 * _shake * 2.5 * SHAKE_K[clampi(int(Game.dset("shake")), 0, 2)]
 	if state == "crash":
 		_cam_yaw += dt * 0.9
 		var cp := _crash_point + Vector3(cos(_cam_yaw) * 70.0, 28.0, sin(_cam_yaw) * 70.0)
@@ -5273,7 +5544,7 @@ func _update_hud(delta: float) -> void:
 			#   [ map | hexes ]   (bigger)
 			#   [   katana    ]
 			#   [    bars     ]   (a quarter of the screen wide)
-			controls.ui_scale = 1.3                        # T: "widescreen make mobile buttons larger"
+			controls.ui_scale = 1.3 * btn_k()              # T: "widescreen make mobile buttons larger"
 			var kw := WIDE_MAP_K
 			var msw := mz * kw
 			var cxw := roundf(hud.size.x * 0.5)
@@ -5303,7 +5574,7 @@ func _update_hud(delta: float) -> void:
 		elif Game.is_phone():
 			# Portrait phone (kept as a fallback; T plays wide now). A bottom-centre cluster:
 			# [katana] / [bars] / [map | hexes], in the gap between the stick and the buttons.
-			controls.ui_scale = 0.8                        # T: "make buttons smaller mobile"
+			controls.ui_scale = 0.8 * btn_k()              # T: "make buttons smaller mobile"
 			var k := 0.82
 			var ms := mz * k
 			var cx := roundf(hud.size.x * 0.5)
@@ -5345,7 +5616,8 @@ func _update_hud(delta: float) -> void:
 	_red_flash = maxf(0.0, _red_flash - real * 2.5)
 	_white_flash = maxf(_white_flash, weather.flash_amount() * 0.5)
 	_white_flash = maxf(0.0, _white_flash - real * 1.6)
-	flash_rect.color = Color(1, 1, 1, _white_flash * 0.7) if _white_flash > _red_flash else Color(0.9, 0.1, 0.1, _red_flash * 0.35)
+	var fk: float = FLASH_K[clampi(int(Game.dset("flash")), 0, 2)]      # SETTINGS: flash strength
+	flash_rect.color = Color(1, 1, 1, _white_flash * 0.7 * fk) if _white_flash > _red_flash else Color(0.9, 0.1, 0.1, _red_flash * 0.35 * fk)
 	%ViewContainer.modulate = weather.cur.tint
 	if _quit_armed > 0.0:
 		_quit_armed -= real

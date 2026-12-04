@@ -18,8 +18,16 @@ func _ready() -> void:
 		var lim := AudioEffectHardLimiter.new()
 		lim.ceiling_db = -1.0
 		AudioServer.add_bus_effect(0, lim)
+	# DfShell volumes: an SFX bus and a Music bus (music is 1.0 item 12; the bus waits for it)
+	for bn in ["SFX", "Music"]:
+		if AudioServer.get_bus_index(bn) < 0:
+			AudioServer.add_bus()
+			var bi := AudioServer.bus_count - 1
+			AudioServer.set_bus_name(bi, bn)
+			AudioServer.set_bus_send(bi, "Master")
 	for i in VOICES:
 		var p := AudioStreamPlayer.new()
+		p.bus = "SFX"
 		add_child(p)
 		_pool.append(p)
 
@@ -35,7 +43,7 @@ func _stream(name: String) -> AudioStream:
 	return s
 
 func on() -> bool:
-	return Game.sfx_on and DisplayServer.get_name() != "headless"
+	return Game.sfx_on and not Game.sfx_attract_mute and DisplayServer.get_name() != "headless"
 
 ## pitch_var: random pitch spread (+/-), so repeated sounds do not drone.
 func play(name: String, db := 0.0, pitch_var := 0.06) -> void:
@@ -74,6 +82,7 @@ func loop(name: String, playing: bool, db := 0.0, pitch := 1.0) -> void:
 			s.loop_end = int(s.get_length() * s.mix_rate)
 		var p := AudioStreamPlayer.new()
 		p.stream = s
+		p.bus = "SFX"
 		add_child(p)
 		_loops[name] = p
 	var lp: AudioStreamPlayer = _loops[name]
