@@ -485,3 +485,7 @@ Catch the prism: it orbits your jet faster and faster, shrinks away in sparkles,
 T (2026-12-03): "High impact Demos should play on title screen yes all of the above high score board with 3 initials, top 3 are stylized bronze silver golds tell me when you're done thanks".
 Title with silent attract demos, menu, pause, settings, training, run over / run clear, medals, credits, a 10-row board with 3 initials and gold / silver / bronze plates, a mid-run CONTINUE, a save code. `docs/shell.md`. Tests: shell 113, dogfight 498.
 
+## The score ranking (2026-12-04)
+T (2026-12-04): "Score screen closer to this".
+The high score board now reads like an arcade SCORE RANKING: a red header band, big slanted banded letters, ranks with ordinals, initials on slanted plates (top 3 gold / silver / bronze), grade pills, medals. `docs/shell.md`. Tests: shell 118.
+

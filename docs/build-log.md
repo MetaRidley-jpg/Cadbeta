@@ -715,3 +715,11 @@ T (2026-12-03): "High impact Demos should play on title screen yes all of the ab
 - Tycoon cut measured: ~0.5 MB of a download that is mostly the engine. Not worth it for size.
 - Tests: new suite `shell` 113; dogfight 498; all 9 suites pass.
 
+## The SCORE RANKING (2026-12-04)
+T (2026-12-04): "Score screen closer to this" (an arcade SCORE RANKING screenshot).
+- The board (end of run, title attract, RECORDS) is rebuilt on that screen's mechanics with our art: a red header band, a teal backdrop with a diagonal streak, big slanted banded letters, rank + raised ordinal, speed lines into slanted plates, big scores, a purple grade pill (S-E, star = clear), time, medals for the top 3. Top 3 plates stay gold / silver / bronze (T's earlier ask).
+- New `DfPixText`: chunky pixel text from our font, cached as textures (built once per text, never per frame).
+- Phone: 5 big rows per page. RECORDS: the ranking at 64 % width + the stats panel.
+- Fixed on frames: a 1.5 / 2 px slant broke the strokes ("M" read as "N"); now 1 px per font row.
+- Tests: shell 118 (grades, the text builder, its cache); all 9 suites pass.
+

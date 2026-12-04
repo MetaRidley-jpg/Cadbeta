@@ -33,7 +33,7 @@ Read this first. Then `docs/build-log.md` (what was built, slice by slice) and `
 - `scripts/main.gd` — main UI, tabs, Play home (`_build_play`), debug command-line flags (`args.has(...)`), touch-scroll fix.
 - `scripts/sfx.gd` — autoload `Sfx`. Sounds in `audio/sfx/` (from `tools/make_sfx.py`; append new sounds at the END).
 - `scripts/cards/` — blackjack, hold'em, the 3D card room (`card_room_view.gd`, batched drawing).
-- `scripts/dogfight/` — `df_game.gd` (rules, waves, boss, rings, cyan laser, demos), `df_plane.gd`, `df_render.gd` (software Mode-7 + sprite stacks, 1/3 res), `df_replay.gd` (KO replay + director), `df_rings.gd`, `df_dragon.gd` (zone 4 boss), `df_ko_badge.gd` (KO combo badge; art from `tools/ui/make_ko_logo_v3.py`), `df_cards.gd` + `df_card_pick.gd` (T's green cards: the portal reward, `docs/green-cards.md`), `df_segment.gd` (40 s linear segment LEVELS, built off the map; `docs/linear-segments.md`), `df_weather.gd`, `df_world.gd`, `df_fx.gd`, `df_koi.gd`, `df_controls.gd`, `df_super.gdshader`, `df_prof.gd` (profiler: `--dfprof` or `?prof` on web).
+- `scripts/dogfight/` — `df_game.gd` (rules, waves, boss, rings, cyan laser, demos), `df_plane.gd`, `df_render.gd` (software Mode-7 + sprite stacks, 1/3 res), `df_replay.gd` (KO replay + director), `df_rings.gd`, `df_dragon.gd` (zone 4 boss), `df_ko_badge.gd` (KO combo badge; art from `tools/ui/make_ko_logo_v3.py`), `df_cards.gd` + `df_card_pick.gd` (T's green cards: the portal reward, `docs/green-cards.md`), `df_segment.gd` (40 s linear segment LEVELS, built off the map; `docs/linear-segments.md`), `df_shell.gd` + `df_records.gd` (title, menus, pause, run end, the SCORE RANKING board; `docs/shell.md`), `df_pix_text.gd` (`DfPixText`: big slanted banded pixel text, cached textures), `df_weather.gd`, `df_world.gd`, `df_fx.gd`, `df_koi.gd`, `df_controls.gd`, `df_super.gdshader`, `df_prof.gd` (profiler: `--dfprof` or `?prof` on web).
 - `art/baked/*` — pre-baked sprite atlases (PNG + JSON). Rebuild with `bash tools/bake_sprites.sh` after any change to `art/stacks/*` or a code sprite model. Detail: `docs/dogfight-performance.md`.
 - `data/*.json` — dialogue, buildings, costumes, managers, card_table lines. `art/stacks/*` — pixel-stack sprites. `art/fx/*` — explosion sheets.
 - `tools/` — art generators, carver (`carve_all.sh`, `ONLY=<name>`), vector import (`import_vector.py`), redraw kit (`tools/redraw/`), `record_demo.sh`, `setup_godot.sh`.
@@ -45,7 +45,7 @@ Read this first. Then `docs/build-log.md` (what was built, slice by slice) and `
 **One command: `bash tools/run_tests.sh`** — runs all 9 suites in parallel (~20 s), prints a PASS/FAIL table, exits 1 on any failure. Logs: `build/test-logs/<name>.log`. Pick suites: `bash tools/run_tests.sh rules df`. CI gate only: `CI=1 bash tools/run_tests.sh`. Timings: `SERIAL=1`. A broken suite is killed after 120 s.
 
 Suites (name: scene, about how many checks). A pass prints `N passed, 0 failed` (ui: `ALL PASSED`).
-`rules` test_runner 366 · `df` dogfight_test 498 · `touch` touch_test 27 · `ui` ui_smoke · `cards` cards_test 57 · `pool` pool_test 19 · `chal` challenges_test 116 · `holdem` holdem_test 54 (seeded: the same hands every run) · `shell` shell_test 113.
+`rules` test_runner 366 · `df` dogfight_test 498 · `touch` touch_test 27 · `ui` ui_smoke · `cards` cards_test 57 · `pool` pool_test 19 · `chal` challenges_test 116 · `holdem` holdem_test 54 (seeded: the same hands every run) · `shell` shell_test 118.
 - To add a suite: add one line to `SUITES` in `tools/run_tests.sh`.
 - cards_test prints one harmless "Drawing is only allowed inside _draw" error: the test times `_draw_room()` directly.
 - One suite by hand: `godot --headless --path . res://tests/<scene>.tscn --quit-after 30000 -- --fresh`.
@@ -99,6 +99,7 @@ Useful ARGS:
 - **Rail camera at high speed:** the camera carries along with the jet before it smooths (`_cam_prev_player`); without it, it lags v/k m behind (a tiny jet in the 3x warp).
 - **Draw-list sort:** packed keys (native), not `sort_custom` with a lambda. Contrails: one item per run.
 - **The SHELL (`DfShell`, `docs/shell.md`):** DfGame has NO class_name (type it `Node`). The UI is 1280 units tall; the shell draws at U = 2 on touch and lays out in `dsize()` units. Pause is `DfGame.paused` (not a tree pause). `_fit_pixel_hud()` runs first in `DfGame._process` (a pause in frame 1 drew 3x zoomed). A real `start()` resets `Game.radio_quiet` and closes the shell; attract demos set `attract` before `start()`.
+- **Pixel italic (`DfPixText`):** slant 1 whole px per font row (1 per 2 rows at s 1). 1.5 or 2 px per row breaks the strokes.
 - **Match keys in DfRender `_draw_units` must be unique:** a duplicate key silently sends items to the first branch ("spark" did).
 - **Phone frames:** a temporary `override.cfg` with ONLY `window_width_override` / `window_height_override` (1280x592) + `--phone`. Changing `viewport_*` changes the UI base and gives a wrong, 2x-too-big layout. Delete the file after; never commit it.
 - **Draw call count:** the card room crashed iPhone Safari at ~14k draw calls; batch with `RenderingServer.canvas_item_add_triangle_array`.

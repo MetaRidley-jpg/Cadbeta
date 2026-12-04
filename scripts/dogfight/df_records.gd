@@ -41,6 +41,14 @@ static func medal_for(t: float) -> String:
 		return "silver"
 	return "bronze"
 
+## The GRADE on the score ranking (a letter in the pill): a clear grades by its medal time,
+## a run that did not clear grades by how far it got (bases + portals, 0..8).
+static func grade(row: Dictionary) -> String:
+	if bool(row.get("win", false)):
+		return {"gold": "S", "silver": "A", "bronze": "B"}[medal_for(float(row.get("t", 0.0)))]
+	var p := int(row.get("p", 0))
+	return "C" if p >= 6 else ("D" if p >= 3 else "E")
+
 static func clean_ini(s: String) -> String:
 	var out := ""
 	for ch in s.to_upper():

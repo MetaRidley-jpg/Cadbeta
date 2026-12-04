@@ -70,6 +70,20 @@ func _ready() -> void:
 	check(DfRecords.insert({"i": "LOW", "s": 1}) == -1, "a score under the last row is not inserted")
 	check(DfRecords.clean_ini("t!l") == "TLA" and DfRecords.clean_ini("abcd") == "ABC", "initials: 3 letters, upper case, padded")
 	check(DfRecords.medal_for(60.0) == "gold" and DfRecords.medal_for(DfRecords.GOLD_T + 1.0) == "silver" and DfRecords.medal_for(DfRecords.SILVER_T + 1.0) == "bronze", "medals by run time")
+	# the SCORE RANKING (T: "Score screen closer to this"): grades + the chunky slanted text
+	check(DfRecords.grade({"win": true, "t": 60.0}) == "S" and DfRecords.grade({"win": true, "t": DfRecords.SILVER_T}) == "A" \
+		and DfRecords.grade({"win": true, "t": DfRecords.SILVER_T + 1.0}) == "B", "a clear grades S / A / B by its medal time")
+	check(DfRecords.grade({"p": 7}) == "C" and DfRecords.grade({"p": 4}) == "D" and DfRecords.grade({"p": 1}) == "E" and DfRecords.grade({}) == "E", "a run that did not clear grades C / D / E by progress")
+	var ptx := DfPixText.tex("ACE", 3, "name")
+	check(ptx != null and ptx.get_height() == 9 * 3 + 2 + 2 and ptx.get_width() > 3 * 5 * 3, "pixel text: 9 font rows x 3 + outline + shadow (%s)" % str(ptx.get_size()))
+	check(DfPixText.tex("ACE", 3, "name") == ptx, "pixel text is cached (built once, not per frame)")
+	var pim := ptx.get_image()
+	var lit := 0
+	for py in pim.get_height():
+		for px2 in pim.get_width():
+			if pim.get_pixel(px2, py).a > 0.5:
+				lit += 1
+	check(lit > 200, "pixel text has ink (%d px)" % lit)
 	Game.df_board = []
 
 	# ---------------- boot: the title + attract demos (T: "High impact Demos should play on title screen")

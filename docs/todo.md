@@ -11,6 +11,7 @@ Order = what I do next, top first. **P0** blocks shipping or is T's direct ask. 
 - Save has a version field (`SAVE_VERSION = 1`), but no migration code yet.
 
 ## P0: now
+0r. ✅ **Score ranking look** (2026-12-04, T: "Score screen closer to this"; `docs/shell.md`). T: judge it on the phone; the grade letters and the red plates for 4-10 are my picks.
 0q. ✅ **The SHELL** (2026-12-04, `docs/shell.md`): title + attract demos, pause, settings, training, run end, medals, credits, 3-initial board (gold / silver / bronze), records, checkpoint + CONTINUE, save code. T: phone-test the menus, touch sizes, pause on lock, CONTINUE after closing Safari, and judge the medal times. Next: 1.0 item 6, the final boss (then move `_win()` there).
 0a. ✅ **Widescreen first + HUD pass** (2026-11-30): PC wide, rotate cover on upright phones, wide cluster (map + hexes above, bars below), touch buttons 1.3 / 0.8 / none on PC, hex panel on T's design. T: phone-test sideways.
 0c. ✅ **Hex gate + 40 s segment levels + island bobble fix** (2026-11-30, `docs/linear-segments.md`). T: phone-test the gate, CLOUD RIVER, and the full-screen fix (or Add to Home Screen).

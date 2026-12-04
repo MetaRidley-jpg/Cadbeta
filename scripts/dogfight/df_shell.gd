@@ -1182,8 +1182,7 @@ func _draw() -> void:
 		"initials":
 			_draw_initials(W, H)
 		"board":
-			_head("HIGH SCORES", W)
-			_draw_board(Rect2(W * 0.5 - 430.0, 100.0, 860.0, H - 220.0), board_hi)
+			_draw_ranking(W, H, board_hi, H - ROW_H - 40.0)
 			for i in items.size():
 				_draw_item(items[i], i == sel)
 	if scr == "" and game.tut_on:
@@ -1206,20 +1205,10 @@ func _draw_logo(c: Vector2, k: int) -> void:
 
 func _draw_title(W: float, H: float) -> void:
 	var blink := fmod(t, 1.0) < 0.62
-	if sub == "board":
-		var press := "TAP TO START" if DfControls.touch_ui() else "PRESS ANY KEY"
-		if W >= 1700.0:                          # wide: the logo on the left, the board on the right
-			var lc := Vector2(W * 0.27, H * 0.42)
-			_draw_logo(lc, 1)
-			if blink:
-				_t(press, Vector2(lc.x, H * 0.66), 54, YEL, 1)
-			_t("BEST PILOTS", Vector2(W * 0.52 + 430.0, H * 0.1), 54, YEL, 1)
-			_draw_board(Rect2(W * 0.52, H * 0.1 + 90.0, 860.0, H * 0.9 - 200.0), -1)
-		else:                                    # narrow (a phone at 2x): the board alone
-			_t("BEST PILOTS", Vector2(W * 0.5, 26.0), 54, YEL, 1)
-			_draw_board(Rect2(W * 0.5 - 430.0, 110.0, 860.0, H - 180.0), -1)
-			if blink:
-				_t(press, Vector2(W * 0.5, H - 52.0), 27, YEL, 1)
+	if sub == "board":                       # the attract ranking: full screen
+		_draw_ranking(W, H, -1, H - 90.0)
+		if blink:
+			_t("TAP TO START" if DfControls.touch_ui() else "PRESS ANY KEY", Vector2(W * 0.5, H - 62.0), 27, YEL, 1)
 		return
 	if sub == "menu":
 		_draw_logo(Vector2(W * 0.5, H * 0.18), 1)
@@ -1307,58 +1296,164 @@ func _draw_controls(W: float, H: float) -> void:
 		_draw_item(items[i], i == sel)
 
 ## The HIGH SCORE BOARD. Rows 1-3: gold, silver, bronze plates (T). hi = a row that blinks.
-func _draw_board(r: Rect2, hi: int) -> void:
-	var b: Array = Game.df_board
-	var n := DfRecords.BOARD_N
-	var rh := minf(52.0, (r.size.y - 12.0) / n)
-	_panel(Rect2(r.position - Vector2(12.0, 8.0), Vector2(r.size.x + 24.0, rh * n + 16.0)), Color(PANEL, 0.94))
-	var x := r.position.x
-	var w := r.size.x
-	for i in n:
-		var y := r.position.y + i * rh
-		var row: Dictionary = b[i] if i < b.size() else {}
-		var bands: Array = [GOLD, SILVER, BRONZE][i] if i < 3 else []
-		var blink := i == hi and fmod(t, 0.5) < 0.25
-		if not bands.is_empty():
-			# a banded metal plate (also on an empty top-3 row: the style is the reward you see first): deep edge, dark, mid, light stripe
-			var pr := _snap_r(Rect2(x, y + 3.0, w, rh - 6.0))
-			draw_rect(pr, bands[3])
-			draw_rect(pr.grow(-PX), bands[2])
-			draw_rect(_snap_r(Rect2(pr.position + Vector2(PX, PX), Vector2(pr.size.x - PX * 2.0, PX * 2.0))), bands[1])
-			draw_rect(_snap_r(Rect2(pr.position + Vector2(PX, PX), Vector2(pr.size.x - PX * 2.0, PX))), bands[0])
-			_medal(Vector2(x + 104.0, y + rh * 0.5 + 3.0), bands, i + 1, 0.8)
-		elif i == hi:                            # your row: a yellow frame (not orange: that reads as bronze)
-			var hr := _snap_r(Rect2(x, y + 3.0, w, rh - 6.0))
-			draw_rect(hr, Color(YEL, 0.16))
-			for e in [Rect2(hr.position, Vector2(hr.size.x, PX)), Rect2(hr.position + Vector2(0, hr.size.y - PX), Vector2(hr.size.x, PX)),
-					Rect2(hr.position, Vector2(PX, hr.size.y)), Rect2(hr.position + Vector2(hr.size.x - PX, 0), Vector2(PX, hr.size.y))]:
-				draw_rect(e, YEL)                    # a 1 world-px frame as 4 filled rects (a stroked rect can blur 2 px)
-		var ty := y + (rh - 27.0) * 0.5 - PX
-		var rank: String = ["1ST", "2ND", "3RD"][i] if i < 3 else "%dTH" % (i + 1)
-		if blink:
-			continue
-		var tcol := YEL if i == hi else CREAM
-		if not bands.is_empty() and row.is_empty():
-			_t(rank, Vector2(x + 16.0, ty), 27, INK, 0, false)
-			_t("---", Vector2(x + 150.0, ty), 27, Color(INK, 0.6), 0, false)
-		elif not bands.is_empty():
-			_t(rank, Vector2(x + 16.0, ty), 27, INK, 0, false)
-			_t(String(row.get("i", "")), Vector2(x + 150.0, ty), 27, INK, 0, false)
-			_t(str(int(row.get("s", 0))), Vector2(x + w * 0.62, ty), 27, INK, 2, false)
-			_t(_row_tail(row), Vector2(x + w - 18.0, ty), 27, INK, 2, false)
-		elif row.is_empty():
-			_t(rank, Vector2(x + 16.0, ty), 27, Color(DIM, 0.6))
-			_t("---", Vector2(x + 150.0, ty), 27, Color(DIM, 0.6))
-		else:
-			_t(rank, Vector2(x + 16.0, ty), 27, DIM)
-			_t(String(row.get("i", "")), Vector2(x + 150.0, ty), 27, tcol)
-			_t(str(int(row.get("s", 0))), Vector2(x + w * 0.62, ty), 27, tcol, 2)
-			_t(_row_tail(row), Vector2(x + w - 18.0, ty), 27, DIM, 2)
+# ---------------------------------------------------------------- THE SCORE RANKING
+# T (2026-12-04): "Score screen closer to this" (an arcade SCORE RANKING screen). Its mechanics, our
+# art: a red header band, big slanted banded letters (DfPixText), an ordinal rank, the initials on a
+# slanted plate with speed lines, a big score, a grade pill (+ a star for a clear), an icon.
+# T's earlier ask stays: the top 3 plates are gold / silver / bronze with a medal.
+const RANK_TITLE := "PILOT RANKING"
+const PLATE_RED := [Color("ff9a8a"), Color("e0283c"), Color("9a1828"), Color("4a0a14")]
+const PLATE_EMPTY := [Color("5a5478"), Color("3a3456"), Color("2a2640"), Color("12101a")]
+const PILL := [Color("c8a8ff"), Color("8a4cff"), Color("5a2ad0"), Color("24104a")]
+const HEAD_RED := [Color("4a0a14"), Color("ff8a7a"), Color("e8283c"), Color("c01e30"), Color("8a1222"), Color("12101a")]
 
-func _row_tail(row: Dictionary) -> String:
-	if bool(row.get("win", false)):
-		return "CLEAR " + DfRecords.fmt_time(float(row.get("t", 0.0)))
-	return "%d/8  %s" % [int(row.get("p", 0)), DfRecords.fmt_time(float(row.get("t", 0.0)))]
+## A DfPixText texture at pos (design units, TOP-left); align 0 left, 1 centre, 2 right. Returns its width.
+func _ptext(text: String, pos: Vector2, s: int, style: String, align := 0, mod := Color.WHITE) -> float:
+	var tx := DfPixText.tex(text, s, style)
+	var sz := Vector2(tx.get_size()) * PX
+	var x := pos.x - (sz.x * 0.5 if align == 1 else (sz.x if align == 2 else 0.0))
+	draw_texture_rect(tx, Rect2(_snap(Vector2(x, pos.y)), sz), false, mod)
+	return sz.x
+
+func _ptext_h(s: int) -> float:
+	return (DfPix.FONT_PX * s + 4) * PX
+
+## The header: a full-width red band in hard steps, the title in big slanted blue letters over it.
+func _rank_header(y: float, h: float, W: float, s: int, title: String) -> void:
+	var r := _snap_r(Rect2(0.0, y, W, h))
+	var bands := [[0.0, 0.03], [0.03, 0.10], [0.10, 0.45], [0.45, 0.78], [0.78, 0.95], [0.95, 1.0]]
+	for i in bands.size():
+		var b: Array = bands[i]
+		draw_rect(_snap_r(Rect2(r.position.x, r.position.y + r.size.y * b[0], r.size.x, r.size.y * (b[1] - b[0]) + PX)), HEAD_RED[i])
+	# slanted cut marks at both ends (the band reads as moving)
+	for k in 3:
+		var cx := 40.0 + k * 34.0
+		_plate(Rect2(cx, y + h * 0.2, 16.0, h * 0.6), [HEAD_RED[1], HEAD_RED[1], HEAD_RED[3], HEAD_RED[4]])
+		_plate(Rect2(W - cx - 16.0, y + h * 0.2, 16.0, h * 0.6), [HEAD_RED[1], HEAD_RED[1], HEAD_RED[3], HEAD_RED[4]])
+	_ptext(title, Vector2(W * 0.5, y + (h - _ptext_h(s)) * 0.5 + PX), s, "title", 1)
+
+## A slanted plate: rows of 1 world px, each shifted for the lean (a stepped edge, no smooth slant).
+## bands: [light, mid, dark, deep]: a light top line, the mid body, a dark lower third, a deep edge.
+func _plate(r: Rect2, bands: Array, lean := 0.5) -> void:
+	r = _snap_r(r)
+	var rows := int(r.size.y / PX)
+	for j in rows:
+		var off := floorf(float(rows - 1 - j) * lean) * PX
+		var tt := float(j) / float(maxi(1, rows))
+		var c: Color = bands[1]
+		if j == 0 or j == rows - 1:
+			c = bands[3]
+		elif j == 1:
+			c = bands[0]
+		elif tt > 0.62:
+			c = bands[2]
+		draw_rect(Rect2(r.position.x + off, r.position.y + j * PX, r.size.x, PX), c)
+
+## A purple pill with the grade letter (and a star for a clear).
+func _pill(r: Rect2, g: String, star: bool, s: int) -> void:
+	r = _snap_r(r)
+	draw_rect(Rect2(r.position + Vector2(PX, 0), r.size - Vector2(PX * 2.0, 0)), PILL[3])
+	draw_rect(Rect2(r.position + Vector2(0, PX), r.size - Vector2(0, PX * 2.0)), PILL[3])
+	var ri := r.grow(-PX)
+	draw_rect(ri, PILL[1])
+	draw_rect(Rect2(ri.position, Vector2(ri.size.x, PX)), PILL[0])
+	draw_rect(Rect2(ri.position + Vector2(0, ri.size.y * 0.6), Vector2(ri.size.x, ri.size.y * 0.4)), PILL[2])
+	var th := _ptext_h(s)
+	var sk := maxf(PX, snappedf(r.size.y / 7.0, PX))
+	_ptext(g, Vector2(ri.get_center().x - (sk * 3.0 if star else 0.0), r.position.y + (r.size.y - th) * 0.5 + PX), s, "pill", 1)
+	if star:
+		_star(Vector2(ri.end.x - sk * 6.5, r.position.y + (r.size.y - sk * 4.0) * 0.5), sk)
+
+## A pixel star (5 x 5 cells).
+func _star(c: Vector2, k: float) -> void:
+	var rows := ["..#..", "#####", ".###.", ".#.#."]
+	c = _snap(c)
+	c.x += k * 2.0
+	for y in rows.size():
+		for x in 5:
+			if rows[y][x] == "#":
+				draw_rect(Rect2(c + Vector2((x - 2) * k + k, y * k + k), Vector2(k, k)), INK)
+	for y in rows.size():
+		for x in 5:
+			if rows[y][x] == "#":
+				draw_rect(Rect2(c + Vector2((x - 2) * k, y * k), Vector2(k, k)), YEL if y > 0 else Color("fff6d0"))
+
+## The ranking, full screen: header + rows between y0 and bottom. A short screen (a phone) shows
+## 5 rows per page: your page, or the pages in turn.
+func _draw_ranking(W: float, H: float, hi: int, bottom: float, title := RANK_TITLE, x0 := -1.0, rw_max := 1760.0) -> float:
+	var compact := H < 900.0
+	var hy := 14.0 if compact else 24.0
+	var hh := 84.0 if compact else 120.0
+	_rank_header(hy, hh, W, 2 if compact else 3, title)
+	var per := 5 if compact else DfRecords.BOARD_N
+	var pages := ceili(float(DfRecords.BOARD_N) / per)
+	var page := 0
+	if pages > 1:
+		page = hi / per if hi >= 0 else int(t / (BOARD_SHOW_T * 0.5)) % pages
+		_t("%d-%d" % [page * per + 1, mini(DfRecords.BOARD_N, page * per + per)], Vector2(W - 170.0 - _safe_r(), hy + (hh - 27.0) * 0.5 - PX), 27, Color("fff6d0"), 2)   # the page, inside the band
+	var y0 := hy + hh + (22.0 if compact else 30.0)
+	var rw := minf(W - 80.0 - _safe_l() - _safe_r(), rw_max)
+	# the backdrop: deep teal in hard steps + one wide diagonal light streak (rows of 1 world px)
+	var bk := _snap_r(Rect2(0.0, hy + hh, W, bottom - hy - hh + 20.0))
+	draw_rect(bk, Color("0a2436", 0.82))
+	draw_rect(Rect2(bk.position, Vector2(bk.size.x, PX * 2.0)), Color("12101a"))
+	var nrow := int(bk.size.y / PX)
+	for j in nrow:
+		var sx := W * 0.30 + float(nrow - j) * PX * 0.9
+		draw_rect(Rect2(sx, bk.position.y + j * PX, W * 0.16, PX), Color("1e5a6e", 0.35))
+		draw_rect(Rect2(sx + W * 0.19, bk.position.y + j * PX, W * 0.03, PX), Color("1e5a6e", 0.25))
+	var bx := W * 0.5 - rw * 0.5 + (_safe_l() - _safe_r()) * 0.5 if x0 < 0.0 else x0
+	_draw_board(Rect2(bx, y0, rw, bottom - y0), hi, per, page)
+	return y0
+
+## The rows (also the RECORDS screen's left column). The letter size steps with the room: s 3 / 2 / 1.
+func _draw_board(r: Rect2, hi: int, per := DfRecords.BOARD_N, page := 0) -> void:
+	var b: Array = Game.df_board
+	var rh := minf(100.0, r.size.y / per)
+	var rw := r.size.x
+	var s := 3 if (rw >= 1300.0 and rh >= 96.0) else (2 if (rw >= 700.0 and rh >= 66.0) else 1)
+	var th := _ptext_h(s)
+	var L := r.position.x
+	for k in per:
+		var i := page * per + k
+		if i >= DfRecords.BOARD_N:
+			break
+		var y := r.position.y + k * rh
+		var row: Dictionary = b[i] if i < b.size() else {}
+		var empty := row.is_empty()
+		var bands: Array = PLATE_EMPTY if empty else PLATE_RED
+		if i < 3:
+			bands = [GOLD, SILVER, BRONZE][i]
+		var on := i == hi
+		var show := not on or fmod(t, 0.5) < 0.36          # your new row blinks
+		var ty := y + (rh - th) * 0.5
+		# the plate + speed lines (behind the rank)
+		var pr := Rect2(L + rw * 0.12, y + rh * 0.16, rw * 0.22, rh * 0.68)
+		for ln in 3:
+			var ll: float = rw * [0.07, 0.11, 0.05][ln]
+			var ly: float = pr.position.y + pr.size.y * [0.22, 0.5, 0.74][ln]
+			draw_rect(_snap_r(Rect2(pr.position.x - ll, ly, ll - PX * 2.0, PX * (2.0 if s > 1 else 1.0))), Color(bands[1], 0.85))
+		_plate(pr, bands)
+		if on:
+			_arrow(Vector2(L - 22.0, y + rh * 0.5), 1, YEL, 2)
+		# the rank: the number + a small raised ordinal
+		var rs := "%d" % (i + 1)
+		var ord: String = ["ST", "ND", "RD"][i] if i < 3 else "TH"
+		var nw := _ptext(rs, Vector2(L, ty), s, "rank" if not empty else "dim")
+		_ptext(ord, Vector2(L + nw - PX * 2.0, ty), maxi(1, s - 1), "rank" if not empty else "dim")
+		if empty:
+			_ptext("---", Vector2(pr.position.x + rw * 0.035, ty), s, "dim")
+			continue
+		if show:
+			_ptext(String(row.get("i", "")), Vector2(pr.position.x + rw * 0.035, ty), s, "name")
+			_ptext(str(int(row.get("s", 0))), Vector2(L + rw * 0.68, ty), s, "score", 2)
+		# the grade pill, the time, the icon
+		var ph := maxf(PX * 10.0, snappedf(rh * 0.5, PX))
+		_pill(Rect2(L + rw * 0.71, y + (rh - ph) * 0.5, rw * 0.085, ph), DfRecords.grade(row), bool(row.get("win", false)), maxi(1, s - 1))
+		var tm := DfRecords.fmt_time(float(row.get("t", 0.0)))
+		_t(tm, Vector2(L + rw * 0.815, y + (rh - 27.0) * 0.5 - PX), 27 if s < 3 else 54, CREAM if s < 3 else Color(CREAM, 0.9))
+		if i < 3:
+			_medal(Vector2(L + rw - 30.0 * (float(s) / 3.0 + 0.4), y + rh * 0.5 + 4.0), bands, i + 1, 0.6 + 0.3 * s)
 
 ## A pixel medal: a ribbon and a banded disc with the place number.
 func _medal(c: Vector2, bands: Array, place: int, k := 1.0) -> void:
@@ -1377,19 +1472,17 @@ func _medal(c: Vector2, bands: Array, place: int, k := 1.0) -> void:
 	_t(str(place), c - Vector2(0, 13.0 * k), 27 if k < 2.0 else 54, bands[3], 1, false)
 
 func _draw_records(W: float, H: float) -> void:
-	_head("RECORDS", W)
-	var bw := minf(760.0, W * 0.55)
-	var bx := maxf(_left_x(), W * 0.5 - bw - 220.0)
-	_draw_board(Rect2(bx, 100.0, bw, H - 230.0), -1)
-	var rx := bx + bw + 40.0
+	# the ranking on the left (62 % wide: big letters on PC, 5-row pages on a phone), the stats on the right
+	var bx := _left_x() + 30.0
+	var bw := (W - bx - 40.0 - _safe_r()) * 0.64
+	var top := _draw_ranking(W, H, -1, H - ROW_H - 40.0, "RECORDS", bx, bw)
+	var rx := bx + bw + 30.0
 	var rw := W - rx - 40.0 - _safe_r()
 	if rw < 260.0:
 		return
-	# the stats panel matches the board's panel (no tall empty box)
 	var need := 20.0 + 6.0 * 40.0 + 30.0 + 80.0 + (36.0 + 34.0 * mini(3, Game.df_aces.size()) if not Game.df_aces.is_empty() else 0.0)
-	var board_h := minf(52.0, (H - 242.0) / DfRecords.BOARD_N) * DfRecords.BOARD_N + 16.0
-	_panel(Rect2(rx, 92.0, rw, maxf(need, board_h)))
-	var y := 120.0
+	_panel(Rect2(rx, top - 8.0, rw, need))
+	var y := top + 20.0
 	var bt := DfRecords.fmt_time(Game.df_best_time) if Game.df_best_time > 0.0 else "--"
 	var lines := [["RUNS", str(Game.df_runs)], ["CLEARED", str(Game.df_clears)], ["BEST TIME", bt],
 		["BEST SCORE", str(Game.df_best_score)], ["BEST WAVE", str(Game.df_best_wave)], ["ACES BEATEN", str(Game.df_aces_beaten.size())]]

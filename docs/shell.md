@@ -4,7 +4,7 @@ T (2026-12-03): "Dogfight and yes focus on container items" + "Make a long list 
 T (2026-12-03), on the list: "High impact Demos should play on title screen yes all of the above high score board with 3 initials, top 3 are stylized bronze silver golds tell me when you're done thanks".
 
 The dogfight is the product. The shell is everything around a run: boot, title, menus, pause, settings, run end, records and saves.
-Code: `scripts/dogfight/df_shell.gd` (`DfShell`), `scripts/dogfight/df_records.gd` (`DfRecords`), `scripts/dogfight/df_dither.gdshader`. Test: `tests/shell_test.tscn` (113 checks).
+Code: `scripts/dogfight/df_shell.gd` (`DfShell`), `scripts/dogfight/df_records.gd` (`DfRecords`), `scripts/dogfight/df_dither.gdshader`. Test: `tests/shell_test.tscn` (118 checks).
 
 ## Shape
 - `DfShell` is one Control in DfGame's pixel HUD layer (`hud_vp`, 1/3 res). All screens are custom `_draw` in the pixel font. No Godot widgets (except a hidden LineEdit for paste on the SAVE CODE screen).
@@ -23,9 +23,21 @@ Code: `scripts/dogfight/df_shell.gd` (`DfShell`), `scripts/dogfight/df_records.g
 | C13-25 | Settings (2 columns): SOUND + MUSIC bars (0-10, real audio buses), ASSIST, KO REPLAYS, INVERT PITCH, SHOW FPS, VIBRATION, BUTTON SIZE (S/M/L), BUTTONS ON (left/right swap), SCREEN SHAKE (off/low/full), FLASHES (low/mid/full), PLAY TRAINING, CONTROLS (key / pad / touch table), SAVE CODE, RESET SAVE (asks), BACK | `SET_ROWS`, `Game.df_set` |
 | D26-28 | First-run training (6 steps: steer, climb, boost, drift, spin, laser at a frozen drone; skip in pause). "RUN N" card at the start. START ZONE choice after the first clear | `DfGame.tut_*`, `begin_run` |
 | E29-34 | RUN OVER screen (stats, best ace down or the ace who shot you down, NEW BEST flags). Victory: RUN CLEAR! (rainbow) + a medal by time, then credits, then initials / board. Board: FLY AGAIN / TITLE | `_draw_over`, `_on_victory` |
-| E (T) | **High score board, 3 initials, top 3 in gold / silver / bronze** (T's ask): 10 rows; the top 3 rows are banded metal plates with a pixel medal; your new row has a yellow frame. Initials: up / down per slot, or type, or tap the arrows. Last initials are remembered | `_draw_board`, `_draw_initials` |
+| E (T) | **High score board, 3 initials, top 3 in gold / silver / bronze** (T's ask): 10 rows in the SCORE RANKING style (below); the top 3 plates are gold / silver / bronze with a medal; your new row blinks with an arrow. Initials: up / down per slot, or type, or tap the arrows. Last initials are remembered | `_draw_board`, `_draw_initials` |
 | F35-37 | Records screen (board + runs, clears, best time / score / wave, aces beaten, medals, nemeses). **Mid-run checkpoint** + CONTINUE. **Save code** (copy / paste a text backup) | `DfRecords.snapshot / apply`, `export_code` |
 | G38-42 | Dither wipe between screens, menu sounds (ui_move / ui_ok / ui_back), all inputs on all menus, a dark boot splash, the tycoon-cut measure (below) | |
+
+## The score ranking (2026-12-04)
+T (2026-12-04): "Score screen closer to this" (a screenshot of an arcade SCORE RANKING screen).
+Its mechanics, our art (nothing copied):
+- A full-width **red header band** in hard steps, slanted cut marks at both ends, the title (PILOT RANKING / RECORDS) in big slanted blue letters with a light + dark outline.
+- A deep teal **backdrop** in one flat tone + a wide diagonal light streak (rows of 1 world px).
+- Per row: a big blue **rank** + a small raised ordinal (1ST, 2ND, ...), **speed lines** into a **slanted plate** with the initials, a big yellow **score**, a purple **grade pill** (+ a star for a clear), the run time, and the **medal** for the top 3.
+- T's earlier ask stays: plates 1-3 are **gold / silver / bronze**; 4-10 are red; empty rows are dim.
+- **Grade** (`DfRecords.grade`): a clear = S / A / B by its medal time; no clear = C (6+ of 8), D (3+), E.
+- A phone shows **5 big rows per page**: your page, or the pages in turn (the page shows in the band).
+- The letters: `DfPixText` (`scripts/dogfight/df_pix_text.gd`) builds text from our pixel font into a cached texture: s x s blocks, colour bands, a light top edge, a 1 px slant per font row, outlines, a hard shadow. Styles: title, rank, name, score, dim, pill. Letter size steps with the room: s 3 (PC), 2 (phone), 1.
+- Trap found: a slant of 1.5 or 2 px per font row breaks the strokes (a 3 px stem keeps 1 px of overlap). 1 px per row (1 per 2 rows at s 1) keeps every stroke joined.
 
 ## Knobs
 - `DfShell`: `ATTRACT` (demo list), `ATTRACT_T` 13 s, `ATTRACT_BOARD` 2 (the board after every N demos), `BOARD_SHOW_T` 7 s, `MENU_IDLE_T` 30 s (menu falls back to the title), `SPLASH_T` 1.8, `WIPE_T` 0.42, `INPUT_DELAY` 0.18, `ROW_H` 66.
