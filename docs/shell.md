@@ -37,6 +37,10 @@ Its mechanics, our art (nothing copied):
 - **Grade** (`DfRecords.grade`): a clear = S / A / B by its medal time; no clear = C (6+ of 8), D (3+), E.
 - A phone shows **5 big rows per page**: your page, or the pages in turn (the page shows in the band).
 - The letters: `DfPixText` (`scripts/dogfight/df_pix_text.gd`) builds text from our pixel font into a cached texture: s x s blocks, colour bands, a light top edge, a 1 px slant per font row, outlines, a hard shadow. Styles: title, rank, name, score, dim, pill. Letter size steps with the room: s 3 (PC), 2 (phone), 1.
+- **Row sizes.** T (2026-12-04): "1st should be bigger and gold, 2nd should only be slightly bigger, 3rd same size".
+  - 1st: a row 1.4x tall (`ROW_W1`), letters one size step up (s + 1), a GOLD rank number (`rank_gold`), a wider plate. The step up is used only if the row is wide enough (`room`: 700 / 1000 / 1450 units for s 2 / 3 / 4); else the 1st keeps the size and is only gold + taller (the PC RECORDS screen and the phone RECORDS screen).
+  - 2nd: a row 1.15x tall (`ROW_W2`) and a 2nd dark outline on its letters (`rank_h`, `name_h`, `score_h`). Letter sizes step in whole font px only, so "slightly bigger" is a heavier outline + a taller row, not a bigger letter.
+  - 3rd and lower: unchanged. The 2nd and 3rd rank numbers stay blue.
 - Trap found: a slant of 1.5 or 2 px per font row breaks the strokes (a 3 px stem keeps 1 px of overlap). 1 px per row (1 per 2 rows at s 1) keeps every stroke joined.
 
 ## Knobs

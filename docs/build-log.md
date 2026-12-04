@@ -723,3 +723,11 @@ T (2026-12-04): "Score screen closer to this" (an arcade SCORE RANKING screensho
 - Fixed on frames: a 1.5 / 2 px slant broke the strokes ("M" read as "N"); now 1 px per font row.
 - Tests: shell 118 (grades, the text builder, its cache); all 9 suites pass.
 
+
+## Ranking row sizes (2026-12-04)
+T (2026-12-04): "1st should be bigger and gold, 2nd should only be slightly bigger, 3rd same size".
+- 1st: a 1.4x row, letters one size up (only when the row is wide enough), a gold rank number, a wider plate.
+- 2nd: a 1.15x row + a 2nd dark outline on the letters (sizes step in whole px; a heavier outline reads as "slightly bigger").
+- 3rd: unchanged. RECORDS screen: the ranking is now 70 % wide (the big 1st row crowded at 64 %).
+- Fixed on frames: the 1st row's s 4 letters ran into its plate on the PC RECORDS screen; now the step up needs room.
+- Tests: all 9 suites pass.

@@ -1407,18 +1407,29 @@ func _draw_ranking(W: float, H: float, hi: int, bottom: float, title := RANK_TIT
 	return y0
 
 ## The rows (also the RECORDS screen's left column). The letter size steps with the room: s 3 / 2 / 1.
+## T (2026-12-04): "1st should be bigger and gold, 2nd should only be slightly bigger, 3rd same size".
+## Letters only grow in whole font-px steps (s 3 -> 4 = +33 %), so: 1st = one step bigger + a gold
+## rank; 2nd = the same letters with a 2 px outline on a taller row + plate (reads slightly bigger).
+const ROW_W1 := 1.4                       # row height weights: 1st, 2nd (the rest = 1)
+const ROW_W2 := 1.15
+
 func _draw_board(r: Rect2, hi: int, per := DfRecords.BOARD_N, page := 0) -> void:
 	var b: Array = Game.df_board
-	var rh := minf(100.0, r.size.y / per)
+	var wsum := float(per) + ((ROW_W1 - 1.0) + (ROW_W2 - 1.0) if page == 0 else 0.0)
+	var rh0 := minf(100.0, r.size.y / wsum)
 	var rw := r.size.x
-	var s := 3 if (rw >= 1300.0 and rh >= 96.0) else (2 if (rw >= 700.0 and rh >= 66.0) else 1)
-	var th := _ptext_h(s)
+	var s0 := 3 if (rw >= 1300.0 and rh0 >= 90.0) else (2 if (rw >= 700.0 and rh0 >= 62.0) else 1)
 	var L := r.position.x
+	var y := r.position.y
 	for k in per:
 		var i := page * per + k
 		if i >= DfRecords.BOARD_N:
 			break
-		var y := r.position.y + k * rh
+		var rh := rh0 * (ROW_W1 if i == 0 else (ROW_W2 if i == 1 else 1.0))
+		var room: bool = rw >= float([0.0, 0.0, 700.0, 1000.0, 1450.0][mini(4, s0 + 1)])   # the 1st's step up must fit
+		var s := s0 + 1 if (i == 0 and room) else s0
+		var hv := "_h" if i == 1 else ""               # the 2nd row: a heavier outline
+		var th := _ptext_h(s) + (PX * 2.0 if i == 1 else 0.0)
 		var row: Dictionary = b[i] if i < b.size() else {}
 		var empty := row.is_empty()
 		var bands: Array = PLATE_EMPTY if empty else PLATE_RED
@@ -1428,7 +1439,7 @@ func _draw_board(r: Rect2, hi: int, per := DfRecords.BOARD_N, page := 0) -> void
 		var show := not on or fmod(t, 0.5) < 0.36          # your new row blinks
 		var ty := y + (rh - th) * 0.5
 		# the plate + speed lines (behind the rank)
-		var pr := Rect2(L + rw * 0.12, y + rh * 0.16, rw * 0.22, rh * 0.68)
+		var pr := Rect2(L + rw * 0.12, y + rh * 0.16, rw * (0.25 if i == 0 else 0.22), rh * 0.68)
 		for ln in 3:
 			var ll: float = rw * [0.07, 0.11, 0.05][ln]
 			var ly: float = pr.position.y + pr.size.y * [0.22, 0.5, 0.74][ln]
@@ -1436,24 +1447,27 @@ func _draw_board(r: Rect2, hi: int, per := DfRecords.BOARD_N, page := 0) -> void
 		_plate(pr, bands)
 		if on:
 			_arrow(Vector2(L - 22.0, y + rh * 0.5), 1, YEL, 2)
-		# the rank: the number + a small raised ordinal
+		# the rank: the number + a small raised ordinal (1st in gold)
 		var rs := "%d" % (i + 1)
 		var ord: String = ["ST", "ND", "RD"][i] if i < 3 else "TH"
-		var nw := _ptext(rs, Vector2(L, ty), s, "rank" if not empty else "dim")
-		_ptext(ord, Vector2(L + nw - PX * 2.0, ty), maxi(1, s - 1), "rank" if not empty else "dim")
+		var rst := "dim" if empty else ("rank_gold" if i == 0 else "rank" + hv)
+		var nw := _ptext(rs, Vector2(L, ty), s, rst)
+		_ptext(ord, Vector2(L + nw - PX * 2.0, ty), maxi(1, s - 1), rst)
 		if empty:
 			_ptext("---", Vector2(pr.position.x + rw * 0.035, ty), s, "dim")
+			y += rh
 			continue
 		if show:
-			_ptext(String(row.get("i", "")), Vector2(pr.position.x + rw * 0.035, ty), s, "name")
-			_ptext(str(int(row.get("s", 0))), Vector2(L + rw * 0.68, ty), s, "score", 2)
+			_ptext(String(row.get("i", "")), Vector2(pr.position.x + rw * 0.035, ty), s, "name" + hv)
+			_ptext(str(int(row.get("s", 0))), Vector2(L + rw * 0.68, ty), s, "score" + hv, 2)
 		# the grade pill, the time, the icon
-		var ph := maxf(PX * 10.0, snappedf(rh * 0.5, PX))
-		_pill(Rect2(L + rw * 0.71, y + (rh - ph) * 0.5, rw * 0.085, ph), DfRecords.grade(row), bool(row.get("win", false)), maxi(1, s - 1))
+		var ph := maxf(PX * 10.0, snappedf(rh0 * 0.5, PX))
+		_pill(Rect2(L + rw * 0.71, y + (rh - ph) * 0.5, rw * 0.085, ph), DfRecords.grade(row), bool(row.get("win", false)), maxi(1, s0 - 1))
 		var tm := DfRecords.fmt_time(float(row.get("t", 0.0)))
-		_t(tm, Vector2(L + rw * 0.815, y + (rh - 27.0) * 0.5 - PX), 27 if s < 3 else 54, CREAM if s < 3 else Color(CREAM, 0.9))
+		_t(tm, Vector2(L + rw * 0.815, y + (rh - 27.0) * 0.5 - PX), 27 if s0 < 3 else 54, CREAM if s0 < 3 else Color(CREAM, 0.9))
 		if i < 3:
 			_medal(Vector2(L + rw - 30.0 * (float(s) / 3.0 + 0.4), y + rh * 0.5 + 4.0), bands, i + 1, 0.6 + 0.3 * s)
+		y += rh
 
 ## A pixel medal: a ribbon and a banded disc with the place number.
 func _medal(c: Vector2, bands: Array, place: int, k := 1.0) -> void:
@@ -1472,9 +1486,9 @@ func _medal(c: Vector2, bands: Array, place: int, k := 1.0) -> void:
 	_t(str(place), c - Vector2(0, 13.0 * k), 27 if k < 2.0 else 54, bands[3], 1, false)
 
 func _draw_records(W: float, H: float) -> void:
-	# the ranking on the left (62 % wide: big letters on PC, 5-row pages on a phone), the stats on the right
+	# the ranking on the left (70 % wide: big letters on PC, 5-row pages on a phone), the stats on the right
 	var bx := _left_x() + 30.0
-	var bw := (W - bx - 40.0 - _safe_r()) * 0.64
+	var bw := (W - bx - 40.0 - _safe_r()) * 0.7
 	var top := _draw_ranking(W, H, -1, H - ROW_H - 40.0, "RECORDS", bx, bw)
 	var rx := bx + bw + 30.0
 	var rw := W - rx - 40.0 - _safe_r()

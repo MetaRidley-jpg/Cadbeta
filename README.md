@@ -489,3 +489,5 @@ Title with silent attract demos, menu, pause, settings, training, run over / run
 T (2026-12-04): "Score screen closer to this".
 The high score board now reads like an arcade SCORE RANKING: a red header band, big slanted banded letters, ranks with ordinals, initials on slanted plates (top 3 gold / silver / bronze), grade pills, medals. `docs/shell.md`. Tests: shell 118.
 
+T (2026-12-04): "1st should be bigger and gold, 2nd should only be slightly bigger, 3rd same size". The 1st row is taller, gold and (where it fits) one letter size up; the 2nd row is a little taller with a heavier outline; the 3rd is unchanged.
+

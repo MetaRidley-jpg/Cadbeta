@@ -14,6 +14,11 @@ const STYLES := {
 	"rank": {"bands": ["ffffff", "9fe4ff", "48a8ff", "2f5cd8"], "out": "12101a", "out2": "", "shadow": "0a0818"},
 	"name": {"bands": ["fff6d0", "ffe14a", "ffb02e", "f26a1b"], "out": "12101a", "out2": "", "shadow": "0a0818"},
 	"score": {"bands": ["fffbe0", "fff07a", "ffd23a", "f0a020"], "out": "12101a", "out2": "", "shadow": "0a0818"},
+	# T (2026-12-04): "1st should be bigger and gold, 2nd should only be slightly bigger, 3rd same size"
+	"rank_gold": {"bands": ["fffbe0", "ffe14a", "ffc020", "c98a0e"], "out": "12101a", "out2": "", "shadow": "0a0818"},
+	"rank_h": {"bands": ["ffffff", "9fe4ff", "48a8ff", "2f5cd8"], "out": "12101a", "out2": "12101a", "shadow": "0a0818"},
+	"name_h": {"bands": ["fff6d0", "ffe14a", "ffb02e", "f26a1b"], "out": "12101a", "out2": "12101a", "shadow": "0a0818"},
+	"score_h": {"bands": ["fffbe0", "fff07a", "ffd23a", "f0a020"], "out": "12101a", "out2": "12101a", "shadow": "0a0818"},
 	"dim": {"bands": ["8a84a8", "6a6488", "524c70"], "out": "12101a", "out2": "", "shadow": "0a0818"},
 	"pill": {"bands": ["ffffff", "e8e0ff"], "out": "", "out2": "", "shadow": "2a1060"},
 }
