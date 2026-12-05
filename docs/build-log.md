@@ -799,3 +799,13 @@ T (2026-12-05, answers): crash slow-mo "Keep crash slow-mo"; KO replay "Keep eve
 T (2026-12-05): "Make the timer in the regular laser hud blink red and yellow and make it yellow to start, blue one is fine".
 - `_draw_lock_ui`: the normal-laser timer ring, LOCK nn and the lock numbers are YELLOW (`CUBE_YELLOW`); in the last 1 s they blink red / yellow (`CUBE_RED`). Cyan unchanged.
 - All 9 suites pass. Frames checked (yellow start, red / yellow blink, LET GO!).
+
+## Training fixed, phone buttons fixed, HUD to the top right (2026-12-05)
+T (2026-12-05): "Tutorial has holes is broken and the ui is not aligned for the phone" + "And the buttons are mismapped" (asked: "Phone touch buttons") + "Move minimap to top right and the quest screen 25% smaller below aligned to right. Remove sword meter" + "Make sure the drone respawns or doesn't die unless it's a laser".
+- **Buttons (the cause):** DfControls moves in clear of the notch (`offset_left = Game.safe_lr.x`) but DfControlsView (the pixel HUD layer) drew the buttons at the un-moved place: on an iPhone with a notch every button was drawn one notch width LEFT of where it took the tap (the drawn SPIN sat between the LASER and SPIN hit areas). Fix: the view draws with DfControls' offset. Measured with a tap probe at `--safel=0` and `--safel=120`: the drawn centres = the hit centres. Also: keyboard E was SPIN and LASER at once; LASER = L only.
+- **Training broke:** it started ~20 m over an island; "DIVE" flew you into the ground and ended the run (a bot got stuck at step 2 at 83 %). Now SAFE: it starts `TUT_ALT` 150 m up, no damage, the ground / a sky isle = PULL UP! (back up, no crash), the radio is quiet.
+- **Drone (T):** `TUT_DRONE_HP` 5000 (the guns cannot kill it, the laser does 9999); a drone killed by anything but the laser, lost (> 1100 m) or behind you for `TUT_BEHIND_T` 4 s comes back ahead. Only laser kills count (`by_laser`, set in `_laser_hit`).
+- **Holes filled:** 8 steps now: + LOCK-ON (hold, sweep 3 drones, let go; all 3 must die in ONE chain, a single shot respawns the 3) + GOAL (4 bases + 4 portals, the map and quest hexes top right, 4 s). LASER text: "tap when the box locks".
+- **Phone layout:** the training panel sits at the TOP, in the gap between the score row and the map (`DfShell._tut_gap`), not over the reticle.
+- **HUD (T):** wide (PC + phone landscape): the minimap in the top-right corner (`TOP_RIGHT_PAD` 14, clear of the right notch), the hex panel (quest screen) `HEX_K` 0.75 under it, flush right; the bars stay bottom centre; the katana meter is hidden (code kept).
+- A bot plays the whole training on the phone layout in ~11 s, 0 script errors. Tests: dogfight 532, shell 121 -> 131. All 9 suites pass.

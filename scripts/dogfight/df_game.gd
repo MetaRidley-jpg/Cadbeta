@@ -165,6 +165,8 @@ const HUD_MAX_W := 760.0          # wide screens: the top HUD block stays this w
 ## Gap under the phone HUD cluster (map + hexes) and the screen bottom edge.
 const CLUSTER_LIFT := 64.0
 const CLUSTER_LIFT_WIDE := 72.0
+const TOP_RIGHT_PAD := 14.0             # wide: the map's gap from the top / right edge
+const HEX_K := 0.75                      # wide: the hex panel (quest screen) = 25 % smaller than the map's height (T)
 const WIDE_MAP_K := 1.93                 # wide screens: the map + hex panel scale (T: "bigger", then "33% bigger")
 var status_bars: DfStatusBars      # T's 3-row HUD (shield / hull / boost); the old bars are hidden
 var _hull_ghost := 100.0
@@ -2163,8 +2165,11 @@ func _player_step(dt: float) -> void:
 	var ground := world.ground_y(player.position)
 	var alt := player.position.y - ground
 	if alt < 1.2 or (world.sky_hit(player.position) and not rail_on):
-		_crash()
-		return
+		if tut_on:
+			_tut_save()                                   # training: back up, no crash
+		else:
+			_crash()
+			return
 	if alt < LOW_ALT:
 		player.boost += BOOST_LOW * dt
 		score += 12.0 * dt
@@ -3638,7 +3643,7 @@ func _laser_step(dt: float) -> void:
 	controls.laser_locked = laser_target != null or lock.on
 	controls.laser_sweep = lock.locks.size() if lock.on else -1
 	controls.queue_redraw()
-	var key := Input.is_key_pressed(KEY_E) or Input.is_key_pressed(KEY_L) or Input.is_joy_button_pressed(0, JOY_BUTTON_A)
+	var key := Input.is_key_pressed(KEY_L) or Input.is_joy_button_pressed(0, JOY_BUTTON_A)   # not E: E is SPIN (it was both)
 	# LOCK-ON SWEEP (docs/lock-on.md): HOLD the laser = sweep and lock, LET GO = the chain. A plain
 	# tap (laser_queued with no hold: the autopilot, demos, tests) still fires one shot at once.
 	var held: bool = key or controls.laser_held or lock_hold
@@ -3726,6 +3731,8 @@ func _laser_hit(t: Variant, km := 1.0) -> void:
 			elif e.kind == "dragon":
 				_dragon_take(e, LASER_BOSS_DMG * km, player.position)
 			elif e.damage(LASER_BOSS_DMG * km if (e.kind == "boss" or e.kind == "queen") else 9999.0):
+				if e.has_meta2("tut"):
+					e.set_meta2("by_laser", true)            # training drones count laser kills only
 				_kill_enemy(e, "player")
 			elif e.kind == "boss":
 				_check_phase2()
@@ -4667,7 +4674,7 @@ func _hazards_step(dt: float) -> void:
 
 ## dodge: bullets, flak and kamikazes miss you during a barrel roll (lava and the asteroid do not).
 func _hit_player(v: float, dodge := true, from := Vector3.INF) -> void:
-	if state == "crash" or state == "over":
+	if state == "crash" or state == "over" or tut_on:     # training: no damage
 		return
 	if not (dodge and player.rolling()):
 		_pilot_hit_t = 0.7
@@ -5200,7 +5207,7 @@ func _check_phase2() -> void:
 ## Beam damage, every frame you are in it: no roll dodge, one hit sound per 0.15 s, a steady
 ## red flash (not stacked per frame), and a constant shake.
 func _beam_hit(v: float) -> void:
-	if state == "crash" or state == "over":
+	if state == "crash" or state == "over" or tut_on:
 		return
 	_red_flash = maxf(_red_flash, 0.6)
 	_shake = maxf(_shake, 0.5)
@@ -5439,30 +5446,68 @@ const TUT := [
 	{"id": "boost", "title": "BOOST", "touch": "HOLD BOOST", "keys": "HOLD SHIFT", "pad": "HOLD RT", "need": 1.0},
 	{"id": "drift", "title": "DRIFT: A TIGHT TURN", "touch": "HOLD DRIFT AND STEER", "keys": "HOLD SPACE AND STEER", "pad": "HOLD LT AND STEER", "need": 0.8},
 	{"id": "spin", "title": "SPIN: IT DODGES BULLETS", "touch": "TAP SPIN (OR DOUBLE-TAP THE STICK)", "keys": "Q OR E", "pad": "LB OR RB", "need": 1.0},
-	{"id": "laser", "title": "LASER: SHOOT THE DRONE", "touch": "AIM AT IT, TAP LASER WHEN LOCKED", "keys": "AIM AT IT, PRESS L WHEN LOCKED", "pad": "AIM AT IT, PRESS A WHEN LOCKED", "need": 1.0},
+	{"id": "laser", "title": "LASER: SHOOT THE DRONE", "touch": "AIM AT IT, TAP LASER WHEN THE BOX LOCKS", "keys": "AIM AT IT, TAP L WHEN THE BOX LOCKS", "pad": "AIM AT IT, TAP A WHEN THE BOX LOCKS", "need": 1.0},
+	{"id": "lockon", "title": "LOCK-ON: ONE CHAIN, ALL 3", "touch": "HOLD LASER, SWEEP OVER ALL 3, LET GO", "keys": "HOLD L, SWEEP OVER ALL 3, LET GO", "pad": "HOLD A, SWEEP OVER ALL 3, LET GO", "need": 1.0},
+	{"id": "goal", "title": "YOUR RUN: 4 BASES + 4 PORTALS", "touch": "MAP AND QUEST HEXES: TOP RIGHT", "keys": "MAP AND QUEST HEXES: TOP RIGHT", "pad": "MAP AND QUEST HEXES: TOP RIGHT", "need": 4.0},
 ]
+## T (2026-12-05): "Tutorial has holes is broken" + "Make sure the drone respawns or doesn't die unless
+## it's a laser". Training is SAFE: it starts high (TUT_ALT), you take no damage, and the ground /
+## the ceiling bounce you back up (PULL UP!) instead of ending the run. Its drones have TUT_DRONE_HP
+## (the guns cannot kill them, the laser can), and come back when lost, left behind or killed by
+## anything but the laser. The radio is quiet while it runs.
+const TUT_ALT := 150.0          # m over the ground at the start
+const TUT_DRONE_HP := 5000.0    # the laser does 9999, a gun bolt does not dent it
+const TUT_BEHIND_T := 4.0       # s a drone may sit behind you before it comes back ahead
 var tut_on := false
 var tut_i := 0
 var tut_prog := 0.0
-var _tut_drone: DfPlane = null
+var _tut_drone: DfPlane = null   # the LASER step's drone (and the first of the LOCK-ON three)
+var _tut_drones: Array = []      # the live training drones
+var _tut_behind := 0.0
+var _tut_saves := 0              # PULL UP! bounces (tests)
 
 func tut_begin() -> void:
 	tut_on = true
 	tut_i = 0
 	tut_prog = 0.0
 	_tut_drone = null
+	_tut_drones = []
+	_tut_behind = 0.0
+	_tut_saves = 0
 	_timer = maxf(_timer, 3.0)
+	Game.radio_quiet = true                              # no zone / highway lines over the lesson
+	player.position.y = maxf(player.position.y, world.ground_y(player.position) + TUT_ALT)
+	player.vel = player.forward() * player.speed
+	_cam_pos = player.position + Vector3(0, 8, 34)
+
+func _tut_end() -> void:
+	tut_on = false
+	Game.df_tut_done = true
+	Game.radio_quiet = attract
+	for e in _tut_drones:
+		enemies.erase(e)
+	_tut_drones = []
+	_tut_drone = null
+	_timer = 3.0
 
 func tut_skip() -> void:
 	if not tut_on:
 		return
-	tut_on = false
-	Game.df_tut_done = true
-	if _tut_drone != null:
-		enemies.erase(_tut_drone)
-		_tut_drone = null
-	_timer = 3.0
+	_tut_end()
 	_show_msg("GET READY", 2.5, "the first wave is coming")
+
+## Training: the ground / ceiling sends you back up instead of a crash.
+func _tut_save() -> void:
+	_tut_saves += 1
+	if world.sky_hit(player.position, 20.0):                  # inside a sky isle: back out, turned round
+		player.position -= player.forward() * 80.0
+		player.yaw += PI
+	var g := world.ground_y(player.position)
+	player.position.y = maxf(player.position.y, g + 60.0)
+	player.pitch = 0.0
+	player.vel = player.forward() * player.speed
+	_shake = maxf(_shake, 0.3)
+	_show_msg("PULL UP!", 1.0, "training: no crash")
 
 ## For the shell's panel: {i, n, title, how, k (0..1)}; {} = off.
 func tut_step() -> Dictionary:
@@ -5471,6 +5516,51 @@ func tut_step() -> Dictionary:
 	var st: Dictionary = TUT[tut_i]
 	var how := String(st.touch) if DfControls.touch_ui() else (String(st.pad) if not Input.get_connected_joypads().is_empty() else String(st.keys))
 	return {"i": tut_i, "n": TUT.size(), "title": st.title, "how": how, "k": tut_prog / float(st.need)}
+
+## n still drones ahead (an arc the sweep can cover), laser-only.
+func _tut_spawn(n: int) -> void:
+	for e in _tut_drones:
+		enemies.erase(e)
+	_tut_drones = []
+	_tut_behind = 0.0
+	var f := player.forward()
+	f.y = 0.0
+	f = f.normalized() if f.length() > 0.1 else Vector3.FORWARD
+	var r := Vector3(-f.z, 0.0, f.x)
+	for k in n:
+		var side := (float(k) - (n - 1) * 0.5) * 55.0
+		var pos := player.position + f * (300.0 + 30.0 * absf(side) / 55.0) + r * side
+		pos.y = maxf(player.position.y, world.ground_y(pos) + 60.0)
+		_demo_target("drone", pos, true, TUT_DRONE_HP)
+		var e: DfPlane = enemies[enemies.size() - 1]
+		e.set_meta2("tut", true)
+		_tut_drones.append(e)
+	_tut_drone = _tut_drones[0] if not _tut_drones.is_empty() else null
+
+## The training drones still up; a drone killed by anything but the laser (it cannot be, but a
+## future weapon might) or lost respawns the whole set.
+func _tut_drones_check(n: int, dt: float) -> int:
+	var down := 0
+	var bad := _tut_drones.is_empty()
+	var behind := true
+	for e in _tut_drones:
+		var de: DfPlane = e
+		if not de.alive:
+			if de.get_meta2("by_laser", false):
+				down += 1
+			else:
+				bad = true
+		else:
+			var to := de.position - player.position
+			if to.length() > 1100.0:
+				bad = true
+			if to.dot(player.forward()) > 0.0:
+				behind = false
+	_tut_behind = _tut_behind + dt if behind and down < _tut_drones.size() else 0.0
+	if bad or _tut_behind > TUT_BEHIND_T:
+		_tut_spawn(n)
+		return 0
+	return down
 
 func _tut_tick(dt: float) -> void:
 	if rail_on or state == "crash" or state == "over":
@@ -5490,30 +5580,36 @@ func _tut_tick(dt: float) -> void:
 			if player.rolling():
 				tut_prog = 1.0
 		"laser":
-			laser_charge = maxf(laser_charge, 1.0)
-			if _tut_drone == null or (not _tut_drone.alive and tut_prog < 0.5):
-				if _tut_drone != null and not _tut_drone.alive:
+			if not lock.on and _chain.is_empty():
+				laser_charge = maxf(laser_charge, 1.0)
+			if _tut_drones_check(1, dt) >= 1:
+				tut_prog = 1.0
+		"lockon":
+			if not lock.on and _chain.is_empty():
+				laser_charge = maxf(laser_charge, 1.0)
+				var dn := _tut_drones_check(3, dt)
+				if dn >= 3 and lock.chain_hits >= 3:
 					tut_prog = 1.0
-				else:
-					var f := player.forward()
-					f.y = 0.0
-					f = f.normalized() if f.length() > 0.1 else Vector3.FORWARD
-					var pos := player.position + f * 300.0
-					pos.y = maxf(player.position.y, world.ground_y(pos) + 60.0)
-					_demo_target("drone", pos, true)
-					_tut_drone = enemies[enemies.size() - 1]
-			elif _tut_drone.alive and _tut_drone.position.distance_to(player.position) > 1100.0:
-				enemies.erase(_tut_drone)               # lost it: a new one ahead
-				_tut_drone = null
+				elif dn > 0 and dn < 3:
+					_show_msg("ONE CHAIN!", 1.2, "hold, sweep all 3, then let go")
+					_tut_spawn(3)                          # a single shot does not count: all 3 in one chain
+		"goal":
+			tut_prog += dt
 	if tut_prog >= float(st.need):
 		tut_i += 1
 		tut_prog = 0.0
 		Sfx.play("hoop", -6.0, 0.0)
-		if tut_i >= TUT.size():
-			tut_on = false
-			Game.df_tut_done = true
-			_tut_drone = null
-			_timer = 3.0
+		if tut_i < TUT.size():
+			match String(TUT[tut_i].id):
+				"laser":
+					_tut_spawn(1)
+				"lockon":
+					lock.chain_hits = 0
+					_tut_spawn(3)
+				_:
+					pass
+		else:
+			_tut_end()
 			_show_msg("TRAINING DONE", 2.5, "good luck, pilot")
 			Game.radio_say("Training done. Four bases, four portals. Go.")
 
@@ -5766,6 +5862,7 @@ func _update_hud(delta: float) -> void:
 	_ghost_hp_seen = player.hp
 	if sheath_meter != null:
 		sheath_meter.set_values(laser_charge, laser_ready(), cyan_laser)
+		sheath_meter.visible = false                  # T (2026-12-05): "Remove sword meter" (code kept, hidden)
 	# T (2026-11-30): "ui needs to be scaled much smaller than the whole screen". On a wide screen
 	# the top HUD (bars, katana, wave / score / QUIT, counters) keeps a portrait-like width,
 	# top-left, instead of stretching across the whole screen.
@@ -5810,19 +5907,16 @@ func _update_hud(delta: float) -> void:
 					status_bars.reparent(hud)
 				status_bars.size = Vector2(qww, bars_h)
 				status_bars.position = Vector2(cxw - qww * 0.5, bars_y)
-			if sheath_meter != null:
-				if sheath_meter.get_parent() != hud:
-					sheath_meter.reparent(hud)
-				sheath_meter.size = Vector2(qww, 26.0)
-				sheath_meter.position = Vector2(cxw - qww * 0.5, bars_y - 32.0)
-			var row_w := msw + 10.0 + roundf(msw * DfHexPanel.ASPECT)
-			var myw := bars_y - 32.0 - 10.0 - msw
+			# T (2026-12-05): "Move minimap to top right and the quest screen 25% smaller below aligned
+			# to right. Remove sword meter" -> the map in the top-right corner (clear of the notch), the
+			# hex panel (the quest screen) at HEX_K under it, both flush right; the bars stay bottom centre.
+			var rxw := hud.size.x - TOP_RIGHT_PAD - Game.safe_lr.y
 			minimap.scale = Vector2(kw, kw)
-			minimap.position = Vector2(roundf(cxw - row_w * 0.5), myw)
+			minimap.position = Vector2(roundf(rxw - msw), TOP_RIGHT_PAD)
 			if hex_panel != null:
 				hex_panel.visible = true
-				hex_panel.size = Vector2(roundf(msw * DfHexPanel.ASPECT), msw)
-				hex_panel.position = Vector2(roundf(cxw - row_w * 0.5 + msw + 10.0), myw)
+				hex_panel.size = Vector2(roundf(msw * HEX_K * DfHexPanel.ASPECT), roundf(msw * HEX_K))
+				hex_panel.position = Vector2(roundf(rxw - hex_panel.size.x), roundf(TOP_RIGHT_PAD + msw + 10.0))
 			if progress_label != null:
 				progress_label.visible = false               # the hex panel shows it
 		elif Game.is_phone():
@@ -5847,11 +5941,6 @@ func _update_hud(delta: float) -> void:
 					status_bars.reparent(hud)
 				status_bars.size = Vector2(qw, status_bars.custom_minimum_size.y)
 				status_bars.position = Vector2(cx - qw * 0.5, my - status_bars.size.y - 12.0)
-			if sheath_meter != null:
-				if sheath_meter.get_parent() != hud:
-					sheath_meter.reparent(hud)
-				sheath_meter.size = Vector2(qw, 26.0)
-				sheath_meter.position = Vector2(cx - qw * 0.5, my - (status_bars.size.y if status_bars else 0.0) - 12.0 - 32.0)
 			if progress_label != null:
 				progress_label.visible = false
 		else:                                        # PC, tall window: top right (under ENEMIES LEFT)

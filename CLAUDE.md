@@ -26,7 +26,7 @@ Read this first. Then `docs/build-log.md` (what was built, slice by slice) and `
 - The SHELL is built (2026-12-04, `docs/shell.md`): boot -> splash -> title with attract demos -> menu -> run -> pause / run over / RUN CLEAR! -> initials -> board. Catching the prism wins the run (`VICTORY_AT_HARD`) until the final boss (1.0 item 6) exists.
 
 ## Mode details (T, 2026-11-28)
-- **Cadavire is disconnected** (`Game.cadavire_on = false`) and the app **boots into the dogfight** (`Game.dogfight_focus`). The text box is RADIO (`Game.radio_say`). The portrait slot shows T's mute pilot (`DfPilotPortrait`, art slots in `art/pilot/`); the laser meter is T's katana under the bars (`DfSheathMeter`: no plate, dark blade lights up as it charges, thin glint when ready). Do not delete her code. `--tycoon` opens the old screens.
+- **Cadavire is disconnected** (`Game.cadavire_on = false`) and the app **boots into the dogfight** (`Game.dogfight_focus`). The text box is RADIO (`Game.radio_say`). The portrait slot shows T's mute pilot (`DfPilotPortrait`, art slots in `art/pilot/`); T's katana laser meter (`DfSheathMeter`) is HIDDEN since 2026-12-05 (T: "Remove sword meter"; code kept). Do not delete her code. `--tycoon` opens the old screens.
 
 ## Code map
 - `scripts/game.gd` — autoload `Game`: save, economy, `is_phone()`, wagers, settings.
@@ -46,7 +46,7 @@ Read this first. Then `docs/build-log.md` (what was built, slice by slice) and `
 **One command: `bash tools/run_tests.sh`** — runs all 9 suites in parallel (~20 s), prints a PASS/FAIL table, exits 1 on any failure. Logs: `build/test-logs/<name>.log`. Pick suites: `bash tools/run_tests.sh rules df`. CI gate only: `CI=1 bash tools/run_tests.sh`. Timings: `SERIAL=1`. A broken suite is killed after 120 s.
 
 Suites (name: scene, about how many checks). A pass prints `N passed, 0 failed` (ui: `ALL PASSED`).
-`rules` test_runner 366 · `df` dogfight_test 531 · `touch` touch_test 27 · `ui` ui_smoke · `cards` cards_test 57 · `pool` pool_test 19 · `chal` challenges_test 116 · `holdem` holdem_test 54 (seeded: the same hands every run) · `shell` shell_test 121.
+`rules` test_runner 366 · `df` dogfight_test 532 · `touch` touch_test 27 · `ui` ui_smoke · `cards` cards_test 57 · `pool` pool_test 19 · `chal` challenges_test 116 · `holdem` holdem_test 54 (seeded: the same hands every run) · `shell` shell_test 131.
 - To add a suite: add one line to `SUITES` in `tools/run_tests.sh`.
 - cards_test prints one harmless "Drawing is only allowed inside _draw" error: the test times `_draw_room()` directly.
 - One suite by hand: `godot --headless --path . res://tests/<scene>.tscn --quit-after 30000 -- --fresh`.
@@ -62,7 +62,7 @@ Useful ARGS:
 - Dogfight: `--dfyaw=DEG` (heading), `--dfat=x,y,z`. `--dogfight --dfwave=N --dfgod --dfdemo=NAME`. Demos: `dragon kami loop roll half immelmann fog beach rings[_slalom|_corkscrew|_loop|_stairs|_figure8|_bigloop|_helix] ringsreplay[_kind] queen queen_attack pilot sky rail ace allies mill boss bossko asteroid koi volcano ko lockon`. Also `--dfseg=Z` (straight into zone Z's level: 0 LAVA TUBES, 1 DEEP SPACE, 2 CLOUD RIVER, 3 SKYLINE, 4 WARP TUNNEL = the hard section, `docs/warp-tunnel.md`), `--dfrailat=N` (start N s into the segment, with `--dfdemo=rail`), `--dfcrashat=7`, `--dfsim=3`, `--dfhold`, `--dforbit=165`, `--dforbitspin=90` (with `--dforbit=0`: the orbit camera turns N deg / s = an in-game turnaround). Demos keep the fixed weather order; real play rolls weather per wave.
 - Cards: `--dfcards=lance,flare` (hold cards), `--dfpick[=3]` (the pick screen). Demo `cards`.
 - Run end: `--dfrun` (all bases + portals: the RAINBOW GATE opens, `docs/rainbow-gate.md`). Demo `rainbow`.
-- HUD: `--safel=N` (fake a left notch; markers must stay on targets), `--dfko=N` (T's KO combo badge at count N, `DfKoBadge`, `docs/ko-badge.md`), `--dfhurt=hp,shield` (T's bar states), `--dfhex` (hex panel with some progress). WIDE HUD (PC + phone, T 2026-11-30: widescreen first, no vertical) = bottom centre [minimap | `DfHexPanel`] (`WIDE_MAP_K` 1.93) / katana / bars (1/4 width). Tall phone fallback: katana / bars / [map | hex]. Touch buttons `DfControls.ui_scale` 1.3 wide / 0.8 tall, none on PC (`touch_ui()`). Upright real phone = TURN YOUR PHONE cover + pause.
+- HUD: `--safel=N` (fake a left notch; markers must stay on targets), `--dfko=N` (T's KO combo badge at count N, `DfKoBadge`, `docs/ko-badge.md`), `--dfhurt=hp,shield` (T's bar states), `--dfhex` (hex panel with some progress). WIDE HUD (PC + phone) = minimap TOP RIGHT (`WIDE_MAP_K` 1.93, `TOP_RIGHT_PAD`), `DfHexPanel` (the quest screen) `HEX_K` 0.75 under it, flush right (T 2026-12-05); bars bottom centre (1/4 width). Tall phone fallback: bars / [map | hex]. Touch buttons `DfControls.ui_scale` 1.3 wide / 0.8 tall, none on PC (`touch_ui()`). Upright real phone = TURN YOUR PHONE cover + pause.
 - SHELL (`docs/shell.md`): `--dogfight --shell=NAME` (menu title board_attract pause training over victory initials board credits settings records controls code), `--dfboard` (sample board), `--nosplash`, `--nofocuspause`, `--title` (boot the shell with `--dogfight`; never with `--shell=`). A plain boot = splash -> title with attract demos.
 - UI: `--tab=N`, `--playopts`, `--fever`, `--marrow=N`, `--memlog` (MEM lines), `--phone`.
 - Cards: `--holdem --hebuy=5 --heauto --fast`, `--cards --bjauto`.
@@ -103,6 +103,7 @@ Useful ARGS:
 - **Pixel italic (`DfPixText`):** slant 1 whole px per font row (1 per 2 rows at s 1). 1.5 or 2 px per row breaks the strokes.
 - **Match keys in DfRender `_draw_units` must be unique:** a duplicate key silently sends items to the first branch ("spark" did).
 - **Phone frames:** a temporary `override.cfg` with ONLY `window_width_override` / `window_height_override` (1280x592) + `--phone`. Changing `viewport_*` changes the UI base and gives a wrong, 2x-too-big layout. Delete the file after; never commit it.
+- **Touch buttons are DRAWN on the pixel HUD (`DfControlsView`) but take taps on `DfControls`:** the view must draw at DfControls' offset (the notch moves DfControls in). Without it every button drew one notch width off its tap area on iPhone ("the buttons are mismapped"). Check taps vs drawn circles with `--safel=120`.
 - **Draw call count:** the card room crashed iPhone Safari at ~14k draw calls; batch with `RenderingServer.canvas_item_add_triangle_array`.
 
 ## Open work (see docs/todo.md)

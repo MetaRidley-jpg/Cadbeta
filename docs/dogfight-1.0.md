@@ -25,7 +25,7 @@ A stranger opens the link, learns the controls, plays a run with a beginning, mi
 | 5 | Scripted hard linear section: the WARP TUNNEL + THE PRISM CHASE (`docs/warp-tunnel.md`) | ✅ built, T tunes |
 | 6 | Final boss | ❌ |
 | 7 | Victory: credits + medal (`docs/shell.md`; for now the prism catch = the win, `VICTORY_AT_HARD`) | ✅ built, moves to the final boss |
-| 8 | First-run tutorial (~30 s: steer, boost, drift, spin, laser) (`docs/shell.md`) | ✅ built, T tests |
+| 8 | First-run tutorial (~30 s: steer, climb, boost, drift, spin, laser, LOCK-ON, goal) (`docs/shell.md`) | ✅ built; 2026-12-05 fixed (safe, no stuck step, lock-on taught), T tests |
 | 9 | Difficulty pass (fighter lethality, ally balance) on T's phone | ❌ |
 | 10 | Title / pause / settings (sound, controls) + attract demos, high score board, records, checkpoint (`docs/shell.md`) | ✅ built, T tests |
 | 11 | T's art: player jet, fighters, pilot frames (+ his ace name list) | placeholders |

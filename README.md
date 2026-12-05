@@ -506,3 +506,6 @@ T (2026-12-05): "When you are using the laser you can hold it to hit multiple ta
 
 ### Forma player jet v2 (2026-12-05)
 T (2026-12-05): "Make the top more of a jewel shape, stylize the normals, give me environment tests , fix the emblems position, make the oval shape consistent across the whole x, more shuttle shaped". A shuttle with one oval section nose to tail, a faceted jewel canopy, the emblem as one badge on the right wing. The converter now snaps normals to 26 directions and lights them with a fixed key light in 5 flat bands. Tested in 7 environments. Not swapped in.
+
+### Training fix, phone buttons, HUD top right (2026-12-05)
+T: "Tutorial has holes is broken and the ui is not aligned for the phone" + "And the buttons are mismapped" + "Move minimap to top right and the quest screen 25% smaller below aligned to right. Remove sword meter" + "Make sure the drone respawns or doesn't die unless it's a laser". On a notched iPhone the touch buttons were drawn one notch width away from where they took the tap: fixed. Training is safe (starts high, no damage, the ground bounces you up), now 8 steps with LOCK-ON and the run goal, its drones die to the laser only and respawn. The minimap sits top right with the quest hexes (25 % smaller) under it; the katana meter is gone.

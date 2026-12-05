@@ -966,8 +966,10 @@ func _ready() -> void:
 	df.size = Vector2(2276, 1280)
 	df.hud.size = Vector2(2276, 1280)
 	df._update_hud(0.016)
-	check(df.status_bars.position.y > df.minimap.position.y + DfMinimap.SIZE * df.WIDE_MAP_K - 1.0, "wide: the bars sit under the map")
-	check(df.hex_panel.size.y > DfMinimap.SIZE * 1.2 and df.hex_panel.position.x > df.minimap.position.x, "wide: the hex panel is bigger, right of the map")
+	var wm_w: float = DfMinimap.SIZE * df.WIDE_MAP_K
+	check(df.minimap.position.y < 40.0 and absf(df.minimap.position.x + wm_w - (df.hud.size.x - df.TOP_RIGHT_PAD)) < 1.0, "wide: the map sits in the TOP RIGHT corner (T)")
+	check(absf(df.hex_panel.size.y - wm_w * 0.75) < 1.0 and df.hex_panel.position.y >= df.minimap.position.y + wm_w and absf(df.hex_panel.position.x + df.hex_panel.size.x - (df.hud.size.x - df.TOP_RIGHT_PAD)) < 1.0, "wide: the hex panel is 25 % smaller, under the map, flush right (T)")
+	check(not df.sheath_meter.visible, "the katana meter is gone (T: \"Remove sword meter\")")
 	check(df.status_bars.position.y + df.status_bars.size.y <= df.hud.size.y - df.CLUSTER_LIFT_WIDE + 0.5, "wide: the cluster is off the bottom edge")
 	check(is_equal_approx(df.controls.ui_scale, 1.3), "wide: touch buttons scale up (1.3)")
 	Game.force_phone = true
@@ -1535,7 +1537,7 @@ func _ready() -> void:
 		var pim := DfPilotPortrait.placeholder(pk, 2)
 		check(pim.get_width() == DfPilotPortrait.W and pim.get_height() == DfPilotPortrait.H, "pilot placeholder %s builds" % pk)
 	check(main.pilot_portrait != null and not main.get_node("%Portrait").visible, "the pilot takes the portrait slot")
-	check(df.sheath_meter != null and df.sheath_meter.is_inside_tree(), "the katana laser meter is in the HUD")
+	check(df.sheath_meter != null and df.sheath_meter.is_inside_tree(), "the katana laser meter still exists (hidden; T: remove it from view)")
 	df.laser_charge = 0.5
 	df._update_hud(1.0 / 30.0)
 	check(absf(df.sheath_meter.charge - 0.5) < 0.01 and not df.sheath_meter.lit, "the blade is half drawn at half charge")
