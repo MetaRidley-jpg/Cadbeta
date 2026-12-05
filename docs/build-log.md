@@ -773,3 +773,10 @@ T (2026-12-05): "When you are using the laser you can hold it to hit multiple ta
 - The sweep resets at the hex gate (no locks across instances) and in `start()`.
 - Demo `--dfdemo=lockon`: sweep 8 -> volley; hold 6.6 s -> LOCK LOST; cyan 14 locks -> all. It picks an open-sea heading (the first cut flew into the hex gate).
 - Tests: dogfight_test 498 -> 521. All 9 suites pass.
+
+## Lock-on: CHAIN + Gamma's cubes (2026-12-05)
+T (2026-12-05): "It shouldn't shoot many it should chain, and I want the reticle with the two wireframe cubes rotating".
+- Let go = ONE beam to lock 1, then the chain hops lock to lock in number order (`DfLockOn.CHAIN_HOP` 0.09 s, red "redhop" zaps; cyan keeps its arcs). Hop k scores min(k, 5) x 25. The volley code is gone.
+- `DfGame._chain_step` now runs both chains (the cyan ring reward and the lock chain); a dead lock is skipped.
+- Markers: Gamma's 2 wireframe cubes, turning opposite ways (169 / 253 deg/s), grow in over 0.17 s; inner red, outer yellow; both go BLUE in 4 steps over the last second. Cyan: cyan + white. The aim point has 2 small cubes inside the 12-segment ring. LOCK LOST: the outer cube goes grey, grows, fades. `DfLockOn.cube_corners`, `DfGame.draw_cubes`.
+- Tests: dogfight_test 521 -> 525 (one beam only, red hops, chain score, cube geometry). All 9 suites pass.

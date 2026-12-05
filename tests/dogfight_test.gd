@@ -269,7 +269,7 @@ func _ready() -> void:
 	for k in 30:
 		df._laser_step(1.0 / 30.0)
 	check(df.lasers.is_empty(), "beam fades out")
-	# ---------------- LOCK-ON SWEEP (T 2026-12-05, docs/lock-on.md): hold = sweep + lock, let go = volley
+	# ---------------- LOCK-ON SWEEP (T 2026-12-05, docs/lock-on.md): hold = sweep + lock, let go = ONE beam that CHAINS lock to lock
 	var lk_saved_e: Array = df.enemies.duplicate()
 	var lk_saved_s: Array = df.ships.duplicate()
 	df.enemies.clear()
@@ -307,15 +307,33 @@ func _ready() -> void:
 	check(df.lock.locks.size() == 4, "sweep: all 4 in the beam locked (%d)" % df.lock.locks.size())
 	df.lock_hold = false
 	df._laser_step(1.0 / 30.0)
-	check(not df.lock.on and df.laser_charge == 0.0 and df.lasers.size() == 1, "let go: the volley starts (1 beam out), the charge is spent")
+	check(not df.lock.on and df.laser_charge == 0.0 and df.lasers.size() == 1, "let go: ONE beam goes out (to lock 1), the charge is spent")
+	var lk_hop := false
+	var lk_beams := 0
 	for k in 40:
 		df._laser_step(1.0 / 30.0)
+		lk_beams = maxi(lk_beams, df.lasers.size())
+		for z in df.zaps:
+			if str(z.kind) == "redhop":
+				lk_hop = true
+	check(lk_beams == 1, "chain: never more than one beam (it does not shoot many: %d)" % lk_beams)
+	check(lk_hop, "chain: red hops (zap 'redhop') carry it lock to lock")
 	var lk_dead := 0
 	for e in lk_ts:
 		lk_dead += 0 if e.alive else 1
-	check(lk_dead == 4, "volley: all 4 locked targets die (%d)" % lk_dead)
-	check(df.lock.volley_hits == 4 and df.lock.volley_score == DfLockOn.COMBO_STEP * (1 + 2 + 3 + 4) and df.score - lk_score0 >= df.lock.volley_score, "volley: each hit is worth one step more (%s)" % df.lock.volley_score)
-	check(df.lock.locks.is_empty(), "volley: the markers clear as the beams land")
+	check(lk_dead == 4, "chain: all 4 locked targets die (%d)" % lk_dead)
+	check(df.lock.chain_hits == 4 and df.lock.chain_score == DfLockOn.COMBO_STEP * (1 + 2 + 3 + 4) and df.score - lk_score0 >= df.lock.chain_score, "chain: each hop is worth one step more (%s)" % df.lock.chain_score)
+	check(df.lock.locks.is_empty(), "chain: the markers clear as the chain reaches them")
+	# Gamma's marker: 2 wireframe cubes, turning opposite ways
+	var lk_c0: Array = DfLockOn.cube_corners(0.0, 1)
+	var lk_c1: Array = DfLockOn.cube_corners(0.25, 1)
+	var lk_len_ok := true
+	for lk_arr in [lk_c0[0], lk_c0[1], lk_c1[0], lk_c1[1]]:
+		lk_len_ok = lk_len_ok and lk_arr.size() == 8
+		for lk_v in lk_arr:
+			lk_len_ok = lk_len_ok and absf(lk_v.length() - sqrt(3.0)) < 0.001
+	check(lk_len_ok and DfLockOn.CUBE_EDGES.size() == 24, "cubes: 2 cubes of 8 corners (all at sqrt 3), 12 edges")
+	check(lk_c1[0][0].distance_to(lk_c0[0][0]) > 0.1 and lk_c1[0][0].distance_to(lk_c1[1][0]) > 0.1, "cubes: they turn with age, and inner != outer")
 	for e in lk_ts:
 		df.enemies.erase(e)
 	# the hold runs out: every lock clears, nothing fires, the charge stays

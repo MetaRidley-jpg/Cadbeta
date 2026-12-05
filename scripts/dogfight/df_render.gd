@@ -2989,6 +2989,12 @@ func _draw_zap(ci: CanvasItem, z: Dictionary) -> void:
 	var b := Vector2(b3.x, b3.y)
 	var a := Vector2(a3.x, a3.y) if a3.z > 0.5 else b + Vector2(0, -view_size.y * 1.2)   # source behind the camera: from the top
 	var k := 1.0 - float(z.t) / float(z.life)
+	if z.kind == "redhop":           # a LOCK-ON chain hop (docs/lock-on.md): a straight red laser, stepped bands
+		var hw := clampf(focal / b3.z * 2.4, 1.5, 7.0) * (0.6 + 0.4 * k)
+		for L in [[2.4, Color(1.0, 0.12, 0.25, 0.3 * k)], [1.0, Color(1.0, 0.15, 0.3, k)], [0.4, Color(1.0, 0.92, 0.88, k)]]:
+			ci.draw_line(a, b, L[1], maxf(1.0, roundf(hw * float(L[0]))))
+		_halo(ci, b, clampf(focal / b3.z * 8.0, 5.0, 50.0) * k, Color(1.0, 0.25, 0.3, 0.55 * k))
+		return
 	var strike: bool = z.kind == "strike"
 	var r := RandomNumberGenerator.new()
 	r.seed = int(z.seed) + int(_t * 18.0)

@@ -2261,7 +2261,7 @@ func start_demo(name: String) -> void:
 		player.vel = player.forward() * player.speed
 		_update_camera(0.0)
 		return
-	if name == "lockon":                 # LOCK-ON SWEEP (docs/lock-on.md): sweep + volley, a hold that runs out, cyan no cap
+	if name == "lockon":                 # LOCK-ON SWEEP (docs/lock-on.md): sweep + chain, a hold that runs out, cyan no cap
 		demo = "lockon"
 		# open sea: of 16 headings from the spawn, the one with the lowest ground and no hex gate
 		# within 1 km ahead (the first cut flew into the gate's pool)
@@ -2952,7 +2952,7 @@ func _demo_volcano(dt: float) -> void:
 
 ## The "cards" demo: one stage per card (CARD_STAGES), targets set up so the effect reads.
 ## "lockon": 3 stages. SWEEP: hold, sweep the nose across an arc of 8 drones, let go at 4.2 s = a
-## volley of 8. LOST: hold past 5 s: the locks clear, nothing fires. CYAN: no cap: hold 7 s through a
+## chain of 8. LOST: hold past 5 s: the locks clear, nothing fires. CYAN: no cap: hold 7 s through a
 ## ring of 14 drones, let go = all of them. [name, start s, hold from, hold to (s after start)]
 const LOCK_STAGES := [["sweep", 0.0, 0.8, 4.2], ["lost", 7.0, 0.8, 6.6], ["cyan", 14.6, 0.8, 8.2], ["", 26.0, 0.0, 0.0]]
 var _dlk := {}
@@ -3639,7 +3639,7 @@ func _laser_step(dt: float) -> void:
 	controls.laser_sweep = lock.locks.size() if lock.on else -1
 	controls.queue_redraw()
 	var key := Input.is_key_pressed(KEY_E) or Input.is_key_pressed(KEY_L) or Input.is_joy_button_pressed(0, JOY_BUTTON_A)
-	# LOCK-ON SWEEP (docs/lock-on.md): HOLD the laser = sweep and lock, LET GO = the volley. A plain
+	# LOCK-ON SWEEP (docs/lock-on.md): HOLD the laser = sweep and lock, LET GO = the chain. A plain
 	# tap (laser_queued with no hold: the autopilot, demos, tests) still fires one shot at once.
 	var held: bool = key or controls.laser_held or lock_hold
 	var sweep_card := not cyan_laser and (has_card("rockets") or has_card("lance"))   # these cards fire on the press
@@ -3652,7 +3652,6 @@ func _laser_step(dt: float) -> void:
 	elif (controls.laser_queued or (held and not _lock_held_was)) and laser_ready() and (laser_target != null or (has_card("lance") and not cyan_laser)):
 		fire_laser()
 	_lock_held_was = held
-	_lock_volley_step(dt)
 	lock.tick_fizzle(dt)
 	if lance_t > 0.0:
 		lance_t = maxf(0.0, lance_t - dt)
@@ -3664,17 +3663,30 @@ func _laser_step(dt: float) -> void:
 		b.t += dt
 		if _target_alive(b.target):
 			b.end = target_pos(b.target)
+		if not b.hit and b.t >= LASER_TRAVEL and b.has("lockchain"):
+			# LOCK-ON CHAIN (T: "It shouldn't shoot many it should chain"): the beam hits lock 1, then
+			# the chain hops lock to lock in number order (_chain_step)
+			b.hit = true
+			var lcy: bool = b.get("cyan", false)
+			_shake = maxf(_shake, 0.9 if lcy else 0.7)
+			if _target_alive(b.target):
+				if lcy:
+					_cyan_hit(b.target)
+				else:
+					fx.laser_explosion(b.end)
+					Sfx.play("explosion_big", -5.0, 0.05)
+					_laser_hit(b.target)
+			score += lock.hit_score()
+			_lock_drop(b.target)
+			_chain = {"list": b.lockchain, "i": 1, "t": 0.0, "last": b.end, "hits": 1, "lock": true, "red": not lcy}
+			if b.lockchain.size() <= 1:
+				_chain_step(0.0)               # nothing to hop: end it now
 		if not b.hit and b.t >= LASER_TRAVEL and b.get("cyan", false):
-			if b.get("volley", false):
-				_lock_volley_hit(b.target)
 			b.hit = true
 			_shake = maxf(_shake, 0.9)
 			if _target_alive(b.target):
 				_cyan_hit(b.target)
-			if not b.get("volley", false) or b.chain.size() > 1:     # a volley's later beams must not cut the first one's chain
-				_chain = {"list": b.chain, "i": 1, "t": 0.0, "last": b.end, "hits": 1}
-		if not b.hit and b.t >= LASER_TRAVEL and b.get("volley", false):
-			_lock_volley_hit(b.target)
+			_chain = {"list": b.chain, "i": 1, "t": 0.0, "last": b.end, "hits": 1}
 		if not b.hit and b.t >= LASER_TRAVEL:
 			b.hit = true
 			fx.laser_explosion(b.end)
@@ -3882,7 +3894,7 @@ func _lock_keys() -> Array:
 	return ks
 
 func _lock_sweep_step(dt: float) -> void:
-	# a lock whose target died before the volley drops out
+	# a lock whose target died before the chain drops out
 	var live: Array = []
 	for l in lock.locks:
 		if _target_alive(l.tg):
@@ -3900,43 +3912,34 @@ func _lock_sweep_step(dt: float) -> void:
 		if demo != "":
 			demo_log.append("sweep fizzled %.2f s" % _demo_t)
 
+## Let go: ONE beam to lock 1; when it lands, the chain hops the rest in number order.
 func _lock_release() -> void:
-	var n := lock.release()
-	if n == 0:
+	var list := lock.release()
+	if list.is_empty():
 		return                                      # nothing locked: the charge stays
+	var first: Variant = list[0]
+	if not _target_alive(first):                   # lock 1 died: start from the first live one
+		while not list.is_empty() and not _target_alive(list[0]):
+			_lock_drop(list[0])
+			list.pop_front()
+		if list.is_empty():
+			return
+		first = list[0]
 	laser_charge = 0.0
 	laser_burst_t = LASER_BURST
-	laser_burst_cyan = lock.volley_cyan
+	laser_burst_cyan = lock.chain_cyan
 	_shake = maxf(_shake, 0.35)
-	if lock.volley_cyan:
+	Sfx.play("laser_fire", 0.0, 0.0)
+	var beam := {"t": 0.0, "target": first, "end": target_pos(first), "hit": false, "curl": rng.randf_range(-1.0, 1.0), "lockchain": list}
+	if lock.chain_cyan:
+		beam.cyan = true
 		cyan_laser = false
 		chain_preview = []
 		Sfx.play("zap", -2.0, 0.0)
+	lasers.append(beam)
 	Game.say.emit("df_laser", 2)
 	if demo != "":
-		demo_log.append("volley of %d at %.2f s" % [n, _demo_t])
-
-func _lock_volley_step(dt: float) -> void:
-	if lock.volley.is_empty():
-		return
-	var tg: Variant = lock.fire_next(dt)
-	if tg == null:
-		return
-	if not _target_alive(tg):
-		_lock_drop(tg)
-		return
-	Sfx.play("laser_fire", -4.0, 0.08)
-	var beam := {"t": 0.0, "target": tg, "end": target_pos(tg), "hit": false, "curl": rng.randf_range(-1.0, 1.0), "volley": true}
-	if lock.volley_cyan:
-		beam.cyan = true
-		beam.chain = _chain_from(tg) if lock.volley_hits == 0 and lasers.filter(func(x): return x.get("volley", false)).is_empty() else [tg]
-	lasers.append(beam)
-
-func _lock_volley_hit(tg: Variant) -> void:
-	score += lock.hit_score()
-	_lock_drop(tg)
-	if lock.volley.is_empty() and lock.locks.is_empty() and lock.volley_hits > 1:
-		_show_msg("VOLLEY x%d" % lock.volley_hits, 1.6, "+%d" % int(lock.volley_score))
+		demo_log.append("chain of %d at %.2f s" % [list.size(), _demo_t])
 
 func _lock_drop(tg: Variant) -> void:
 	var k: Variant = _target_key(tg)
@@ -4111,21 +4114,39 @@ func _chain_step(dt: float) -> void:
 		return
 	_chain.t += dt
 	var list: Array = _chain.list
-	while _chain.t >= CHAIN_HOP and int(_chain.i) < list.size():
-		_chain.t -= CHAIN_HOP
+	var is_lock: bool = _chain.get("lock", false)       # a LOCK-ON chain (docs/lock-on.md): hops the locks in order
+	var red: bool = _chain.get("red", false)            # ...from the normal laser: red laser hops, not lightning
+	var hop: float = DfLockOn.CHAIN_HOP if is_lock else CHAIN_HOP
+	while _chain.t >= hop and int(_chain.i) < list.size():
+		_chain.t -= hop
 		var tgt: Variant = list[_chain.i]
 		_chain.i = int(_chain.i) + 1
 		if not _target_alive(tgt):
+			if is_lock:
+				_lock_drop(tgt)
 			continue                       # died on the way: the arc skips it
 		var p := target_pos(tgt)
-		zaps.append({"a": _chain.last, "b": p, "t": 0.0, "life": ARC_LIFE, "kind": "arc", "seed": rng.randi()})
-		Sfx.play("zap", -6.0, 0.15)
+		zaps.append({"a": _chain.last, "b": p, "t": 0.0, "life": ARC_LIFE, "kind": "redhop" if red else "arc", "seed": rng.randi()})
 		_chain.last = p
 		_chain.hits = int(_chain.hits) + 1
-		score += CHAIN_SCORE * float(_chain.hits)
-		_cyan_hit(tgt)
+		if is_lock:
+			score += lock.hit_score()
+			_lock_drop(tgt)
+		else:
+			score += CHAIN_SCORE * float(_chain.hits)
+		if red:
+			Sfx.play("laser_fire", -6.0, 0.1)
+			fx.laser_explosion(p)
+			_laser_hit(tgt)
+		else:
+			Sfx.play("zap", -6.0, 0.15)
+			_cyan_hit(tgt)
 	if int(_chain.i) >= list.size():
-		if int(_chain.hits) >= 2:
+		if is_lock:
+			lock.locks = []
+			if lock.chain_hits >= 2:
+				_show_msg("CHAIN x%d!" % lock.chain_hits, 1.4, "+%d" % int(lock.chain_score))
+		elif int(_chain.hits) >= 2:
 			_show_msg("CHAIN x%d!" % int(_chain.hits), 1.4, "+%d" % int(CHAIN_SCORE * _chain.hits * (_chain.hits + 1) / 2.0))
 		_chain = {}
 
@@ -6100,17 +6121,28 @@ func _draw_edge_arrow(pos: Vector3, col: Color, rect: Rect2) -> void:
 		small.append(p + (q - p) * 0.72)
 	hud.draw_colored_polygon(small, col)
 
-## LOCK-ON SWEEP UI (docs/lock-on.md). On each lock: a diamond that SNAPS in (2.5x -> 1x in 0.12 s)
-## with its NUMBER (Gamma numbers every lock); fired = white. The sweep reticle at the aim point:
-## 12 chunky segments = the hold left (5 s; cyan: all lit, one gap turning = no cap), the lock count
-## under it, LET GO! over it in the last second. A hold that runs out: the diamonds break and fade.
+## LOCK-ON SWEEP UI (docs/lock-on.md). T: "I want the reticle with the two wireframe cubes rotating".
+## On each lock: Gamma's marker = TWO WIREFRAME CUBES turning opposite ways (inner red, outer yellow;
+## they grow in over 0.17 s; over the last second of the hold both go BLUE, in 4 steps), + its NUMBER.
+## The sweep reticle at the aim point: 2 small cubes inside 12 chunky segments = the hold left (5 s;
+## cyan: all lit, one gap turning = no cap), LOCK nn beside it, LET GO! over it in the last second.
+## A hold that runs out: the outer cubes go grey, grow and fade.
+const CUBE_RED := Color("ff1f2e")
+const CUBE_YELLOW := Color("ffd800")
+const CUBE_BLUE := Color("3a6bff")
 func _draw_lock_ui(red: Color) -> void:
-	var cyan_on := lock.cyan if lock.on else lock.volley_cyan
+	var cyan_on := lock.cyan if lock.on else lock.chain_cyan
 	var col := CYAN if cyan_on else red
 	var warn := lock.warning()
 	var blink := fmod(Time.get_ticks_msec() * 0.008, 1.0) < 0.5
 	if warn and blink:
 		col = Color("fff1c2")
+	# Gamma's timing cue: the cubes go red / yellow -> blue over the last WARN_T (4 flat steps)
+	var blue := 0.0
+	if warn:
+		blue = floorf(clampf((lock.t - (DfLockOn.HOLD_MAX - DfLockOn.WARN_T)) / DfLockOn.WARN_T, 0.0, 1.0) * 4.0) / 4.0
+	var c_in := CYAN if cyan_on else CUBE_RED.lerp(CUBE_BLUE, blue)
+	var c_out := Color("e8fbff") if cyan_on else CUBE_YELLOW.lerp(CUBE_BLUE, blue)
 	var font := DfPix.font()
 	for l in lock.locks:
 		var lp := target_pos(l.tg)
@@ -6119,9 +6151,8 @@ func _draw_lock_ui(red: Color) -> void:
 			continue
 		var ls: Vector2 = render.world_to_screen(lp) * SHRINK
 		var h := clampf(render.focal * SHRINK * 12.0 / maxf(lz.z, 1.0), 26.0, 52.0)
-		h *= 1.0 + 1.5 * maxf(0.0, 1.0 - float(l.age) / 0.12)
-		var lc := Color.WHITE if l.fired else col
-		draw_diamond(ls.round(), h, lc, 4)
+		var lc := col
+		draw_cubes(ls.round(), h * minf(1.0, float(l.age) / DfLockOn.CUBE_GROW), float(l.age), int(l.n), c_in, c_out)
 		var num := str(int(l.n))
 		var ns := DfPix.size(24)
 		var tw := font.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, ns).x
@@ -6137,7 +6168,8 @@ func _draw_lock_ui(red: Color) -> void:
 			if fz.z <= 0.0:
 				continue
 			var fs: Vector2 = render.world_to_screen(target_pos(f.tg)) * SHRINK
-			draw_diamond(fs.round(), 30.0 + 40.0 * (1.0 - fa), Color(0.75, 0.72, 0.8, fa), 2)   # broken: 2 corners
+			var fcs: Array = DfLockOn.cube_corners(2.0 - fa, 3)
+			_cube_lines(fs.round(), 30.0 + 40.0 * (1.0 - fa), fcs[1], Color(0.75, 0.72, 0.8, fa))   # lost: the outer cube, grey, grows and fades
 	if not lock.on:
 		return
 	# far down the nose (900 m): the chase cam puts the 300 m point right on the jet, which hid the ring
@@ -6150,9 +6182,7 @@ func _draw_lock_ui(red: Color) -> void:
 		var a1 := a0 + TAU / 12.0 - 0.12
 		var on_seg := k < lit and not (lock.cyan and k == gap)
 		hud.draw_arc(ap, R, a0, a1, 4, Color(col, 1.0) if on_seg else Color(0.1, 0.08, 0.14, 0.55), DfPix.w(8.0))
-	for d4 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:     # 4 ticks pointing in, a gap at the centre
-		hud.draw_line(ap + d4 * (R - 22.0), ap + d4 * (R - 8.0), col, DfPix.w(4.0))
-	hud.draw_rect(Rect2(ap - Vector2(3, 3), Vector2(6, 6)), col)
+	draw_cubes(ap, 30.0, lock.t, 0, c_in, c_out)            # the aim: Gamma's 2 cubes, turning
 	var txt := "LOCK %02d" % lock.locks.size()
 	var ts := DfPix.size(24)
 	var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, ts).x
@@ -6167,18 +6197,22 @@ func _draw_lock_ui(red: Color) -> void:
 		var lw := font.get_string_size(lg, HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(18)).x
 		hud.draw_string(font, (ap + Vector2(-lw * 0.5, -R - 12.0)).round(), lg, HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(18), Color("fff1c2"))
 
-## A lock diamond: corner chevrons at top / right / bottom / left (n = 4), or 2 of them (broken).
-func draw_diamond(c: Vector2, h: float, col: Color, n: int) -> void:
-	var l := h * 0.42
-	var dirs := [Vector2(0, -1), Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)]
-	for k in 4:
-		if n == 2 and k % 2 == 1:
-			continue
-		var d: Vector2 = dirs[k]
-		var tip := c + d * h
-		var side := Vector2(-d.y, d.x)
-		hud.draw_line(tip, tip + (-d + side).normalized() * l, col, DfPix.w(4.0))
-		hud.draw_line(tip, tip + (-d - side).normalized() * l, col, DfPix.w(4.0))
+## Gamma's lock marker: 2 wireframe cubes of the same size, turning opposite ways, drawn flat
+## (orthographic) at the target's screen point, h = half the size. Outer yellow under, inner red over.
+func draw_cubes(c: Vector2, h: float, age: float, n: int, c_in: Color, c_out: Color) -> void:
+	if h < 2.0:
+		return
+	var cs: Array = DfLockOn.cube_corners(age, n)
+	_cube_lines(c, h, cs[1], c_out)
+	_cube_lines(c, h, cs[0], c_in)
+
+func _cube_lines(c: Vector2, h: float, corners: PackedVector3Array, col: Color) -> void:
+	var k := h / 1.5                                # a turned unit cube reaches ~1.5 across: fit it in h
+	var e: Array = DfLockOn.CUBE_EDGES
+	for i in range(0, e.size(), 2):
+		var a: Vector3 = corners[e[i]]
+		var b: Vector3 = corners[e[i + 1]]
+		hud.draw_line((c + Vector2(a.x, -a.y) * k).round(), (c + Vector2(b.x, -b.y) * k).round(), col, DfPix.w(3.0))
 
 ## Half-size (screen px) of the dim aim reticle: the gun cone on screen / RETICLE_TO_CONE,
 ## so a target inside the brackets always locks, with a little room to spare.
