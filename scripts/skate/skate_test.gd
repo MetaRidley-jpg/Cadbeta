@@ -23,6 +23,9 @@ var _demo := false
 var _demo_t := 0.0
 var _start := SkatePark.START
 var _start_dir := Vector3.FORWARD
+var _shake := 0.0
+var _dust: CPUParticles3D
+var _cam_target := Vector3.ZERO
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -50,6 +53,7 @@ func _ready() -> void:
 	_read_args()
 	_reset()
 	_build_hud()
+	_build_dust(world)
 	board.landed.connect(_on_landed)
 	board.bailed.connect(func(): _popup("BAIL!", Color(1, 0.35, 0.3)))
 
@@ -124,13 +128,41 @@ func _reset() -> void:
 	board.place(_start, _start_dir)
 	_cam_dir = _start_dir
 	cam.global_position = _start - _start_dir * CAM_BACK + Vector3.UP * CAM_UP
+	_cam_target = cam.global_position
 	cam.look_at(_start + Vector3.UP, Vector3.UP)
 	_demo_t = 0.0
 
 func _physics_process(dt: float) -> void:
 	_input_to_board(dt)
 	board.step(dt)
-	_camera(dt)
+	_camera_dir(dt)
+
+## Landing dust: one reused burst of chunky cubes.
+func _build_dust(world: Node3D) -> void:
+	_dust = CPUParticles3D.new()
+	_dust.emitting = false
+	_dust.one_shot = true
+	_dust.amount = 16
+	_dust.lifetime = 0.55
+	_dust.explosiveness = 1.0
+	var m := BoxMesh.new()
+	m.size = Vector3.ONE * 0.14
+	_dust.mesh = m
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.85, 0.82, 0.78)
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_dust.material_override = mat
+	_dust.direction = Vector3.UP
+	_dust.spread = 80.0
+	_dust.flatness = 0.7
+	_dust.initial_velocity_min = 2.0
+	_dust.initial_velocity_max = 4.5
+	_dust.gravity = Vector3.DOWN * 6.0
+	_dust.damping_min = 3.0
+	_dust.damping_max = 5.0
+	_dust.scale_amount_min = 0.6
+	_dust.scale_amount_max = 1.3
+	world.add_child(_dust)
 
 func _input_to_board(dt: float) -> void:
 	if Input.is_key_pressed(KEY_R) and not _demo:
@@ -170,9 +202,15 @@ func _demo_inputs(dt: float) -> Vector3:
 	var push := 1.0 if t < 2.4 or (t > 4.2 and t < 9.5) else 0.0
 	var jump := 1.0 if t > 1.85 and t < 2.2 else 0.0
 	var turn := 1.0 if t > 2.25 and t < 2.25 + TAU / SkateBoard.SPIN_RATE else 0.0
+	if t > 3.4 and t < 6.5 and board.grounded:     # after the 360: steer back to north (-Z)
+		var h := Vector3(board.velocity.x, 0, board.velocity.z)
+		if h.length() > 1.0:
+			var err := h.signed_angle_to(Vector3.FORWARD, Vector3.UP)
+			turn = clampf(-err * 2.0, -1.0, 1.0)
 	return Vector3(push, turn, jump)
 
-func _camera(dt: float) -> void:
+## Physics tick: which way the camera looks (follows the motion, not the nose).
+func _camera_dir(dt: float) -> void:
 	var v := board.velocity
 	var h := Vector3(v.x, 0, v.z)
 	if board.grounded and h.length() > 1.0:
@@ -182,24 +220,33 @@ func _camera(dt: float) -> void:
 		nose.y = 0.0
 		if nose.length() > 0.1:
 			_cam_dir = _cam_dir.slerp(nose.normalized(), minf(1.0, 2.0 * dt)).normalized()
-	var p := board.global_position
+
+## Render frame: place the camera from the INTERPOLATED skater (smooth on 120 Hz screens).
+func _camera(dt: float) -> void:
+	var p := board.render_pos()
 	var target := p - _cam_dir * CAM_BACK + Vector3.UP * CAM_UP
 	if board.vert_air:                              # vert: pull back and up, see the whole air
 		target += Vector3.UP * 1.5 - _cam_dir * 1.5
-	cam.global_position = cam.global_position.lerp(target, minf(1.0, 6.0 * dt))
-	cam.global_position.y = maxf(cam.global_position.y, 0.6)
+	_cam_target = _cam_target.lerp(target, 1.0 - exp(-6.0 * dt))
+	_cam_target.y = maxf(_cam_target.y, 0.6)
+	_shake = maxf(0.0, _shake - dt * 2.5)
+	var jolt := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * _shake * _shake * 0.35
+	cam.global_position = _cam_target + jolt
 	var look := p + Vector3.UP * 0.9
 	if cam.global_position.distance_to(look) > 0.5:
 		cam.look_at(look, Vector3.UP)
 	var k := clampf(board.speed() / SkateBoard.PUMP_MAX, 0.0, 1.0)
-	cam.fov = lerpf(cam.fov, lerpf(FOV_SLOW, FOV_FAST, k * k), minf(1.0, 3.0 * dt))
+	cam.fov = lerpf(cam.fov, lerpf(FOV_SLOW, FOV_FAST, k * k), 1.0 - exp(-3.0 * dt))
 
 func _process(dt: float) -> void:
+	_camera(dt)
 	var state := "GROUND"
 	if board.bail_t > 0.0:
 		state = "BAIL"
 	elif not board.grounded:
 		state = "VERT AIR" if board.vert_air else "AIR"
+	elif board.pumping:
+		state = "PUMP"
 	elif board.fakie:
 		state = "FAKIE"
 	var lines := "%d KM/H  %s" % [roundi(board.speed() * 3.6), state]
@@ -210,13 +257,23 @@ func _process(dt: float) -> void:
 	_pop.modulate.a = clampf(_pop_t * 2.0, 0.0, 1.0)
 
 func _on_landed(clean: bool, info: Dictionary) -> void:
+	if info.impact > 4.0:                           # hard landings jolt the camera + kick dust
+		_shake = clampf(info.impact * 0.06, 0.0, 0.9)
+		_dust.global_position = board.global_position + Vector3.DOWN * (SkateBoard.RADIUS - 0.05)
+		_dust.amount = clampi(int(info.impact * 2.0), 8, 24)
+		_dust.restart()
 	if not clean or info.air < 0.35:
 		return
 	var s := ""
 	if info.spin >= 180:
 		s += "%d " % info.spin
 	s += "VERT AIR" if info.vert else "AIR"
-	_popup("%s\n%.1fS  %.1fM" % [s, info.air, info.height], Color(1, 0.92, 0.35))
+	var col := Color(1, 0.92, 0.35)
+	if info.grade == "PERFECT":
+		col = Color(0.45, 1, 0.55)
+	elif info.grade == "SKETCHY":
+		col = Color(1, 0.6, 0.3)
+	_popup("%s\n%s  %.1fS  %.1fM" % [s, info.grade, info.air, info.height], col)
 
 func _popup(text: String, c: Color) -> void:
 	_pop.text = text

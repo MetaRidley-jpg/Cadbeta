@@ -512,4 +512,5 @@ T (2026-12-05): "Build a skate game physic test with a capsule character for now
 - Open: `godot --path . res://scenes/skate_test.tscn`, `-- --skate`, or `?skate` on the web build. Demo: `--skate --skdemo`.
 - Keys: W push / pump, S brake, A D carve / spin, SPACE hold + release = ollie, R reset. Phone: left stick, right OLLIE.
 - Knobs: the constants at the top of `scripts/skate/skate_board.gd`. Detail: `docs/skate-test.md`. Tests: `bash tools/run_tests.sh skate`.
+- Pass 2 (T: "Improve"): smooth render on 120 Hz screens, pump only on the way down, coping fling = vert air, late pop + buffered pop, PERFECT / CLEAN / SKETCHY landings, dust + blob shadow.
 

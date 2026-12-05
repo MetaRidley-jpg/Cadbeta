@@ -807,3 +807,9 @@ T (2026-12-05): "Build a skate game physic test with a capsule character for now
 - Bugs found by the tests: floor snap glued the board down the vertical back of the launch ramp, and the sphere's contact normal at a lip flattened the launch (fix: `GROUND_MAX_DEG`, `LIP_KEEP`).
 - Tests: new suite `skate` (28 checks), added to `tools/run_tests.sh` and the CI gate. All 10 suites pass. Frames checked: kicker 360, vert air, fakie ride-out.
 
+## Skate test pass 2: "Improve" (2026-12-05)
+T (2026-12-05): "Improve"
+- Fixed: render judder (visual + camera interpolated between physics ticks), free pump (now only on the way down), coping roll-over (FLING rule), random hops on curved walls (STICK). The last two depended on WHERE a ramp sat in the world; a twin-lane test now pins that.
+- Added: coyote late pop + buffered pop (0.12 s each), PERFECT / CLEAN / SKETCHY landings, air line control, bail tumble, blob shadow, landing dust, camera jolt.
+- Tests: skate 28 -> 41. All 10 suites pass. Frames checked: 360 lands PERFECT, vert air + fakie ride-out, dust, SKETCHY wobble. Detail: `docs/skate-test.md`.
+
