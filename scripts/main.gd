@@ -38,6 +38,11 @@ var _wardrobe_tints: VBoxContainer
 var pilot_portrait: DfPilotPortrait
 
 func _ready() -> void:
+	if _skate_wanted():                          # the skate physics test (docs/skate-test.md)
+		set_process(false)
+		set_physics_process(false)
+		get_tree().change_scene_to_file.call_deferred("res://scenes/skate_test.tscn")
+		return
 	theme = ui.build()
 	%Bg.color = ui.pal.bg
 	manager_box = ManagerBoxScene.instantiate()
@@ -111,6 +116,18 @@ func _ready() -> void:
 ## THE SHELL (DfShell, docs/shell.md): the real boot shows the splash, then the title with the
 ## attract demos. A debug flag that starts a match itself (--dogfight ...) skips it, unless
 ## --title. --nosplash goes straight to the title.
+## The skate physics test: `--skate` on the command line, or `?skate` in the web address.
+## Only as the real start scene (never inside a test that builds main).
+func _skate_wanted() -> bool:
+	if get_tree().current_scene != self and get_tree().current_scene != null:
+		return false
+	if OS.get_cmdline_user_args().has("--skate"):
+		return true
+	if OS.has_feature("web"):
+		var q: Variant = JavaScriptBridge.eval("window.location.search", true)
+		return q is String and String(q).contains("skate")
+	return false
+
 func _boot_shell() -> void:
 	var args := OS.get_cmdline_user_args()
 	if in_minigame and not args.has("--title"):

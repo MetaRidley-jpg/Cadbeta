@@ -506,3 +506,10 @@ T (2026-12-05): "When you are using the laser you can hold it to hit multiple ta
 
 ### Forma player jet v2 (2026-12-05)
 T (2026-12-05): "Make the top more of a jewel shape, stylize the normals, give me environment tests , fix the emblems position, make the oval shape consistent across the whole x, more shuttle shaped". A shuttle with one oval section nose to tail, a faceted jewel canopy, the emblem as one badge on the right wing. The converter now snaps normals to 26 directions and lights them with a fixed key light in 5 flat bands. Tested in 7 environments. Not swapped in.
+
+## Skate physics test (2026-12-05)
+T (2026-12-05): "Build a skate game physic test with a capsule character for now, ramps jumps, should be slightly exaggerated"
+- Open: `godot --path . res://scenes/skate_test.tscn`, `-- --skate`, or `?skate` on the web build. Demo: `--skate --skdemo`.
+- Keys: W push / pump, S brake, A D carve / spin, SPACE hold + release = ollie, R reset. Phone: left stick, right OLLIE.
+- Knobs: the constants at the top of `scripts/skate/skate_board.gd`. Detail: `docs/skate-test.md`. Tests: `bash tools/run_tests.sh skate`.
+

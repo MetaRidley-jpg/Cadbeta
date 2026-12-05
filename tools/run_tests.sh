@@ -17,8 +17,9 @@ cards|cards_test|8000|passed, 0 failed
 pool|pool_test|8000|passed, 0 failed
 chal|challenges_test|8000|passed, 0 failed
 holdem|holdem_test|8000|passed, 0 failed
-shell|shell_test|30000|passed, 0 failed"
-[ -n "${CI:-}" ] && SUITES="$(echo "$SUITES" | grep -E '^(rules|df|touch|shell)\|')"
+shell|shell_test|30000|passed, 0 failed
+skate|skate_test|1000000|passed, 0 failed"
+[ -n "${CI:-}" ] && SUITES="$(echo "$SUITES" | grep -E '^(rules|df|touch|shell|skate)\|')"
 if [ $# -gt 0 ]; then
   pat="^($(IFS='|'; echo "$*"))\|"
   SUITES="$(echo "$SUITES" | grep -E "$pat")"

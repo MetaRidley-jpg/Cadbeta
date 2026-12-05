@@ -799,3 +799,11 @@ T (2026-12-05, answers): crash slow-mo "Keep crash slow-mo"; KO replay "Keep eve
 T (2026-12-05): "Make the timer in the regular laser hud blink red and yellow and make it yellow to start, blue one is fine".
 - `_draw_lock_ui`: the normal-laser timer ring, LOCK nn and the lock numbers are YELLOW (`CUBE_YELLOW`); in the last 1 s they blink red / yellow (`CUBE_RED`). Cyan unchanged.
 - All 9 suites pass. Frames checked (yellow start, red / yellow blink, LET GO!).
+
+## Skate physics test (2026-12-05)
+T (2026-12-05): "Build a skate game physic test with a capsule character for now, ramps jumps, should be slightly exaggerated"
+- New separate scene `scenes/skate_test.tscn` (`scripts/skate/`: `SkateBoard` physics, `SkatePark` CSG park, `skate_test.gd` scene + camera + HUD + phone stick). Open: `--skate` or `?skate` on web. Detail: `docs/skate-test.md`.
+- Body = a sphere, capsule = visual only. Ground normal = `up_direction` (rides quarter pipes to vert). Arcade air: hang at the apex, fast fall, 1.8 m ollie, 400 deg/s spin, vert air straight up and back down. Clean / BAIL landing rule.
+- Bugs found by the tests: floor snap glued the board down the vertical back of the launch ramp, and the sphere's contact normal at a lip flattened the launch (fix: `GROUND_MAX_DEG`, `LIP_KEEP`).
+- Tests: new suite `skate` (28 checks), added to `tools/run_tests.sh` and the CI gate. All 10 suites pass. Frames checked: kicker 360, vert air, fakie ride-out.
+
