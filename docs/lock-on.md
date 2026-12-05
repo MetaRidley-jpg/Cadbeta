@@ -18,7 +18,7 @@ Demo: `--dogfight --dfdemo=lockon` (26 s, 3 stages). Code: `scripts/dogfight/df_
 
 ## The aiming UI (`DfGame._draw_lock_ui`)
 - On each lock: Gamma's marker = TWO WIREFRAME CUBES of the same size, turning opposite ways (inner: Z then Y; outer: the reverse, -Y then -Z; 169 / 253 deg/s), drawn flat (orthographic), 3 px lines. They grow in over 0.17 s. Inner RED, outer YELLOW; over the last 1 s of the hold both go BLUE in 4 flat steps (Gamma's timing cue). Cyan: inner cyan, outer white. + its NUMBER on a dark tag. The chain reaches it = the marker goes.
-- The SWEEP RETICLE, 900 m down the nose (at 300 m the chase cam put it ON the jet): 12 chunky segments = the hold left (they go dark one by one); 2 small turning cubes in the centre; `LOCK 07` beside it. Cyan: all segments lit, one gap turning, NO CAP over it.
+- The SWEEP RETICLE, 900 m down the nose (at 300 m the chase cam put it ON the jet): 12 chunky segments = the hold left (they go dark one by one). Normal laser: YELLOW, then over the last 1 s it BLINKS red / yellow (T: "Make the timer in the regular laser hud blink red and yellow and make it yellow to start, blue one is fine"); the cyan ring is unchanged; 2 small turning cubes in the centre; `LOCK 07` beside it. Cyan: all segments lit, one gap turning, NO CAP over it.
 - Lock lost: the outer cubes go grey, grow and fade in 0.45 s; LOCK LOST / let go sooner.
 - The beam: 1 render px lines off the visor, the newest bright and 4 older ones fading (the swept fan). Red; cyan when cyan.
 - Touch: the LASER button shows `x7` (the locks) while you hold.

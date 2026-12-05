@@ -6134,13 +6134,13 @@ func _draw_edge_arrow(pos: Vector3, col: Color, rect: Rect2) -> void:
 const CUBE_RED := Color("ff1f2e")
 const CUBE_YELLOW := Color("ffd800")
 const CUBE_BLUE := Color("3a6bff")
-func _draw_lock_ui(red: Color) -> void:
+func _draw_lock_ui(_red: Color) -> void:
 	var cyan_on := lock.cyan if lock.on else lock.chain_cyan
-	var col := CYAN if cyan_on else red
+	# T (2026-12-05): "Make the timer in the regular laser hud blink red and yellow and make it yellow
+	# to start, blue one is fine" -> normal: YELLOW; the last WARN_T: blinks red / yellow; cyan: as before
 	var warn := lock.warning()
 	var blink := fmod(Time.get_ticks_msec() * 0.008, 1.0) < 0.5
-	if warn and blink:
-		col = Color("fff1c2")
+	var col := CYAN if cyan_on else (CUBE_RED if warn and blink else CUBE_YELLOW)
 	# Gamma's timing cue: the cubes go red / yellow -> blue over the last WARN_T (4 flat steps)
 	var blue := 0.0
 	if warn:

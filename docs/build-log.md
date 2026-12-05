@@ -794,3 +794,8 @@ T (2026-12-05, answers): crash slow-mo "Keep crash slow-mo"; KO replay "Keep eve
 - Chain: hop k takes `CHAIN_HOP` x 0.92^(k-1), floor 0.03 s (`DfLockOn.hop_time / chain_time`). 4 locks = 0.25 s, 38 locks = ~1.5 s (was 3.4 s).
 - Kept on T's word: the crash slow-mo, the KO replay after every wave.
 - Tests: dogfight_test 529 -> 531. All 9 suites pass. Lock-on demo + an orbit turnaround: 0 script errors.
+
+## Lock timer colours (2026-12-05)
+T (2026-12-05): "Make the timer in the regular laser hud blink red and yellow and make it yellow to start, blue one is fine".
+- `_draw_lock_ui`: the normal-laser timer ring, LOCK nn and the lock numbers are YELLOW (`CUBE_YELLOW`); in the last 1 s they blink red / yellow (`CUBE_RED`). Cyan unchanged.
+- All 9 suites pass. Frames checked (yellow start, red / yellow blink, LET GO!).
