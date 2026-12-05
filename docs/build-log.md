@@ -756,3 +756,10 @@ T (2026-12-05): "Look at the original ship and make a version of this with it. R
 - New debug flag `--dforbitspin=DEG` (`DfGame.debug_orbit_spin`): the orbit camera turns around the jet = an in-game turnaround.
 - Checked: in-game orbit recordings with each strip over `art/stacks/jet_player.*` (0 errors; art restored), stack_preview turnarounds. The visor shimmer still runs (`ff1f5a`).
 - Not swapped in. `docs/forma-experiment.md`.
+
+## Forma player jet v2 + stylized normals (2026-12-05)
+T (2026-12-05): "Make the top more of a jewel shape, stylize the normals, give me environment tests , fix the emblems position, make the oval shape consistent across the whole x, more shuttle shaped".
+- `tools/forma/examples/player_jet_v2.forma`: one oval from nose to tail, a double delta, a jewel canopy (2 straight lofts, a turned crown ring), the emblem as one badge mid-wing.
+- Converter: `--light stylized` (default): mesh normals splatted per voxel (own part first), snapped to 26 directions, a fixed key light, 5 flat bands. Test 20 -> 25 checks.
+- Environment tests (v2 2x in the jet slot for the recording only, art restored): sea orbit, fog, lava tubes, deep space, cloud river, skyline, warp. 0 script errors.
+- Not swapped in. `docs/forma-experiment.md`.

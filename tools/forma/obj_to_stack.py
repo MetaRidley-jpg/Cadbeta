@@ -129,6 +129,49 @@ def voxelize(V, T, x0, y0, z0, nx, ny, nz, vs, ss=2):
     return cov
 
 
+def mesh_normals(V, T, x0, y0, z0, nx, ny, nz, vs):
+    """The area-weighted mesh normal per voxel (nx, ny, nz, 3): each triangle splats its face
+    normal into the voxels its surface passes through (sample points < vs / 2 apart)."""
+    acc = np.zeros((nx, ny, nz, 3))
+    A, B, C = V[T[:, 0]], V[T[:, 1]], V[T[:, 2]]
+    N = np.cross(B - A, C - A)                     # length = 2 x area
+    for t in range(len(T)):
+        e = max(np.linalg.norm(B[t] - A[t]), np.linalg.norm(C[t] - A[t]), np.linalg.norm(C[t] - B[t]))
+        k = max(1, int(np.ceil(e / (vs * 0.5))))
+        u, v = np.meshgrid(np.arange(k + 1), np.arange(k + 1), indexing="ij")
+        m = (u + v) <= k
+        u, v = u[m] / k, v[m] / k
+        P = A[t] + u[:, None] * (B[t] - A[t]) + v[:, None] * (C[t] - A[t])
+        ix = np.clip(((P[:, 0] - x0) / vs).astype(int), 0, nx - 1)
+        iy = np.clip(((P[:, 1] - y0) / vs).astype(int), 0, ny - 1)
+        iz = np.clip(((P[:, 2] - z0) / vs).astype(int), 0, nz - 1)
+        np.add.at(acc, (ix, iy, iz), N[t] / len(P))
+    return acc
+
+
+# STYLIZED NORMALS (T 2026-12-05: "stylize the normals"): a normal snaps to the nearest of the 26
+# cube directions (components -1 / 0 / 1), so a curve becomes a few flat facets (chunky bands,
+# no gradient), then a fixed KEY LIGHT on the model (front-left-top, like a painted sprite: it turns
+# with the ship) picks one of 5 flat tones.
+SNAP = np.array([(x, y, z) for x in (-1, 0, 1) for y in (-1, 0, 1) for z in (-1, 0, 1) if (x, y, z) != (0, 0, 0)], float)
+SNAP /= np.linalg.norm(SNAP, axis=1)[:, None]
+KEY = np.array([0.42, 0.34, 0.84])
+KEY /= np.linalg.norm(KEY)
+BANDS = [(0.9, 1.2), (0.62, 1.05), (0.3, 0.9), (0.0, 0.78), (-9.0, 0.66)]
+
+
+def snap_normal(n):
+    return SNAP[int(np.argmax(SNAP @ n))]
+
+
+def band(n):
+    d = float(n @ KEY)
+    for lo, k in BANDS:
+        if d >= lo:
+            return k
+    return BANDS[-1][1]
+
+
 def ramp(rgb, k):
     return tuple(int(np.clip(c * k, 0, 255)) for c in rgb)
 
@@ -141,6 +184,8 @@ def main():
     ap.add_argument("--px", type=int, default=40, help="the longest side (x or y) in voxels")
     ap.add_argument("--fill", type=float, default=0.3, help="coverage that makes a voxel solid")
     ap.add_argument("--shade", type=float, default=0.25, help="side darkening near the ground (0.1 for flying things: no ground)")
+    ap.add_argument("--light", choices=["stylized", "up"], default="stylized",
+                    help="stylized = snapped mesh normals + a key light in 5 flat bands; up = the old 3 tones by how much a voxel faces up")
     a = ap.parse_args()
 
     V, parts = load_obj(a.obj)
@@ -177,7 +222,7 @@ def main():
     # trim empty top slices
     zmax = np.where(solid.any(axis=(0, 1)))[0].max() + 1
     solid, best = solid[:, :, :zmax], best[:, :, :zmax]
-    nz = int(zmax)
+    nz_full, nz = nz, int(zmax)
     palette = [(cols.get(n, ((170, 170, 180), False))) for n in names]
 
     # the light: a surface normal per voxel from the blurred solid (3x3x3), then 4 flat tones by how
@@ -193,6 +238,16 @@ def main():
     gy = np.roll(blur, 1, 1) - np.roll(blur, -1, 1)
     gz = np.roll(blur, 1, 2) - np.roll(blur, -1, 2)
     up = (gz / np.maximum(1e-6, np.sqrt(gx * gx + gy * gy + gz * gz)))[1:-1, 1:-1, 1:-1]
+    gvec = np.stack([gx, gy, gz], -1)[1:-1, 1:-1, 1:-1]
+    if a.light == "stylized":
+        # each voxel takes the normals of ITS OWN part's surface (an emblem on a wing faces up
+        # even where the wing's edge turns down); no surface of its own -> all parts; none -> blur
+        own = np.zeros(solid.shape + (3,))
+        allp = np.zeros(solid.shape + (3,))
+        for k, n in enumerate(names):
+            mn = mesh_normals(V, parts[n], x0, y0, z0, nx, ny, nz_full, vs)[:, :, :nz]
+            allp += mn
+            own += mn * (best == k)[..., None]
 
     W, H = ny, nx                                  # image col = +y (pilot's left), row = +x (front)
     strip = Image.new("RGBA", (W * nz, H), (0, 0, 0, 0))
@@ -208,6 +263,22 @@ def main():
                 u = up[x, y, z]
                 if emi:
                     c = rgb
+                elif a.light == "stylized":
+                    n = own[x, y, z]
+                    if np.linalg.norm(n) < 1e-9:
+                        n = allp[x, y, z]
+                    g = gvec[x, y, z]
+                    if np.linalg.norm(n) > 1e-9 and np.linalg.norm(g) > 1e-9 and n @ g < 0:
+                        n = -n                         # a flipped mesh face: trust the solid's side
+                    if np.linalg.norm(n) < 1e-9:
+                        n = g if np.linalg.norm(g) > 1e-9 else np.array([0.0, 0.0, 1.0])
+                    if not above[x, y] and np.linalg.norm(n) > 1e-9 and n[2] / np.linalg.norm(n) < -0.5:
+                        n = np.array([0.0, 0.0, 1.0])  # a 1-voxel slab: top + bottom cancel / point down
+                    sn = snap_normal(n / np.linalg.norm(n))
+                    kk = band(sn)
+                    if sn[2] < 0.3:
+                        kk *= hk                       # sides darken near the ground
+                    c = ramp(rgb, kk)
                 elif not above[x, y]:
                     # nothing above = a top face. A thin slab (a wing, a blade: 1 voxel thick) has no
                     # clear normal, so it counts as a top too (it read as a dark side before).

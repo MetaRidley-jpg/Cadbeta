@@ -18,7 +18,7 @@ model.forma --(Forma CLI)--> model.obj --(tools/forma/obj_to_stack.py)--> NAME.p
 2. Convert: `python3 tools/forma/obj_to_stack.py model.obj model.forma out/NAME --px 36 [--shade 0.1]`.
    - Solid voxels by vertical ray parity, 2x2x2 samples per voxel (thin barrels and wings stay).
    - Colours: each part's `mat(..., color=(r,g,b))` in the .forma file. `emissive=` = flat (no shade).
-   - Light: a normal per voxel (blurred solid) -> 3 flat tones (top / slope / side). No gradient, no heading dependence. The GAME darkens the belly itself (`DfSprites._bake_frame`), so the converter does not.
+   - Light (default `--light stylized`, 2026-12-05): the mesh normal per voxel, snapped to 26 directions, a fixed key light on the model -> 5 flat bands. `--light up` = the first version: a normal from the blurred solid -> 3 flat tones (top / slope / side), no heading dependence. The GAME darkens the belly itself (`DfSprites._bake_frame`), so the converter does not.
    - Orientation as `DfSprites.strip_voxels` reads it: ground slice first, front (+X) DOWN, the pilot's right (-Y) on the image LEFT.
 3. Look: `godot --path . res://tests/stack_preview.tscn -- --strips=/abs/a.png,/abs/b.png --turn=4` = turnarounds through the GAME'S OWN baker (`DfSprites._bake_now`: the same projection, voxel order and outline as in play). Add `--write-movie` to record.
 4. Use in game: copy NAME.png + .json into `art/stacks/` with an art name (for example `jet_fighter`), then `bash tools/bake_sprites.sh`.
@@ -52,6 +52,20 @@ Built from T's 4-view sheet (`tools/art_src/jet_player_views.png`): the grey nos
 | Forma 2x (`--px 64`) | `out/player_jet_2x` | 5061 | ~1.3 s |
 - Checked in game: each strip replaced `art/stacks/jet_player.*` for one orbit recording (0 script errors), then `git checkout` put T's art back. The 2x keeps the most detail (emblem, canopy dome, pod edges, the burner). The visor shimmer runs on both.
 - NOT swapped in. If T picks one: copy it over `art/stacks/jet_player.*`, then `bash tools/bake_sprites.sh`.
+
+## The player jet v2 (`examples/player_jet_v2.forma`, 20 parts)
+T (2026-12-05): "Make the top more of a jewel shape, stylize the normals, give me environment tests , fix the emblems position, make the oval shape consistent across the whole x, more shuttle shaped".
+| T asked | Built |
+|---|---|
+| jewel top | the canopy is an 8-sided CUT: girdle -> a crown ring turned 22.5 deg (triangle facets) -> a flat lavender table. 2 straight lofts (one smooth loft rounds the facets off). It stands 3 units above the body. |
+| stylized normals | converter `--light stylized` (now the default): mesh normals per voxel, SNAPPED to the 26 cube directions, then a fixed KEY LIGHT on the model (front-left-top) picks 1 of 5 flat tones. A curve becomes a few chunky bands; each facet of the jewel gets its own tone. `--light up` = the old 3 tones. |
+| oval consistent along x | ONE oval section (half-width 5.2, half-height 2.5) for the tail cap, the body and the nose cap (a half ellipsoid with the same section). |
+| more shuttle | a double delta wing (T's delta + a strake to the nose), low on the body; the oval nozzle cap with the burner cross. |
+| emblem position | ONE tight 2x2 badge (no gaps) on top of the pilot's right wing, in the middle of the open wing. Before, it sat on the wing's edge and read as dots on the body's side. |
+| environment tests | v2 2x in the jet slot (not committed): open sea orbit, fog, and the 5 segment levels (lava tubes, deep space, cloud river, skyline, warp). 0 script errors. |
+- Stacks: `out/player_jet_v2` (px 32, 1076 shell voxels, bake 0.19 s) and `out/player_jet_v2_2x` (px 64, 4741 shell voxels, bake 0.85 s).
+- The 1x splits the badge into 2 bars (1.5-unit cells on a 1.03-unit grid). The 2x keeps it whole.
+- Self-test: 25 checks (+ the key light makes the front side lighter than the back, at most 5 tones on a cube, `--light up` unchanged).
 
 ## In-game test (not committed)
 The interceptor strip replaced `art/stacks/jet_fighter.*` for one recording (`--dfdemo=allies`, 0 script errors), then `git checkout` put the original art back. It flew as the enemy fighter at the right size, with the right heading and the right silhouette.

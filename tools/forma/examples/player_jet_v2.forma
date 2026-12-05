@@ -1,0 +1,64 @@
+# T's PLAYER JET v2 (2026-12-05). T: "Make the top more of a jewel shape, stylize the normals ...
+# fix the emblems position, make the oval shape consistent across the whole x, more shuttle shaped".
+# 1 unit = 1 px of T's sheet (tools/art_src/jet_player_views.png). X = nose, Y = the pilot's left, Z = up.
+# ONE OVAL runs the whole length: the same section (half-width RY 5.2, half-height RZ 2.5, centre z 3.1)
+# for the tail cap, the body and the nose cap (a half ellipsoid with that section) = a shuttle.
+# The visor crimson (ff1f5a) sits in DfSprites' visor hues: the shimmer works on it.
+
+# the body: an oval tube, x -13 .. 7.5; grey under z 1.9 (the belly), white above
+body = cyl(1, 20.5, segs=32, axis=x) | scale(1, 5.2, 2.5) | move(-2.75, 0, 3.1)
+  | cut(box(40, 20, 10, z0=-10))
+  | mat("body", color=(0.91, 0.933, 0.965))
+belly = cyl(1, 20.5, segs=32, axis=x) | scale(1, 5.2, 2.5) | move(-2.75, 0, 3.1)
+  | intersect(box(40, 20, 1.3, z0=0.6))
+  | mat("belly", color=(0.706, 0.737, 0.8))
+keel = box(9, 2.2, 1, z0=0.1, at=(-2, 0, 0))
+  | mat("keel", color=(0.361, 0.392, 0.706))
+
+# the nose cap: the same oval, rounded (a half ellipsoid), grey, the crimson VISOR band round its front
+nose = sphere(1, segs=32) | scale(8.3, 5.2, 2.5) | move(7.5, 0, 3.1)
+  | cut(box(20, 20, 20, at=(-2.5, 0, -5)))
+  | mat("nose", color=(0.659, 0.698, 0.769))
+visor = sphere(1, segs=32) | scale(8.5, 5.4, 2.7) | move(7.5, 0, 3.1)
+  | intersect(box(8, 14, 1.9, at=(14, 0, 3.1)))
+  | mat("visor", color=(1.0, 0.122, 0.353))
+glint = box(1.2, 1.6, 0.8, at=(14.6, 1.9, 3.6))
+  | mat("glint", color=(1.0, 0.541, 0.651), emissive=(1, 0.5, 0.6))
+pods = box(2.2, 1.4, 2.6, at=[(9.0, 5.1, 3.1), (9.0, -5.1, 3.1)])
+  | mat("pods", color=(1.0, 0.847, 0.0), emissive=(1, 0.85, 0))
+
+# the tail cap: the same oval, dark, with the orange afterburner CROSS on its back face
+nozzle = cyl(1, 3.2, segs=32, axis=x) | scale(1, 4.4, 2.1) | move(-14.6, 0, 3.1)
+  | mat("nozzle", color=(0.353, 0.345, 0.471))
+burner = box(0.8, 1.1, 3.0, at=(-16.4, 0, 3.1)) | add(box(0.8, 3.1, 1.1, at=(-16.4, 0, 3.1)))
+  | mat("burner", color=(1.0, 0.69, 0.0), emissive=(1, 0.7, 0))
+
+# the wings: a shuttle DOUBLE DELTA (T's delta + a strake to the nose), low on the body, white over grey
+wing = extrude2d([(-12.5, -15.5), (-12.5, 15.5), (-8.5, 15.5), (2, 6), (8, 4.6), (8, -4.6), (2, -6), (-8.5, -15.5)], 1.9, 2.7)
+  | mat("wing", color=(0.91, 0.933, 0.965))
+wing_under = extrude2d([(-12.5, -15.5), (-12.5, 15.5), (-8.5, 15.5), (2, 6), (8, 4.6), (8, -4.6), (2, -6), (-8.5, -15.5)], 1.2, 1.9)
+  | mat("wing_under", color=(0.706, 0.737, 0.8))
+tips = box(3, 1.6, 1.5, z0=1.2, at=[(-11, -14.7, 0), (-11, 14.7, 0)])
+  | mat("tips", color=(0.706, 0.737, 0.8))
+
+# the EMBLEM (T's concept: yellow / green over red / blue) as ONE tight 2x2 badge on top of the
+# pilot's right wing, in the middle of the open wing (not on the edge, not on the body's side)
+em_yellow = box(1.5, 1.5, 0.5, z0=2.7, at=(-7.75, -9.75, 0)) | mat("em_yellow", color=(1.0, 0.847, 0.0), emissive=(1, 0.85, 0))
+em_green = box(1.5, 1.5, 0.5, z0=2.7, at=(-7.75, -8.25, 0)) | mat("em_green", color=(0.133, 0.753, 0.314), emissive=(0.1, 0.7, 0.3))
+em_red = box(1.5, 1.5, 0.5, z0=2.7, at=(-6.25, -9.75, 0)) | mat("em_red", color=(0.933, 0.133, 0.133), emissive=(0.9, 0.1, 0.1))
+em_blue = box(1.5, 1.5, 0.5, z0=2.7, at=(-6.25, -8.25, 0)) | mat("em_blue", color=(0.118, 0.565, 1.0), emissive=(0.1, 0.5, 1))
+
+# the canopy = a JEWEL: an 8-sided cut (girdle -> a crown ring turned 22.5 deg, so the facets are
+# triangles -> a flat table; 2 straight lofts, not 1 smooth one: a smooth loft rounds the facets off), standing 3 units proud of the oval; blue, with the
+# lavender glass on its table; the stylized normals give each facet its own flat tone
+canopy = loft([(5.0, [(4.02, 1.53), (-0.09, 3.70), (-5.91, 3.70), (-10.02, 1.53), (-10.02, -1.53), (-5.91, -3.70), (-0.09, -3.70), (4.02, -1.53)]), (7.1, [(3.10, 0.00), (1.28, 2.33), (-3.10, 3.30), (-7.48, 2.33), (-9.30, 0.00), (-7.48, -2.33), (-3.10, -3.30), (1.28, -2.33)])])
+  | add(loft([(7.1, [(3.10, 0.00), (1.28, 2.33), (-3.10, 3.30), (-7.48, 2.33), (-9.30, 0.00), (-7.48, -2.33), (-3.10, -3.30), (1.28, -2.33)]), (8.5, [(0.13, 0.65), (-1.82, 1.57), (-4.58, 1.57), (-6.53, 0.65), (-6.53, -0.65), (-4.58, -1.57), (-1.82, -1.57), (0.13, -0.65)])]))
+  | mat("canopy", color=(0.361, 0.392, 0.706))
+glass = loft([(8.1, [(0.68, 0.77), (-1.59, 1.85), (-4.81, 1.85), (-7.08, 0.77), (-7.08, -0.77), (-4.81, -1.85), (-1.59, -1.85), (0.68, -0.77)]), (8.75, [(-0.06, 0.57), (-1.90, 1.39), (-4.50, 1.39), (-6.34, 0.57), (-6.34, -0.57), (-4.50, -1.39), (-1.90, -1.39), (-0.06, -0.57)])])
+  | mat("glass", color=(0.729, 0.745, 0.902))
+
+# the tail: a white fin with T's red tip (on the oval's top line, z 5.6)
+fin = extrude2d([(-7.7, 5), (-15.2, 5), (-15.2, 9), (-9.9, 9)], -0.55, 0.55) | rot(90, 0, 0)
+  | mat("fin", color=(0.91, 0.933, 0.965))
+fin_tip = extrude2d([(-9.9, 9), (-15.2, 9), (-15.2, 11.2), (-11.2, 11.2)], -0.55, 0.55) | rot(90, 0, 0)
+  | mat("fin_tip", color=(0.933, 0.133, 0.133))

@@ -500,3 +500,6 @@ T (2026-12-04): "Experiment with forma" -> "The 3d design git app for ai called 
 
 ### Forma player jet (2026-12-05)
 T (2026-12-05): "Look at the original ship and make a version of this with it. Retain more details". T's player jet rebuilt in Forma (23 parts) at 1x and 2x detail, compared with the original in game (`--dforbitspin=90`: an orbit turnaround). The converter now keeps small parts (the emblem) and lets details win over big bodies (20 checks). Not swapped in: T picks.
+
+### Forma player jet v2 (2026-12-05)
+T (2026-12-05): "Make the top more of a jewel shape, stylize the normals, give me environment tests , fix the emblems position, make the oval shape consistent across the whole x, more shuttle shaped". A shuttle with one oval section nose to tail, a faceted jewel canopy, the emblem as one badge on the right wing. The converter now snaps normals to 26 directions and lights them with a fixed key light in 5 flat bands. Tested in 7 environments. Not swapped in.

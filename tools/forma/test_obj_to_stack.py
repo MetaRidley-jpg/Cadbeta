@@ -111,5 +111,22 @@ im, meta = run(t, 'lamp = box(1,1,1)\n  | mat("l", color=(1.0, 0.5, 0.0), emissi
 cols = set(p[:3] for p in im.get_flattened_data() if p[3] > 0)
 check(cols == {(255, 128, 0)}, "emissive: one flat colour (%s)" % sorted(cols)[:3])
 
+# 5) STYLIZED NORMALS (default): a fixed key light on the model (front-left-top). On a grey cube the
+# front side (+X, image bottom row) is lighter than the back side (-X, image top row), and the cube
+# has only a few flat tones (bands, no gradient). --light up keeps the old heading-free tones.
+t, _ = box("cube", -5, -5, 0, 5, 5, 10, 0)
+src = 'cube = box(10, 10, 10)\n  | mat("c", color=(0.5, 0.5, 0.5))\n'
+im, meta = run(t, src, 10, ("--shade", "0"))
+w = im.width // meta["slices"]
+mid = im.crop((5 * w, 0, 6 * w, im.height))
+front = mid.getpixel((w // 2, im.height - 1))
+back = mid.getpixel((w // 2, 0))
+check(front[0] > back[0], "stylized: the key light makes the front side lighter than the back (%s vs %s)" % (front[:3], back[:3]))
+tones = set(p[:3] for p in im.get_flattened_data() if p[3] > 0)
+check(len(tones) <= 5, "stylized: flat bands, at most 5 tones on a cube (%d)" % len(tones))
+im, meta = run(t, src, 10, ("--shade", "0", "--light", "up"))
+mid = im.crop((5 * w, 0, 6 * w, im.height))
+check(mid.getpixel((w // 2, im.height - 1)) == mid.getpixel((w // 2, 0)), "--light up: front and back sides match (no key light)")
+
 print("%d passed, %d failed" % (ok, bad))
 sys.exit(1 if bad else 0)
