@@ -780,3 +780,10 @@ T (2026-12-05): "It shouldn't shoot many it should chain, and I want the reticle
 - `DfGame._chain_step` now runs both chains (the cyan ring reward and the lock chain); a dead lock is skipped.
 - Markers: Gamma's 2 wireframe cubes, turning opposite ways (169 / 253 deg/s), grow in over 0.17 s; inner red, outer yellow; both go BLUE in 4 steps over the last second. Cyan: cyan + white. The aim point has 2 small cubes inside the 12-segment ring. LOCK LOST: the outer cube goes grey, grows, fades. `DfLockOn.cube_corners`, `DfGame.draw_cubes`.
 - Tests: dogfight_test 521 -> 525 (one beam only, red hops, chain score, cube geometry). All 9 suites pass.
+
+## Slow-mo: bosses only (2026-12-05)
+T (2026-12-05): "I'm over the slowdown, only need to do that for bosses".
+- `_takedown(text, bonus, boss := false)`: the 0.3x kill beat runs on boss kills only (gunship, Queen, Millstone, Dragon). Normal kills: shake + KO badge.
+- Wave-clear K.O.: slow-mo only for the gunship; the replay still plays. Asteroid impact: no slow-mo. Kept: the boss beam near miss, your crash.
+- Result: the lock chain no longer crawls (KO x5 at 5.0 s in the demo; before x4 at 5.4 s).
+- Tests: dogfight_test 525 -> 529. All 9 suites pass. `docs/dogfight-cinematics.md`.

@@ -786,6 +786,17 @@ func _ready() -> void:
 	df.player.position = ipt + Vector3(600.0, 150.0, 0.0)
 	df.player.roll_t = 0.0
 	df._on_impact(Vector3(ipt.x, 0.0, ipt.z))
+	check(Engine.time_scale == 1.0, "impact: no slow-mo (T: bosses only)")
+	var sm_state: String = df.state
+	var sm_rail: bool = df.rail_on
+	df.state = "wave"
+	df.rail_on = false
+	df._takedown("", 0.0)
+	check(Engine.time_scale == 1.0, "a normal kill: no slow-mo (T: \"I'm over the slowdown, only need to do that for bosses\")")
+	df._takedown("QUEEN DOWN!", 0.0, true)
+	check(Engine.time_scale < 1.0, "a BOSS kill: slow-mo (%.2f)" % Engine.time_scale)
+	df.state = sm_state
+	df.rail_on = sm_rail
 	Engine.time_scale = 1.0
 	df._slowmo_until = 0
 	check(df.debris.size() == df.DEBRIS_COUNT and df.shock.alive, "impact: %d burning rocks + a shockwave" % df.debris.size())
@@ -2089,6 +2100,8 @@ func _ready() -> void:
 	Engine.time_scale = 1.0
 	df._takedown("KO!", 0.0)
 	check(Engine.time_scale == 1.0, "no kill slow-mo inside a segment (it stretched the 40 s)")
+	df._takedown("BOSS!", 0.0, true)
+	check(Engine.time_scale == 1.0, "...not even a boss kill inside a segment")
 	df._update_enemies_left(0.016)
 	check(df.enemies_label.text.begins_with(df.seg.theme.name) and df.enemies_label.text.ends_with("%"), "the counter shows segment progress, not ENEMIES LEFT (%s)" % df.enemies_label.text)
 	df.player.hp = 0.0

@@ -4,7 +4,7 @@
 T asked for the asteroid to be "Bigger and should be in view longer" (slice 14c, see `docs/dogfight-status.md`). Then I listed three weak spots (in real play nothing makes you look; the rock covers enemies; the impact is a white-out), and T said "Go nuts".
 - **Warning** (asteroid wave start): "INCOMING! / Look up"; the camera glances at the rock for 2.4 s (max 75% of the way). You keep control of the jet (`ast_glance_t`).
 - **Approach:** the scene glows orange as the rock nears; in the last 5 s a red pulse and a beep each second.
-- **Impact** (`_on_impact`): a short flash; 0.9 s of slow motion; a column of 7 fire blasts; a big shake and `impact_rumble`.
+- **Impact** (`_on_impact`): a short flash; (no slow motion since 2026-12-05: T, bosses only); a column of 7 fire blasts; a big shake and `impact_rumble`.
 - **Shockwave:** a ring racing out over the water at 850 m/s to 2.8 km; it shoves jets, no damage; "SHOCKWAVE!" when it reaches you.
 - **Debris:** 34 burning rocks on arcs; a rock that hits you does 9 (a barrel roll dodges it).
 - **Video:** `tools/demos/video_asteroid_with_sound.mp4`. GIF: `demo_asteroid.gif`.
@@ -28,7 +28,7 @@ History of T's asks:
 **What counts as a KO:** the kill that clears a wave (incl. the boss kill), and your own crash (incl. being lasered by the gunship).
 
 **Flow:**
-1. **Live KO:** "K.O." / "WRECKED" / "LASERED", slow motion, thin bars slide in (PC only).
+1. **Live KO:** "K.O." / "WRECKED" / "LASERED", slow motion (boss KO and your crash only, T 2026-12-05), thin bars slide in (PC only).
 2. 0.9 s later (1.4 s for a crash) the game freezes and the replay plays: 2 s before the KO to 1 s after (0.8x, then 0.32x near the KO). About 6 s.
 3. **PC: widescreen strip (16c):** a true 2.39:1 movie frame, gold rules, "REPLAY" in the top bar, a film caption in the bottom bar ("K.O. · WAVE N CLEAR" / "BOSS DOWN · QUAD GUNSHIP" / "LASERED BY THE QUAD GUNSHIP" / "WRECKED · WAVE N").
    **Phones (16k, `Game.is_phone()`):** no bars, no caption; the replay is full screen with a yellow outlined REPLAY tag; the director scores shots on the full frame (`DfReplay.full_frame`). Same horizontal FOV, so phones see more sky and ground above and below.
@@ -88,3 +88,15 @@ History of T's asks:
 - Planning cost on a busy wave on a phone could be a visible hitch (it happens behind the freeze).
 - The history is per session (static), not saved.
 - Snapshots deep-copy fx and beam parts each step. Sounds are not replayed (only the KO blast). Contrails restart in the replay.
+
+## Slow-mo = bosses only (2026-12-05)
+T (2026-12-05): "I'm over the slowdown, only need to do that for bosses".
+| Event | Slow-mo |
+|---|---|
+| Normal kill (`_takedown`) | none (was 0.3x for 0.38 s on EVERY kill: a lock chain of 8 crawled) |
+| Boss kill: gunship, Queen, Millstone, Dragon (`_takedown(..., true)`) | 0.3x, 0.38 s |
+| Wave clear by a KO (`_on_wave_clear`) | only when the last kill was the gunship (`_ko.boss`); the KO REPLAY still plays for every wave |
+| Asteroid impact (`_on_impact`) | none (was 0.9 s) |
+| Boss beam near miss | kept (a boss) |
+| Your crash | kept (0.45x, 1.3 s: the run-over beat) |
+Tests: dogfight_test 525 -> 529.

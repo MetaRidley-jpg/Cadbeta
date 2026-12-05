@@ -840,7 +840,7 @@ func _mill_down(e: DfPlane) -> void:
 		fx.explosion(e.position + Vector3(rng.randf_range(-40, 40), rng.randf_range(-20, 30), rng.randf_range(-40, 40)), 2.4)
 	_shake = maxf(_shake, 1.2)
 	Sfx.play("explosion_big", -3.0, 0.0)
-	_takedown("MILLSTONE DOWN!", 600.0)
+	_takedown("MILLSTONE DOWN!", 600.0, true)
 	mill = null
 # ---------------------------------------------------------------- 1.0 item 3: T's SNAKE DRAGON
 ## Zone 4's boss (T, 2026-11-30: "Zone 4 boss", "Build it now"). Rules + motion: DfDragon.
@@ -956,7 +956,7 @@ func _dragon_down(e: DfPlane) -> void:
 	fx.explosion(e.position, 3.0)
 	_shake = maxf(_shake, 1.2)
 	Sfx.play("explosion_big", -3.0, 0.0)
-	_takedown("DRAGON DOWN!", 600.0)
+	_takedown("DRAGON DOWN!", 600.0, true)
 	dragon = null
 # ---------------------------------------------------------------- DOGFIGHT 1.0: RUN PROGRESS
 ## T: "a full run to be all bosses all portals". Per RUN (not saved): the 4 bases (boss down)
@@ -2029,7 +2029,7 @@ func _queen_down(e: DfPlane) -> void:
 	fx.explosion(e.position + Vector3(20, 10, 0), 2.0)
 	_shake = maxf(_shake, 1.2)
 	Sfx.play("explosion_big", -3.0, 0.0)
-	_takedown("QUEEN DOWN!", 600.0)
+	_takedown("QUEEN DOWN!", 600.0, true)
 	Game.radio_say("QUEEN DOWN. The hive is quiet. +%d" % int(QUEEN_SCORE))
 	queen = null
 var _radio_course := Vector3.INF
@@ -4317,14 +4317,14 @@ func _kill_enemy(e: DfPlane, how: String) -> void:
 			kills += 1
 			score += pts
 			player.boost = minf(100.0, player.boost + BOOST_KILL)
-			_takedown("", 0.0)                      # the KO badge shows it (T's design), not text
+			_takedown("", 0.0, e.kind == "boss")    # the KO badge shows it (T's design), not text
 			_ko_hit(pts)
 		"terrain":
 			if e.last_hit_by_player < 4.0 or e.position.distance_to(player.position) < 160.0:
 				kills += 1
 				score += pts
 				player.boost = minf(100.0, player.boost + BOOST_TAKEDOWN)
-				_takedown("", 150.0)
+				_takedown("", 150.0, e.kind == "boss")
 				_ko_hit(pts)
 		"asteroid":
 			score += 50.0
@@ -4333,14 +4333,16 @@ func _kill_enemy(e: DfPlane, how: String) -> void:
 	if not e.ace.is_empty():
 		_ace_down(e)                       # last, so NEMESIS DOWN is the title you read (not "KO!")
 
-func _takedown(text: String, bonus: float) -> void:
+## T (2026-12-05): "I'm over the slowdown, only need to do that for bosses" -> the kill slow-mo
+## runs on a BOSS kill only (gunship, Queen, Millstone, Dragon). Normal kills: shake + badge, no slow-mo.
+func _takedown(text: String, bonus: float, boss := false) -> void:
 	_pilot_kill_t = 0.9
 	takedowns += 1
 	score += bonus
 	if text != "":
 		_show_msg(text, 1.0)
 	_shake = maxf(_shake, 0.45)
-	if (state == "wave" or state == "break") and not rail_on:   # no slow-mo in a segment: it stretched the 40 s level
+	if boss and (state == "wave" or state == "break") and not rail_on:   # no slow-mo in a segment: it stretched the 40 s level
 		Engine.time_scale = 0.3
 		_slowmo_until = Time.get_ticks_msec() + 380
 	if rng.randf() < 0.45:
@@ -4822,8 +4824,9 @@ func _on_wave_clear() -> void:
 		_replay_at = sim_time + 0.9
 		_after_replay_msg = ["WAVE %d CLEAR" % wave, 2.5, "+%d HULL" % int(HEAL_BETWEEN)]
 		_show_msg("K.O.", 1.4, "")
-		Engine.time_scale = 0.3
-		_slowmo_until = Time.get_ticks_msec() + 700
+		if _ko.boss:                       # T: slow-mo for bosses only (the replay still plays)
+			Engine.time_scale = 0.3
+			_slowmo_until = Time.get_ticks_msec() + 700
 	else:
 		_show_msg("WAVE %d CLEAR" % wave, 2.5, "+%d HULL" % int(HEAL_BETWEEN))
 	Game.say.emit("df_wave_clear", 2)
@@ -4850,8 +4853,7 @@ func _on_impact(point: Vector3) -> void:
 			"vel": Vector3(cos(a) * out, randf_range(110.0, 260.0), sin(a) * out),
 			"spin": randf() * TAU, "size": randf_range(0.12, 0.42), "trail": PackedVector3Array()})
 	Sfx.play("impact_rumble", 0.0, 0.0)
-	Engine.time_scale = 0.3              # a beat of slow motion as it lands
-	_slowmo_until = Time.get_ticks_msec() + 900
+	# (no slow-mo as it lands: T, bosses only)
 	world.carve(point, ASTEROID_RADIUS)
 	var dead: Array = []
 	for e in enemies:
