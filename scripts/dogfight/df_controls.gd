@@ -27,11 +27,13 @@ var drift := false
 var bomb_queued := false
 var spin_lit := 0.0             # SPIN button glow after a tap (set by DfGame)
 var laser_queued := false
+var laser_held := false     # the LASER button is down (LOCK-ON SWEEP: hold = sweep, let go = fire)
 var roll_queued := false    # double-tap the stick = barrel roll
 var _last_stick_up := -10.0
 var laser_charge := 0.0     # set by the game (0..1)
 var laser_locked := false
 var laser_cyan := false      # supercharged by a ring course
+var laser_sweep := -1        # LOCK-ON SWEEP: the locks held (-1 = no sweep)
 var enabled := true
 
 var _touches := {}          # index -> role
@@ -118,7 +120,8 @@ func _input(e: InputEvent) -> void:
 				"spin":
 					roll_queued = true          # barrel roll (dodges bullets and the Queen's pellets)
 				"laser":
-					laser_queued = true
+					laser_held = true           # the game starts the sweep on the hold (docs/lock-on.md)
+					laser_queued = true         # a tap shorter than a frame still fires one shot
 			get_viewport().set_input_as_handled()
 		elif _touches.has(e.index):
 			var role: String = _touches[e.index]
@@ -133,6 +136,8 @@ func _input(e: InputEvent) -> void:
 					boost = false
 				"drift":
 					drift = false
+				"laser":
+					laser_held = false
 			get_viewport().set_input_as_handled()
 	elif e is InputEventScreenDrag and e.index == _stick_index:
 		_stick_pos = e.position - global_position
@@ -153,6 +158,7 @@ func release_all() -> void:
 	drift = false
 	bomb_queued = false
 	laser_queued = false
+	laser_held = false
 	roll_queued = false
 	queue_redraw()
 
@@ -193,5 +199,7 @@ func draw_into(ci: CanvasItem) -> void:
 		var t: String = k.to_upper()
 		if k == "laser" and ready:
 			t = ("CHAIN!" if laser_cyan else "FIRE!") if laser_locked else ("CYAN" if laser_cyan else "READY")
+		if k == "laser" and laser_sweep >= 0:
+			t = "x%d" % laser_sweep
 		var tw := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(27)).x
 		ci.draw_string(font, bc[k] + Vector2(-tw / 2.0, 6), t, HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(27), white)

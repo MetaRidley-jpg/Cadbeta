@@ -836,6 +836,7 @@ func _draw_boss_lock(ci: CanvasItem, m: Vector3, aim: Vector3) -> void:
 ##    across the beam on screen. A 70 x 56 m slab reads as a slab from every angle; it never
 ##    thins to an edge-on line. A round beam: hw == hh.
 ##  * a MIN_BEAM_PX floor so a far beam never drops below a readable line.
+const SWEEP_LEN := 520.0              # m: the LOCK-ON SWEEP beam drawn off the nose (docs/lock-on.md)
 const MIN_BEAM_PX := 1.5             # render px (x3 on screen) of half width, minimum
 const NEAR_Z := 2.5
 const PUFF_CAP := 16.0               # render px: the largest smoke / ember puff (x3 on screen)
@@ -2252,6 +2253,11 @@ func _draw_units() -> void:
 	if game.lance_t > 0.0:                                 # T's LANCE card: a huge straight beam off your nose
 		var lnl: Array = game.lance_line()
 		_queue_beam(list, "lance", lnl[0], lnl[1], 16, DfCards.LANCE_R, DfCards.LANCE_R, game.player.right(), game.lance_t / DfCards.LANCE_T)
+	if game.lock.on:                                       # LOCK-ON SWEEP: the beam off the nose + its afterimages (the swept fan)
+		var svp: Vector3 = game.visor_pos()
+		var str_: Array = game.lock.trail
+		for k in str_.size():
+			_queue_beam(list, "sweep", svp, svp + (str_[k] as Vector3) * SWEEP_LEN, 6, 0.3, 0.3, game.player.right(), k)
 	if game.flare_t > 0.0:                                 # FLARES: a "?" over each fooled enemy
 		for fe in game.enemies:
 			if fe.alive and game.flared(fe):
@@ -2590,6 +2596,13 @@ func _draw_units() -> void:
 				var fl := 0.85 + 0.15 * sin(_t * 9.0 + lc.x)
 				_halo(ci, Vector2(lc.x, lc.y), lr * 2.0, Color(1.0, 0.7, 0.3, fl))
 				ci.draw_rect(Rect2(Vector2(lc.x, lc.y).round() - Vector2(lr, lr) * 0.5, Vector2(lr, lr)), Color(1.0, 0.82, 0.45, fl))
+			"sweep":                                   # 1 render px lines: newest bright, older ones fade (Gamma's beam steps)
+				var age: int = it[6]
+				var sc: Color = game.CYAN if game.lock.cyan else Color("ff1f2e")
+				if game.lock.warning() and fmod(_t * 8.0, 1.0) < 0.5:
+					sc = Color("fff1c2")                   # the last second: it blinks pale (Gamma: red -> blue)
+				sc.a = [1.0, 0.55, 0.32, 0.18, 0.1][mini(age, 4)]
+				ci.draw_line(Vector2(it[2].x, it[2].y), Vector2(it[3].x, it[3].y), sc, 1.0)
 			"lance":
 				var lw := 0.85 + 0.15 * sin(_t * 50.0)
 				var la: float = minf(1.0, float(it[6]) * 2.5)        # fades in the last 40 %

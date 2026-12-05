@@ -763,3 +763,13 @@ T (2026-12-05): "Make the top more of a jewel shape, stylize the normals, give m
 - Converter: `--light stylized` (default): mesh normals splatted per voxel (own part first), snapped to 26 directions, a fixed key light, 5 flat bands. Test 20 -> 25 checks.
 - Environment tests (v2 2x in the jet slot for the recording only, art restored): sea orbit, fog, lava tubes, deep space, cloud river, skyline, warp. 0 script errors.
 - Not swapped in. `docs/forma-experiment.md`.
+
+## Lock-on sweep (2026-12-05)
+T (2026-12-05): "When you are using the laser you can hold it to hit multiple targets. This will make the power curve actually sustainable. The regular laser can only be held for 5 seconds before dying off and targets clear and you must press again to try to fire. Cyan will have no cap and if you hold the laser and aim at everything yes you can blow everything up." + "Look at footage of e102 gamma gameplay from sonic adventure dx for the aiming reticle and timing. If you can find a code base analyze".
+- `DfLockOn` (`scripts/dogfight/df_lockon.gd`): pure rules. Hold -> one lock per 0.13 s (the target nearest the beam; near 22 deg, far 11 deg + 110 m of the line), numbered; 5 s cap -> LOCK LOST (locks clear, the charge stays, press again); cyan no cap; let go -> a volley 0.09 s apart, hit k worth min(k, 5) x 25.
+- Gamma reference: the Sonic Adventure matching decompilation (`src/player/e102_aim.c`, `e102_shot.c`, `e102_bonus.c`), read for the rules and numbers only (3 s hold + cancel, a lock per 8 steps, near / far reach, the 5-step beam fan, the red -> blue last second, the +1 per hit bonus capped at 5). No code copied.
+- Input: `DfControls.laser_held` (touch hold), keys E / L / pad A held, `DfGame.lock_hold` (demos / tests). A tap still fires one shot (autopilot, old demos, old tests unchanged). ROCKETS / LANCE cards keep firing on the press.
+- UI: numbered snap-in diamonds, the 12-segment hold ring 900 m down the nose, LOCK nn, LET GO! / NO CAP, broken fading diamonds on LOCK LOST, the 1 px beam fan (`DfRender` "sweep"), `x7` on the touch button.
+- The sweep resets at the hex gate (no locks across instances) and in `start()`.
+- Demo `--dfdemo=lockon`: sweep 8 -> volley; hold 6.6 s -> LOCK LOST; cyan 14 locks -> all. It picks an open-sea heading (the first cut flew into the hex gate).
+- Tests: dogfight_test 498 -> 521. All 9 suites pass.

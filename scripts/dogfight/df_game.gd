@@ -396,6 +396,9 @@ var zaps: Array = []             # {a, b, t, life, kind: "arc" | "strike", seed}
 var _chain: Dictionary = {}      # running chain: {list, i, t, last, hits}
 var rings := DfRings.new()
 var _laser_key_was := false
+var lock := DfLockOn.new()       # LOCK-ON SWEEP (T 2026-12-05, docs/lock-on.md): hold the laser, sweep, let go
+var lock_hold := false           # demos / tests: the laser button is held
+var _lock_held_was := false
 var force_boost := false         # debug / screenshots
 var debug_stage := 0             # debug: pin the boost stage (1..3)
 var demo := ""                   # scripted demo for GIFs ("kami"); empty = normal play
@@ -520,6 +523,9 @@ func start(seed_value := -1) -> void:
 	laser_charge = 0.0
 	lasers = []
 	laser_target = null
+	lock.reset()
+	lock_hold = false
+	_lock_held_was = false
 	muzzle_t = 0.0
 	_gate_pts = {}                   # a new world: its gates
 	rainbow_open_at = -1.0           # 1.0 item 4: sealed again
@@ -1475,6 +1481,7 @@ func _enter_rail(z := -1) -> void:
 	if rail_pts.size() < 4:
 		return
 	rail_on = true
+	lock.reset()                     # a sweep must not carry locks across instances (docs/lock-on.md)
 	player.position = rail_pts[0]
 	var st0 := (rail_pts[1] - rail_pts[0]).normalized()
 	player.yaw = atan2(-st0.x, -st0.z)
@@ -1793,6 +1800,7 @@ func _seg_enemy_step(e: DfPlane, dt: float) -> bool:
 
 func _exit_rail() -> void:
 	rail_on = false
+	lock.reset()                     # a sweep must not carry locks across instances (docs/lock-on.md)
 	var down := maxi(0, kills - rail_kills0)
 	var got := RAIL_MARROW + RAIL_MARROW_KILL * down
 	var perfect := seg != null and seg_spawned > 0 and down >= seg_spawned
@@ -2104,7 +2112,7 @@ func sim_step(dt: float) -> void:
 	ast_glance_t = maxf(0.0, ast_glance_t - dt)
 	_shock_step(dt)
 	_debris_step(dt)
-	if state == "wave" and not rail_on and demo != "beach" and demo != "queen" and demo != "queen_attack" and demo != "pilot" and demo != "sky" and demo != "rail" and demo != "ace" and demo != "allies" and demo != "mill" and demo != "dragon" and demo != "cards" and not (demo == "rings" and _demo_phase != "chain_done") and enemies.is_empty() and _ships_alive() == 0 and not weather.asteroid_active:
+	if state == "wave" and not rail_on and demo != "beach" and demo != "queen" and demo != "queen_attack" and demo != "pilot" and demo != "sky" and demo != "rail" and demo != "ace" and demo != "allies" and demo != "mill" and demo != "dragon" and demo != "cards" and demo != "lockon" and not (demo == "rings" and _demo_phase != "chain_done") and enemies.is_empty() and _ships_alive() == 0 and not weather.asteroid_active:
 		_on_wave_clear()
 	_hit_say_cd = maxf(0.0, _hit_say_cd - dt)
 	_low_say_cd = maxf(0.0, _low_say_cd - dt)
@@ -2251,6 +2259,36 @@ func start_demo(name: String) -> void:
 		var tor := rc - player.position
 		player.yaw = atan2(-tor.x, -tor.z)
 		player.vel = player.forward() * player.speed
+		_update_camera(0.0)
+		return
+	if name == "lockon":                 # LOCK-ON SWEEP (docs/lock-on.md): sweep + volley, a hold that runs out, cyan no cap
+		demo = "lockon"
+		# open sea: of 16 headings from the spawn, the one with the lowest ground and no hex gate
+		# within 1 km ahead (the first cut flew into the gate's pool)
+		var sp := player.position + Vector3.UP * 40.0
+		var best_yaw := player.yaw
+		var best_cost := INF
+		for k in 16:
+			var yw := TAU * k / 16.0
+			var fw := Vector3(-sin(yw), 0.0, -cos(yw))
+			var cost := 0.0
+			for d in range(100, 1100, 100):
+				var q := sp + fw * float(d)
+				cost = maxf(cost, world.ground_y(q))
+				for gz in gate_points():
+					if (gate_points()[gz] as Vector3).distance_to(q) < 350.0:
+						cost += 1000.0
+				if not DfWorld.inside(q):
+					cost += 1000.0
+			if cost < best_cost:
+				best_cost = cost
+				best_yaw = yw
+		_dlk0 = {"pos": sp, "yaw": best_yaw}
+		_demo_t = 0.0
+		_demo_phase = ""
+		enemies.clear()
+		state = "wave"
+		weather.set_preset("morning", true)
 		_update_camera(0.0)
 		return
 	if name == "cards":                  # T's green cards: the pick, then each card in action
@@ -2913,6 +2951,79 @@ func _demo_volcano(dt: float) -> void:
 		_demo_pt = 0.0
 
 ## The "cards" demo: one stage per card (CARD_STAGES), targets set up so the effect reads.
+## "lockon": 3 stages. SWEEP: hold, sweep the nose across an arc of 8 drones, let go at 4.2 s = a
+## volley of 8. LOST: hold past 5 s: the locks clear, nothing fires. CYAN: no cap: hold 7 s through a
+## ring of 14 drones, let go = all of them. [name, start s, hold from, hold to (s after start)]
+const LOCK_STAGES := [["sweep", 0.0, 0.8, 4.2], ["lost", 7.0, 0.8, 6.6], ["cyan", 14.6, 0.8, 8.2], ["", 26.0, 0.0, 0.0]]
+var _dlk := {}
+var _dlk0 := {}
+
+func _demo_lockon() -> void:
+	player.boost_in = false
+	player.drift = false
+	player.speed_cap = 55.0 * K
+	var cur := ""
+	var t0 := 0.0
+	var hold := Vector2.ZERO
+	for st in LOCK_STAGES:
+		if _demo_t >= float(st[1]):
+			cur = st[0]
+			t0 = float(st[1])
+			hold = Vector2(st[2], st[3])
+	var lt := _demo_t - t0
+	if cur != _demo_phase:
+		_demo_phase = cur
+		enemies.clear()
+		projectiles.clear()
+		lock.reset()
+		lock_hold = false
+		if cur == "":
+			return
+		player.position = _dlk0.pos
+		player.yaw = _dlk0.yaw
+		player.vel = player.forward() * player.speed
+		_update_camera(0.0)
+		laser_charge = 1.0
+		cyan_laser = cur == "cyan"
+		var f := player.forward()
+		var r := player.right()
+		var o := player.position
+		_dlk = {"o": o, "f": f, "r": r}
+		match cur:
+			"sweep":                       # an arc 480 m out, -30 .. +30 deg (5000 hp: the guns cannot take them, the laser can)
+				for k in 8:
+					var a := deg_to_rad(-30.0 + 60.0 * k / 7.0)
+					_demo_target("drone", o + (f * cos(a) + r * sin(a)) * 480.0 + Vector3.UP * (10.0 * sin(k * 1.3)), true, 5000.0)
+			"lost":
+				for k in 6:
+					var a2 := deg_to_rad(-28.0 + 56.0 * k / 5.0)
+					_demo_target("drone", o + (f * cos(a2) + r * sin(a2)) * 520.0, true, 5000.0)
+			"cyan":                        # everywhere: wide, high and low
+				for k in 14:
+					var a3 := deg_to_rad(-55.0 + 110.0 * k / 13.0)
+					var up := 45.0 * sin(k * 1.9)
+					_demo_target("drone" if k % 3 else "fighter", o + (f * cos(a3) + r * sin(a3)) * (430.0 + 80.0 * (k % 3)) + Vector3.UP * up, true, 5000.0)
+	if cur == "":
+		return
+	lock_hold = lt >= hold.x and lt < hold.y
+	# the nose sweeps along the arc: left -> right (cyan: left -> right -> back, high and low)
+	var o2: Vector3 = _dlk.o
+	var f2: Vector3 = _dlk.f
+	var r2: Vector3 = _dlk.r
+	var u := clampf((lt - 0.6) / 3.4, 0.0, 1.0)
+	var ang := deg_to_rad(-38.0 + 76.0 * u)
+	var hgt := 0.0
+	if cur == "lost":
+		ang = deg_to_rad(-34.0 + 50.0 * clampf((lt - 0.6) / 6.0, 0.0, 1.0))
+	elif cur == "cyan":
+		var w := clampf((lt - 0.6) / 7.0, 0.0, 1.0)
+		ang = deg_to_rad(-62.0 + 124.0 * w)
+		hgt = 50.0 * sin(w * TAU * 1.5)
+	var aimp := o2 + (f2 * cos(ang) + r2 * sin(ang)) * 480.0 + Vector3.UP * hgt
+	var stv := player.steer_to(aimp, 2.6)
+	player.turn = stv.x
+	player.pitch_in = stv.y
+
 const CARD_STAGES := [["gatling", 0.0], ["slug", 5.5], ["rockets", 11.0], ["lance", 16.5], ["flare", 22.0], ["sling", 28.5], ["", 33.0]]
 func _demo_cards() -> void:
 	player.turn = 0.0
@@ -2987,6 +3098,10 @@ func _demo_target(kind: String, pos: Vector3, frozen: bool, hp := -1.0) -> void:
 	enemies.append(e)
 
 func _demo_inputs(dt: float) -> void:
+	if demo == "lockon":
+		_demo_t += dt
+		_demo_lockon()
+		return
 	if demo == "fog":
 		_demo_t += dt
 		_demo_fog()
@@ -3520,11 +3635,25 @@ func _laser_step(dt: float) -> void:
 	chain_preview = _chain_from(laser_target) if cyan_laser and laser_target != null else []
 	controls.laser_cyan = cyan_laser
 	controls.laser_charge = laser_charge
-	controls.laser_locked = laser_target != null
+	controls.laser_locked = laser_target != null or lock.on
+	controls.laser_sweep = lock.locks.size() if lock.on else -1
 	controls.queue_redraw()
 	var key := Input.is_key_pressed(KEY_E) or Input.is_key_pressed(KEY_L) or Input.is_joy_button_pressed(0, JOY_BUTTON_A)
-	if (controls.laser_queued or (key and not _laser_key_was)) and laser_ready() and (laser_target != null or (has_card("lance") and not cyan_laser)):
+	# LOCK-ON SWEEP (docs/lock-on.md): HOLD the laser = sweep and lock, LET GO = the volley. A plain
+	# tap (laser_queued with no hold: the autopilot, demos, tests) still fires one shot at once.
+	var held: bool = key or controls.laser_held or lock_hold
+	var sweep_card := not cyan_laser and (has_card("rockets") or has_card("lance"))   # these cards fire on the press
+	if lock.on:
+		_lock_sweep_step(dt)
+		if lock.on and not held:
+			_lock_release()
+	elif held and not _lock_held_was and laser_ready() and not sweep_card:
+		_lock_start()
+	elif (controls.laser_queued or (held and not _lock_held_was)) and laser_ready() and (laser_target != null or (has_card("lance") and not cyan_laser)):
 		fire_laser()
+	_lock_held_was = held
+	_lock_volley_step(dt)
+	lock.tick_fizzle(dt)
 	if lance_t > 0.0:
 		lance_t = maxf(0.0, lance_t - dt)
 		_lance_step()
@@ -3536,11 +3665,16 @@ func _laser_step(dt: float) -> void:
 		if _target_alive(b.target):
 			b.end = target_pos(b.target)
 		if not b.hit and b.t >= LASER_TRAVEL and b.get("cyan", false):
+			if b.get("volley", false):
+				_lock_volley_hit(b.target)
 			b.hit = true
 			_shake = maxf(_shake, 0.9)
 			if _target_alive(b.target):
 				_cyan_hit(b.target)
-			_chain = {"list": b.chain, "i": 1, "t": 0.0, "last": b.end, "hits": 1}
+			if not b.get("volley", false) or b.chain.size() > 1:     # a volley's later beams must not cut the first one's chain
+				_chain = {"list": b.chain, "i": 1, "t": 0.0, "last": b.end, "hits": 1}
+		if not b.hit and b.t >= LASER_TRAVEL and b.get("volley", false):
+			_lock_volley_hit(b.target)
 		if not b.hit and b.t >= LASER_TRAVEL:
 			b.hit = true
 			fx.laser_explosion(b.end)
@@ -3718,6 +3852,99 @@ func fire_laser() -> void:
 	lasers.append(beam)
 	score += 25.0
 	Game.say.emit("df_laser", 2)
+
+# ---------------------------------------------------------------- LOCK-ON SWEEP (docs/lock-on.md)
+func _lock_start() -> void:
+	lock.start(cyan_laser)
+	Sfx.play("laser_charge", -8.0, 0.0)
+	if laser_target != null:                       # the old single-shot target locks at once: a tap = 1 shot
+		lock.locks.append({"tg": laser_target, "age": 0.0, "n": 1, "fired": false})
+		lock.cool = DfLockOn.LOCK_EVERY
+		Sfx.play("tap", -4.0, 0.0)
+	if demo != "":
+		demo_log.append("sweep start %.2f s" % _demo_t)
+
+## Live targets the beam can lock: [[target, pos, key]] (jets + ground units; allies are not in enemies).
+func _lock_cands() -> Array:
+	var out: Array = []
+	for e in enemies:
+		if e.alive:
+			out.append([{"e": e}, e.position, _target_key({"e": e})])
+	for sh in ships:
+		if sh.alive:
+			out.append([{"s": sh}, sh.pos, _target_key({"s": sh})])
+	return out
+
+func _lock_keys() -> Array:
+	var ks: Array = []
+	for l in lock.locks:
+		ks.append(_target_key(l.tg))
+	return ks
+
+func _lock_sweep_step(dt: float) -> void:
+	# a lock whose target died before the volley drops out
+	var live: Array = []
+	for l in lock.locks:
+		if _target_alive(l.tg):
+			live.append(l)
+	lock.locks = live
+	var was_warn := lock.warning()
+	var got: Variant = lock.step(dt, visor_pos(), player.forward(), _lock_cands(), _lock_keys())
+	if got != null:
+		Sfx.play("tap", -4.0 + minf(6.0, lock.locks.size() * 0.5), 0.0)
+	if lock.warning() and not was_warn:
+		Sfx.play("warning", -8.0, 0.0)
+	if not lock.on:                                 # the hold ran out: every lock clears (T: "dying off")
+		Sfx.play("zap", -6.0, 0.0)
+		_show_msg("LOCK LOST", 1.0, "let go sooner")
+		if demo != "":
+			demo_log.append("sweep fizzled %.2f s" % _demo_t)
+
+func _lock_release() -> void:
+	var n := lock.release()
+	if n == 0:
+		return                                      # nothing locked: the charge stays
+	laser_charge = 0.0
+	laser_burst_t = LASER_BURST
+	laser_burst_cyan = lock.volley_cyan
+	_shake = maxf(_shake, 0.35)
+	if lock.volley_cyan:
+		cyan_laser = false
+		chain_preview = []
+		Sfx.play("zap", -2.0, 0.0)
+	Game.say.emit("df_laser", 2)
+	if demo != "":
+		demo_log.append("volley of %d at %.2f s" % [n, _demo_t])
+
+func _lock_volley_step(dt: float) -> void:
+	if lock.volley.is_empty():
+		return
+	var tg: Variant = lock.fire_next(dt)
+	if tg == null:
+		return
+	if not _target_alive(tg):
+		_lock_drop(tg)
+		return
+	Sfx.play("laser_fire", -4.0, 0.08)
+	var beam := {"t": 0.0, "target": tg, "end": target_pos(tg), "hit": false, "curl": rng.randf_range(-1.0, 1.0), "volley": true}
+	if lock.volley_cyan:
+		beam.cyan = true
+		beam.chain = _chain_from(tg) if lock.volley_hits == 0 and lasers.filter(func(x): return x.get("volley", false)).is_empty() else [tg]
+	lasers.append(beam)
+
+func _lock_volley_hit(tg: Variant) -> void:
+	score += lock.hit_score()
+	_lock_drop(tg)
+	if lock.volley.is_empty() and lock.locks.is_empty() and lock.volley_hits > 1:
+		_show_msg("VOLLEY x%d" % lock.volley_hits, 1.6, "+%d" % int(lock.volley_score))
+
+func _lock_drop(tg: Variant) -> void:
+	var k: Variant = _target_key(tg)
+	var keep: Array = []
+	for l in lock.locks:
+		if _target_key(l.tg) != k:
+			keep.append(l)
+	lock.locks = keep
 
 func visor_pos() -> Vector3:
 	return player.position + player.forward() * VISOR_FWD + player.up() * 0.6
@@ -5721,7 +5948,10 @@ func _draw_hud_body() -> void:
 		else:
 			var ap: Vector2 = render.world_to_screen(player.position + player.forward() * 300.0) * SHRINK
 			draw_reticle(ap, idle_reticle_size(), Color(red, 0.55))
-		if laser_ready() and laser_target != null:
+		var sweep_ui := lock.on or not lock.locks.is_empty() or lock.fizzle_t > 0.0
+		if sweep_ui:
+			_draw_lock_ui(red)
+		if laser_ready() and laser_target != null and not sweep_ui:
 			# cyan armed: every enemy the chain will reach sparks BLUE (normal laser: red)
 			var marks: Array = chain_preview if cyan_laser and not chain_preview.is_empty() else [laser_target]
 			var mcol := CYAN if cyan_laser else red
@@ -5869,6 +6099,86 @@ func _draw_edge_arrow(pos: Vector3, col: Color, rect: Rect2) -> void:
 	for q in tri:
 		small.append(p + (q - p) * 0.72)
 	hud.draw_colored_polygon(small, col)
+
+## LOCK-ON SWEEP UI (docs/lock-on.md). On each lock: a diamond that SNAPS in (2.5x -> 1x in 0.12 s)
+## with its NUMBER (Gamma numbers every lock); fired = white. The sweep reticle at the aim point:
+## 12 chunky segments = the hold left (5 s; cyan: all lit, one gap turning = no cap), the lock count
+## under it, LET GO! over it in the last second. A hold that runs out: the diamonds break and fade.
+func _draw_lock_ui(red: Color) -> void:
+	var cyan_on := lock.cyan if lock.on else lock.volley_cyan
+	var col := CYAN if cyan_on else red
+	var warn := lock.warning()
+	var blink := fmod(Time.get_ticks_msec() * 0.008, 1.0) < 0.5
+	if warn and blink:
+		col = Color("fff1c2")
+	var font := DfPix.font()
+	for l in lock.locks:
+		var lp := target_pos(l.tg)
+		var lz := render.project(lp)
+		if lz.z <= 0.0:
+			continue
+		var ls: Vector2 = render.world_to_screen(lp) * SHRINK
+		var h := clampf(render.focal * SHRINK * 12.0 / maxf(lz.z, 1.0), 26.0, 52.0)
+		h *= 1.0 + 1.5 * maxf(0.0, 1.0 - float(l.age) / 0.12)
+		var lc := Color.WHITE if l.fired else col
+		draw_diamond(ls.round(), h, lc, 4)
+		var num := str(int(l.n))
+		var ns := DfPix.size(24)
+		var tw := font.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, ns).x
+		var np := (ls + Vector2(h * 0.75, -h * 0.75)).round()
+		hud.draw_rect(Rect2(np + Vector2(-3, -ns + 1), Vector2(tw + 6, ns + 2)), Color(0.05, 0.03, 0.08, 0.8))
+		hud.draw_string(font, np, num, HORIZONTAL_ALIGNMENT_LEFT, -1, ns, lc)
+	if lock.fizzle_t > 0.0:
+		var fa := lock.fizzle_t / DfLockOn.FIZZLE_T
+		for f in lock.fizzle:
+			if not _target_alive(f.tg):
+				continue
+			var fz := render.project(target_pos(f.tg))
+			if fz.z <= 0.0:
+				continue
+			var fs: Vector2 = render.world_to_screen(target_pos(f.tg)) * SHRINK
+			draw_diamond(fs.round(), 30.0 + 40.0 * (1.0 - fa), Color(0.75, 0.72, 0.8, fa), 2)   # broken: 2 corners
+	if not lock.on:
+		return
+	# far down the nose (900 m): the chase cam puts the 300 m point right on the jet, which hid the ring
+	var ap: Vector2 = (render.world_to_screen(player.position + player.forward() * 900.0) * SHRINK).round()
+	var R := 66.0
+	var lit := 12 if lock.cyan else int(ceilf(12.0 * lock.left_k()))
+	var gap := int(Time.get_ticks_msec() / 90) % 12
+	for k in 12:
+		var a0 := -PI * 0.5 + TAU * k / 12.0 + 0.06
+		var a1 := a0 + TAU / 12.0 - 0.12
+		var on_seg := k < lit and not (lock.cyan and k == gap)
+		hud.draw_arc(ap, R, a0, a1, 4, Color(col, 1.0) if on_seg else Color(0.1, 0.08, 0.14, 0.55), DfPix.w(8.0))
+	for d4 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:     # 4 ticks pointing in, a gap at the centre
+		hud.draw_line(ap + d4 * (R - 22.0), ap + d4 * (R - 8.0), col, DfPix.w(4.0))
+	hud.draw_rect(Rect2(ap - Vector2(3, 3), Vector2(6, 6)), col)
+	var txt := "LOCK %02d" % lock.locks.size()
+	var ts := DfPix.size(24)
+	var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, ts).x
+	hud.draw_rect(Rect2(ap + Vector2(R + 10.0, -ts * 0.5 - 3.0), Vector2(w + 10.0, ts + 6.0)), Color(0.05, 0.03, 0.08, 0.75))
+	hud.draw_string(font, (ap + Vector2(R + 15.0, ts * 0.5 - 2.0)).round(), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, ts, col)
+	if lock.cyan:
+		var nc := "NO CAP"
+		var nw := font.get_string_size(nc, HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(20)).x
+		hud.draw_string(font, (ap + Vector2(-nw * 0.5, -R - 12.0)).round(), nc, HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(20), CYAN)
+	elif warn and blink:
+		var lg := "LET GO!"
+		var lw := font.get_string_size(lg, HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(18)).x
+		hud.draw_string(font, (ap + Vector2(-lw * 0.5, -R - 12.0)).round(), lg, HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(18), Color("fff1c2"))
+
+## A lock diamond: corner chevrons at top / right / bottom / left (n = 4), or 2 of them (broken).
+func draw_diamond(c: Vector2, h: float, col: Color, n: int) -> void:
+	var l := h * 0.42
+	var dirs := [Vector2(0, -1), Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)]
+	for k in 4:
+		if n == 2 and k % 2 == 1:
+			continue
+		var d: Vector2 = dirs[k]
+		var tip := c + d * h
+		var side := Vector2(-d.y, d.x)
+		hud.draw_line(tip, tip + (-d + side).normalized() * l, col, DfPix.w(4.0))
+		hud.draw_line(tip, tip + (-d - side).normalized() * l, col, DfPix.w(4.0))
 
 ## Half-size (screen px) of the dim aim reticle: the gun cone on screen / RETICLE_TO_CONE,
 ## so a target inside the brackets always locks, with a little room to spare.

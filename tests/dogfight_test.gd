@@ -269,6 +269,125 @@ func _ready() -> void:
 	for k in 30:
 		df._laser_step(1.0 / 30.0)
 	check(df.lasers.is_empty(), "beam fades out")
+	# ---------------- LOCK-ON SWEEP (T 2026-12-05, docs/lock-on.md): hold = sweep + lock, let go = volley
+	var lk_saved_e: Array = df.enemies.duplicate()
+	var lk_saved_s: Array = df.ships.duplicate()
+	df.enemies.clear()
+	df.ships.clear()
+	var lk_o: Vector3 = df.visor_pos()
+	var lk_f: Vector3 = df.player.forward()
+	var lk_r: Vector3 = df.player.right()
+	check(DfLockOn.reach(lk_o, lk_f, lk_o + lk_f * 150.0 + lk_r * 40.0) >= 0.0, "sweep: a near target 15 deg off the nose locks (near cone 22 deg)")
+	check(DfLockOn.reach(lk_o, lk_f, lk_o + lk_f * 600.0 + lk_r * 160.0) < 0.0, "sweep: a far target 15 deg off does not (far cone 11 deg)")
+	check(DfLockOn.reach(lk_o, lk_f, lk_o + lk_f * 600.0 + lk_r * 60.0) >= 0.0, "sweep: a far target near the beam line locks")
+	check(DfLockOn.reach(lk_o, lk_f, lk_o - lk_f * 200.0) < 0.0 and DfLockOn.reach(lk_o, lk_f, lk_o + lk_f * 1500.0) < 0.0, "sweep: nothing behind you or past the range")
+	var lk_ts: Array = []
+	for k in 4:
+		var lk_e: DfPlane = DfPlane.new()
+		lk_e.setup("fighter", df.player.position + lk_f * (380.0 + 40.0 * k) + lk_r * (k - 1.5) * 12.0 + Vector3.UP * 4.0, df.player.yaw)
+		lk_e.set_meta2("frozen", true)
+		df.enemies.append(lk_e)
+		lk_ts.append(lk_e)
+	var lk_score0: float = df.score
+	df.laser_charge = 1.0
+	df.cyan_laser = false
+	df.lock_hold = true
+	df._laser_step(1.0 / 30.0)
+	check(df.lock.on and df.lock.locks.size() == 1, "sweep: the hold starts it; the first lock lands at once (%d)" % df.lock.locks.size())
+	for k in 8:
+		df._laser_step(1.0 / 30.0)
+	check(df.lock.locks.size() == 3, "sweep: one more lock every %.2f s (3 after 0.3 s, got %d)" % [DfLockOn.LOCK_EVERY, df.lock.locks.size()])
+	var lk_nums: Array = []
+	for l in df.lock.locks:
+		lk_nums.append(int(l.n))
+	check(lk_nums == [1, 2, 3], "sweep: each lock gets its number in order (%s)" % str(lk_nums))
+	check(df.lasers.is_empty() and df.laser_charge == 1.0, "sweep: nothing fires while you hold, the charge waits")
+	for k in 6:
+		df._laser_step(1.0 / 30.0)
+	check(df.lock.locks.size() == 4, "sweep: all 4 in the beam locked (%d)" % df.lock.locks.size())
+	df.lock_hold = false
+	df._laser_step(1.0 / 30.0)
+	check(not df.lock.on and df.laser_charge == 0.0 and df.lasers.size() == 1, "let go: the volley starts (1 beam out), the charge is spent")
+	for k in 40:
+		df._laser_step(1.0 / 30.0)
+	var lk_dead := 0
+	for e in lk_ts:
+		lk_dead += 0 if e.alive else 1
+	check(lk_dead == 4, "volley: all 4 locked targets die (%d)" % lk_dead)
+	check(df.lock.volley_hits == 4 and df.lock.volley_score == DfLockOn.COMBO_STEP * (1 + 2 + 3 + 4) and df.score - lk_score0 >= df.lock.volley_score, "volley: each hit is worth one step more (%s)" % df.lock.volley_score)
+	check(df.lock.locks.is_empty(), "volley: the markers clear as the beams land")
+	for e in lk_ts:
+		df.enemies.erase(e)
+	# the hold runs out: every lock clears, nothing fires, the charge stays
+	var lk_e2: DfPlane = DfPlane.new()
+	lk_e2.setup("fighter", df.player.position + lk_f * 400.0, df.player.yaw)
+	lk_e2.set_meta2("frozen", true)
+	df.enemies.append(lk_e2)
+	for k in 40:
+		df._laser_step(1.0 / 30.0)
+	df.lasers.clear()
+	df.laser_charge = 1.0
+	df.lock_hold = true
+	for k in 30 * 5 + 3:
+		df._laser_step(1.0 / 30.0)
+	check(not df.lock.on and df.lock.locks.is_empty() and df.lasers.is_empty() and lk_e2.alive, "a normal hold past %.0f s: the locks clear, nothing fires" % DfLockOn.HOLD_MAX)
+	check(df.laser_charge == 1.0 and df.lock.fizzle_t > 0.0, "...the charge stays, the markers fade (FIZZLE)")
+	df._laser_step(1.0 / 30.0)
+	check(not df.lock.on, "...you must press again (holding on does not restart it)")
+	df.lock_hold = false
+	df._laser_step(1.0 / 30.0)
+	df.lock_hold = true
+	df._laser_step(1.0 / 30.0)
+	check(df.lock.on and df.lock.locks.size() == 1, "...a new press starts a new sweep")
+	df.lock_hold = false
+	df._laser_step(1.0 / 30.0)
+	for k in 30:
+		df._laser_step(1.0 / 30.0)
+	check(not lk_e2.alive, "...and letting go fires it")
+	df.enemies.erase(lk_e2)
+	# CYAN: no cap
+	var lk_e3: DfPlane = DfPlane.new()
+	lk_e3.setup("fighter", df.player.position + lk_f * 400.0, df.player.yaw)
+	lk_e3.set_meta2("frozen", true)
+	df.enemies.append(lk_e3)
+	df.lasers.clear()
+	df.laser_charge = 1.0
+	df.cyan_laser = true
+	df.lock_hold = true
+	for k in 30 * 7:
+		df._laser_step(1.0 / 30.0)
+	check(df.lock.on and df.lock.cyan and df.lock.locks.size() == 1 and df.lock.left_k() == 1.0, "cyan: still holding after 7 s (no cap)")
+	df.lock_hold = false
+	for k in 30:
+		df._laser_step(1.0 / 30.0)
+	check(not lk_e3.alive and not df.cyan_laser, "cyan: let go = it fires, the cyan charge is spent")
+	df.enemies.erase(lk_e3)
+	# a TAP (no hold) still fires one shot at once
+	var lk_e4: DfPlane = DfPlane.new()
+	lk_e4.setup("fighter", df.player.position + lk_f * 300.0, df.player.yaw)
+	df.enemies.append(lk_e4)
+	df.lasers.clear()
+	df.laser_charge = 1.0
+	df._laser_step(0.0)
+	df.controls.laser_queued = true
+	df._laser_step(0.0)
+	check(df.lasers.size() == 1 and not df.lock.on, "a tap (no hold) fires one shot at once, no sweep")
+	df.enemies.erase(lk_e4)
+	for k in 40:
+		df._laser_step(1.0 / 30.0)
+	df.lasers.clear()
+	# touch: the LASER button down / up drives the hold
+	df.controls.laser_held = true
+	df.laser_charge = 1.0
+	df._laser_step(1.0 / 30.0)
+	check(df.lock.on, "touch: holding the LASER button starts the sweep")
+	df.controls.laser_held = false
+	df._laser_step(1.0 / 30.0)
+	check(not df.lock.on and df.laser_charge == 1.0, "touch: letting go with nothing locked fires nothing, the charge stays")
+	df.controls.laser_queued = false
+	df.enemies = lk_saved_e
+	df.ships = lk_saved_s
+	df.lock.reset()
 	var ahead: Vector3 = df.render.project(df.player.position + df.player.forward() * 60.0 + Vector3.UP * 3.0)
 	check(ahead.z > 0.0 and absf(ahead.x - df.render.anchor.x) < 2.0, "chase cam looks along the jet")
 	# 360 renderer: a level jet's frame turn matches the old horizon roll; inverted camera
