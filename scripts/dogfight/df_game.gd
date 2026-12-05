@@ -403,6 +403,7 @@ var _demo_t := 0.0
 var _demo_phase := ""
 var demo_log: Array = []
 var debug_orbit := -1.0          # debug: look at the jet from this angle (rad, 0 = behind, PI = front)
+var debug_orbit_spin := 0.0      # debug: the orbit angle turns this fast (rad / s): an in-game turnaround
 var _wave_def := {}
 
 func _ready() -> void:
@@ -5336,6 +5337,7 @@ func _update_camera(dt: float) -> void:
 		return
 	var f := player.forward()
 	if debug_orbit >= 0.0:   # screenshot orbit: show the nose / visor
+		debug_orbit = fposmod(debug_orbit + debug_orbit_spin * dt, TAU)
 		var back := (-f).rotated(Vector3.UP, debug_orbit)
 		render.set_camera(player.position + back * 30.0 + Vector3.UP * 6.0, player.position, 0.0, 70.0)
 		return

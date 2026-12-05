@@ -156,8 +156,24 @@ def main():
     z0 = lo[2]
     names = list(parts)
     covs = np.stack([voxelize(V, parts[n], x0, y0, z0, nx, ny, nz, vs) for n in names])
-    best = covs.argmax(0)
+    # a tie (a voxel deep inside 2 parts) goes to the SMALLER part: details (a visor band, an
+    # emblem dot) paint over big bodies, whatever their names (name order picked before)
+    vol = covs.reshape(len(names), -1).sum(1)
+    small_first = np.argsort(np.argsort(-vol))          # 0 = the biggest part
+    best = (covs + 1e-3 * small_first[:, None, None, None]).argmax(0)
     solid = covs.max(0) >= a.fill
+    # KEEP SMALL PARTS: a 1-unit detail (an emblem dot, a rivet) split over 4 voxels gets 25 % in
+    # each and fell under --fill: it vanished. A part that would vanish keeps its best-covered
+    # voxel(s) (>= 80 % of its own max coverage).
+    kept = 0
+    for k in range(len(names)):
+        mine = solid & (best == k)
+        mx = covs[k].max()
+        if mx > 0.1 and not mine.any():
+            pick = covs[k] >= mx * 0.8
+            solid |= pick
+            best[pick] = k
+            kept += 1
     # trim empty top slices
     zmax = np.where(solid.any(axis=(0, 1)))[0].max() + 1
     solid, best = solid[:, :, :zmax], best[:, :, :zmax]
@@ -206,8 +222,8 @@ def main():
                 px[z * W + y, x] = c + (255,)
     strip.save(a.out + ".png")
     json.dump({"slices": nz}, open(a.out + ".json", "w"))
-    print("%s: %d x %d x %d voxels (%.3f units each), %d solid, parts %s" % (
-        a.out, ny, nx, nz, vs, int(solid.sum()), ",".join(names)))
+    print("%s: %d x %d x %d voxels (%.3f units each), %d solid, %d small parts kept, parts %s" % (
+        a.out, ny, nx, nz, vs, int(solid.sum()), kept, ",".join(names)))
 
 
 if __name__ == "__main__":

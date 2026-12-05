@@ -1486,6 +1486,9 @@ func _debug_setup() -> void:
 		if args.has("dforbit"):   # degrees around the jet: 180 = look at the nose
 			df.debug_orbit = deg_to_rad(float(args.dforbit))
 			df._update_camera(0.0)
+		if args.has("dforbitspin"):   # an in-game TURNAROUND: the orbit camera turns N deg / s (docs/forma-experiment.md)
+			df.debug_orbit = maxf(0.0, df.debug_orbit)
+			df.debug_orbit_spin = deg_to_rad(float(args.dforbitspin))
 		if args.has("dflaser"):   # laser charged
 			df.laser_charge = 1.0
 		if args.has("dffire"):    # fire the laser at the locked target, stop the beam mid-flight

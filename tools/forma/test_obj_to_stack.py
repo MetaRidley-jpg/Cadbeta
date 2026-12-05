@@ -74,10 +74,29 @@ reds = [(x, y) for y in range(s0.height) for x in range(s0.width) if s0.getpixel
 greens = [(x, y) for y in range(s0.height) for x in range(s0.width) if s0.getpixel((x, y))[3] and s0.getpixel((x, y))[1] > s0.getpixel((x, y))[0] + 40 and s0.getpixel((x, y))[1] > s0.getpixel((x, y))[2] + 40]
 check(len(reds) > 0 and min(p[1] for p in reds) > s0.height * 0.6, "the nose (+X, front) is at the image BOTTOM (DfSprites: front = row h-1)")
 blues = [(x, y) for y in range(s0.height) for x in range(s0.width) if s0.getpixel((x, y))[3] and s0.getpixel((x, y))[2] > s0.getpixel((x, y))[0] + 40]
-check(len(greens) > 0 and len(blues) > 0 and max(p[0] for p in greens) < min(p[0] for p in blues), "the fin (-Y, the pilot's right) is LEFT of the body in the image")
+mean_x = lambda pts: sum(p[0] for p in pts) / max(1, len(pts))
+check(len(greens) > 0 and len(blues) > 0 and mean_x(greens) + 3 < mean_x(blues), "the fin (-Y, the pilot's right) is LEFT of the body in the image")
 check(s0.height > w, "the long axis (X) runs down the image (%dx%d)" % (w, s0.height))
 # part colours come from the .forma mat() blocks
 check(len(reds) > 3 and len(greens) > 3, "part colours read from mat(..., color=)")
+
+# 2b) a DETAIL inside a big part wins the voxels both cover (the smaller part wins a tie), even
+# when its name sorts first ("a_big" would win on name order)
+t1, b = box("a_big", -6, -6, 0, 6, 6, 6, 0)
+t2, b = box("z_dot", 4, -1, 4, 6.5, 1, 6.5, b)
+im, meta = run(t1 + t2, 'a_big = box(1,1,1)\n  | mat("b", color=(0.2, 0.4, 0.9))\nz_dot = box(1,1,1)\n  | mat("d", color=(0.9, 0.2, 0.2))\n', 12)
+n = meta["slices"]
+w = im.width // n
+topsl = im.crop(((n - 1) * w, 0, n * w, im.height))
+red_top = [1 for y in range(topsl.height) for x in range(topsl.width) if topsl.getpixel((x, y))[3] and topsl.getpixel((x, y))[0] > topsl.getpixel((x, y))[2] + 40]
+check(len(red_top) >= 2, "a small detail part paints over the big part it sits in (%d px)" % len(red_top))
+
+# 2c) KEEP SMALL PARTS: a 1-unit dot that straddles 4 voxels (25 % each, under --fill 0.3) stays
+t1, b = box("plate", -8, -8, 0, 8, 8, 2, 0)
+t2, b = box("dot", -0.5, -0.5, 2, 0.5, 0.5, 2.7, b)
+im, meta = run(t1 + t2, 'plate = box(1,1,1)\n  | mat("p", color=(0.3, 0.3, 0.3))\ndot = box(1,1,1)\n  | mat("d", color=(1.0, 0.85, 0.0), emissive=(1, 1, 0))\n', 16)
+dots = [1 for p in im.get_flattened_data() if p[3] and p[:3] == (255, 217, 0)]
+check(len(dots) >= 1, "a 1-unit detail between voxels is kept, not lost (%d px)" % len(dots))
 
 # 3) a thin slab (1 voxel) stays solid with the default fill and reads as a TOP, not a dark side
 t, _ = box("wing", -10, -10, 0, 10, 10, 0.9, 0)

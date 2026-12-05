@@ -748,3 +748,11 @@ T (2026-12-04): "Experiment with forma" -> "The 3d design git app for ai called 
 - In-game: the interceptor flew as the enemy fighter for one recording (0 errors), then the original art went back.
 - Fixed on frames: dome speckle, dark thin wings, a double-darkened belly, 1-voxel-too-fat models (the cube test), tall models cut off in the preview.
 - Verdict: good for SHAPE (mechanical / radial forms, editable as text), not for PAINT. Full write-up: `docs/forma-experiment.md`.
+
+## Forma player jet (2026-12-05)
+T (2026-12-05): "Look at the original ship and make a version of this with it. Retain more details" -> "That's not it" (I showed the fighter first; the original ship is `jet_player`).
+- `tools/forma/examples/player_jet.forma`: 23 parts from T's 4-view sheet. Strips at `--px 32` (1126 shell voxels) and `--px 64` (5061).
+- Converter: the smaller part wins a tie; KEEP SMALL PARTS (a part with 0 voxels keeps its best-covered ones). The 1x lost the emblem before. Test: 16 -> 20 checks.
+- New debug flag `--dforbitspin=DEG` (`DfGame.debug_orbit_spin`): the orbit camera turns around the jet = an in-game turnaround.
+- Checked: in-game orbit recordings with each strip over `art/stacks/jet_player.*` (0 errors; art restored), stack_preview turnarounds. The visor shimmer still runs (`ff1f5a`).
+- Not swapped in. `docs/forma-experiment.md`.

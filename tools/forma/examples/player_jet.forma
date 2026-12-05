@@ -1,0 +1,62 @@
+# T's PLAYER JET (art/stacks/jet_player, from tools/art_src/jet_player_views.png + T's concept).
+# 1 unit = 1 px of the original sheet. X = nose, Y = the pilot's left, Z = up. Colours = the sheet's.
+# The visor crimson (ff1f5a) sits in DfSprites' visor hues: the shimmer works on it.
+
+# the nose: a grey dome, the crimson VISOR band across its front, a pink glint, 2 yellow pods
+nose = sphere(1, segs=28) | scale(4.4, 5.6, 4.1) | move(11.3, 0, 4.1)
+  | mat("nose", color=(0.659, 0.698, 0.769))
+visor = sphere(1, segs=28) | scale(4.7, 5.9, 4.4) | move(11.3, 0, 4.1)
+  | intersect(box(6.5, 14, 2.6) | move(14, 0, 4.1))
+  | mat("visor", color=(1.0, 0.122, 0.353))
+glint = box(1.4, 1.8, 0.9, at=(15.2, 2.2, 5.0))
+  | mat("glint", color=(1.0, 0.541, 0.651), emissive=(1, 0.5, 0.6))
+pods = box(2.2, 1.6, 3.0, at=[(10.3, 6.4, 4.0), (10.3, -6.4, 4.0)])
+  | mat("pods", color=(1.0, 0.847, 0.0), emissive=(1, 0.85, 0))
+
+# the body: 3 layers like the sheet (grey belly, white side, a bright white top edge) + a blue keel
+belly = box(19, 10, 2, z0=1) | move(-2.5, 0, 0)
+  | mat("belly", color=(0.706, 0.737, 0.8))
+side = box(19, 10, 1, z0=3) | move(-2.5, 0, 0)
+  | mat("side", color=(0.91, 0.933, 0.965))
+top = box(19, 10, 1, z0=4) | move(-2.5, 0, 0)
+  | mat("top", color=(1.0, 1.0, 1.0))
+keel = box(5.5, 2, 1, z0=0, at=(-1.7, 0, 0))
+  | mat("keel", color=(0.361, 0.392, 0.706))
+
+# the wings: white over grey (2 layers), grey tips at the rear corners
+wing = extrude2d([(-12, -15.5), (-12, 15.5), (3.6, 5.5), (3.6, -5.5)], 2, 3)
+  | mat("wing", color=(0.91, 0.933, 0.965))
+wing_under = extrude2d([(-12, -15.5), (-12, 15.5), (3.6, 5.5), (3.6, -5.5)], 1, 2)
+  | mat("wing_under", color=(0.706, 0.737, 0.8))
+tips = box(2, 2, 2.2, z0=1, at=[(-11, -14.5, 0), (-11, 14.5, 0)])
+  | mat("tips", color=(0.706, 0.737, 0.8))
+
+# the EMBLEM on the pilot's right wing (T's concept): yellow / green over red / blue
+em_yellow = box(1, 1, 0.7, z0=3, at=(-4.5, -10, 0)) | mat("em_yellow", color=(1.0, 0.847, 0.0), emissive=(1, 0.85, 0))
+em_green = box(1, 1, 0.7, z0=3, at=(-4.5, -8, 0)) | mat("em_green", color=(0.133, 0.753, 0.314), emissive=(0.1, 0.7, 0.3))
+em_red = box(1, 1, 0.7, z0=3, at=(-2.5, -10, 0)) | mat("em_red", color=(0.933, 0.133, 0.133), emissive=(0.9, 0.1, 0.1))
+em_blue = box(1, 1, 0.7, z0=3, at=(-2.5, -8, 0)) | mat("em_blue", color=(0.118, 0.565, 1.0), emissive=(0.1, 0.5, 1))
+
+# the canopy: a blue shell, the lavender glass stripe along its top, 2 dark rivets
+canopy = sphere(1, segs=28) | scale(7, 4.2, 3.6) | move(-3, 0, 5)
+  | cut(box(30, 30, 10))
+  | mat("canopy", color=(0.361, 0.392, 0.706))
+glass = sphere(1, segs=28) | scale(5.2, 2, 3.95) | move(-3, 0, 5)
+  | cut(box(30, 30, 10))
+  | mat("glass", color=(0.729, 0.745, 0.902))
+rivets = box(1.2, 1.2, 1.2, at=[(-4.5, 3.7, 6.3), (0.5, -3.7, 6.3)])
+  | mat("rivets", color=(0.235, 0.251, 0.502), emissive=(0.2, 0.2, 0.5))
+
+# the tail: a white fin with T's red tip
+fin = extrude2d([(-8.7, 5), (-15.5, 5), (-15.5, 9), (-10.4, 9)], -0.5, 0.5) | rot(90, 0, 0)
+  | mat("fin", color=(0.91, 0.933, 0.965))
+fin_tip = extrude2d([(-10.4, 9), (-15.5, 9), (-15.5, 11.2), (-11.6, 11.2)], -0.5, 0.5) | rot(90, 0, 0)
+  | mat("fin_tip", color=(0.933, 0.133, 0.133))
+
+# the nozzle: a dark box, a darker top, the orange afterburner CROSS on its back face
+nozzle = box(4, 7, 4, z0=1) | move(-14.2, 0, 0)
+  | mat("nozzle", color=(0.353, 0.345, 0.471))
+nozzle_in = box(3, 3, 0.8, z0=4.6, at=(-14.6, 0, 0))
+  | mat("nozzle_in", color=(0.227, 0.204, 0.345))
+burner = box(0.8, 1.1, 3.6, at=(-16.4, 0, 2.9)) | add(box(0.8, 3.1, 1.6, at=(-16.4, 0, 2.7)))
+  | mat("burner", color=(1.0, 0.69, 0.0), emissive=(1, 0.7, 0))

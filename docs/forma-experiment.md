@@ -2,6 +2,7 @@
 
 T (2026-12-04): "Also clone forma" / "Experiment with forma" -> "The 3d design git app for ai called forma, toy with it and see if it can help you".
 T (2026-12-04): "Going to bed test thoroughly give multiple examples turnarounds and mp4s".
+T (2026-12-05): "Look at the original ship and make a version of this with it. Retain more details" -> (the fighter was wrong) "That's not it" -> the original ship = `jet_player`, T's player jet.
 
 ## What Forma is
 - `github.com/wrong-nebula/forma` (npm `forma-3d` 0.4.5): a small Rust 3D modeling engine for AI agents. A script language (Forma-Pipe: `name = box(..) | bevel(..) | mat(..)`) builds watertight solids in ~10-40 ms. It has a CLI, an MCP server (4 tools) and a WASM build (0.8 MB). It exports OBJ / STL / GLB / STEP and renders 4-view PNG previews.
@@ -22,7 +23,13 @@ model.forma --(Forma CLI)--> model.obj --(tools/forma/obj_to_stack.py)--> NAME.p
 3. Look: `godot --path . res://tests/stack_preview.tscn -- --strips=/abs/a.png,/abs/b.png --turn=4` = turnarounds through the GAME'S OWN baker (`DfSprites._bake_now`: the same projection, voxel order and outline as in play). Add `--write-movie` to record.
 4. Use in game: copy NAME.png + .json into `art/stacks/` with an art name (for example `jet_fighter`), then `bash tools/bake_sprites.sh`.
 
-Self-test (no Forma needed): `python3 tools/forma/test_obj_to_stack.py` -> 16 checks: exact voxel count of a cube, slice count, top lighter than sides, the nose at the image bottom, the right-side fin left of the body, part colours, a 1-voxel slab stays solid and lit, emissive stays flat.
+Self-test (no Forma needed): `python3 tools/forma/test_obj_to_stack.py` -> 20 checks: exact voxel count of a cube, slice count, top lighter than sides, the nose at the image bottom, the right-side fin left of the body, part colours, a small detail paints over a big part, a 1-unit dot between voxels is kept, a 1-voxel slab stays solid and lit, emissive stays flat.
+
+Two converter rules (added for the player jet):
+- **Tie-break: the smaller part wins.** A voxel inside 2 parts goes to the part with less volume. Details (a visor band, an emblem dot) paint over big bodies, whatever their names.
+- **KEEP SMALL PARTS.** A part that gets 0 voxels (a 1-unit dot split over 4 voxels = 25 % each, under `--fill`) keeps its best-covered voxels (>= 80 % of its own max). Before this, the 1x jet lost the 4-colour emblem.
+
+In-game turnaround: `--dogfight --nosplash --dfgod --dforbit=0 --dforbitspin=90` = the orbit camera turns 90 deg / s around your jet (`DfGame.debug_orbit_spin`).
 
 ## The examples (`tools/forma/examples/`, strips in `examples/out/`)
 | Model | What it tests | Forma | Stack |
@@ -35,6 +42,16 @@ Self-test (no Forma needed): `python3 tools/forma/test_obj_to_stack.py` -> 16 ch
 | bone | a Bones pickup: a shaft + 4 knuckles | 2 parts, 37 ms | 10x22x6 |
 
 All are watertight (`WT=ok NM=0`). The converter takes 0.2-0.5 s per model. The game baker takes 60-830 ms per model (32 yaws x 2 views).
+
+## The player jet (`examples/player_jet.forma`, 23 parts)
+Built from T's 4-view sheet (`tools/art_src/jet_player_views.png`): the grey nose ball with the crimson visor band (`ff1f5a`, so the game's visor shimmer still works), yellow side pods, the white body in 3 tone layers, swept wings (top + under), the 4-colour emblem, the blue glass canopy, the white fin with the red tip, the dark nozzle and an orange burner cross.
+| Version | Stack | Shell voxels | Bake (32 yaws x 2) |
+|---|---|---|---|
+| original (T, hand-carved) | art/stacks/jet_player | 1464 | - |
+| Forma 1x (`--px 32`) | `out/player_jet` | 1126 | ~0.3 s |
+| Forma 2x (`--px 64`) | `out/player_jet_2x` | 5061 | ~1.3 s |
+- Checked in game: each strip replaced `art/stacks/jet_player.*` for one orbit recording (0 script errors), then `git checkout` put T's art back. The 2x keeps the most detail (emblem, canopy dome, pod edges, the burner). The visor shimmer runs on both.
+- NOT swapped in. If T picks one: copy it over `art/stacks/jet_player.*`, then `bash tools/bake_sprites.sh`.
 
 ## In-game test (not committed)
 The interceptor strip replaced `art/stacks/jet_fighter.*` for one recording (`--dfdemo=allies`, 0 script errors), then `git checkout` put the original art back. It flew as the enemy fighter at the right size, with the right heading and the right silhouette.

@@ -497,3 +497,6 @@ T (2026-12-04): "Continue work make it look better diagonal blue tiles banner wa
 
 ## Forma experiment (2026-12-04)
 T (2026-12-04): "Experiment with forma" -> "The 3d design git app for ai called forma, toy with it and see if it can help you" + "Going to bed test thoroughly give multiple examples turnarounds and mp4s". Forma (an outside 3D tool, GPL, not in the repo) builds models from a script; `tools/forma/obj_to_stack.py` turns them into our pixel stacks; `tests/stack_preview.tscn` shows turnarounds through the game's own baker. 6 examples, a 16-check converter test, and one in-game test flight. `docs/forma-experiment.md`.
+
+### Forma player jet (2026-12-05)
+T (2026-12-05): "Look at the original ship and make a version of this with it. Retain more details". T's player jet rebuilt in Forma (23 parts) at 1x and 2x detail, compared with the original in game (`--dforbitspin=90`: an orbit turnaround). The converter now keeps small parts (the emblem) and lets details win over big bodies (20 checks). Not swapped in: T picks.
