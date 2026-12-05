@@ -324,6 +324,8 @@ func _ready() -> void:
 	check(lk_dead == 4, "chain: all 4 locked targets die (%d)" % lk_dead)
 	check(df.lock.chain_hits == 4 and df.lock.chain_score == DfLockOn.COMBO_STEP * (1 + 2 + 3 + 4) and df.score - lk_score0 >= df.lock.chain_score, "chain: each hop is worth one step more (%s)" % df.lock.chain_score)
 	check(df.lock.locks.is_empty(), "chain: the markers clear as the chain reaches them")
+	check(DfLockOn.hop_time(2) < DfLockOn.hop_time(1) and DfLockOn.hop_time(60) == DfLockOn.HOP_MIN, "chain: each hop is quicker than the last, down to %.2f s" % DfLockOn.HOP_MIN)
+	check(DfLockOn.chain_time(38) < 1.7 and DfLockOn.chain_time(4) < 0.3, "chain: 38 locks in %.2f s, 4 in %.2f s (T: hops speed up)" % [DfLockOn.chain_time(38), DfLockOn.chain_time(4)])
 	# Gamma's marker: 2 wireframe cubes, turning opposite ways
 	var lk_c0: Array = DfLockOn.cube_corners(0.0, 1)
 	var lk_c1: Array = DfLockOn.cube_corners(0.25, 1)

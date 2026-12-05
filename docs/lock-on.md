@@ -10,7 +10,7 @@ Demo: `--dogfight --dfdemo=lockon` (26 s, 3 stages). Code: `scripts/dogfight/df_
 | Input | Result |
 |---|---|
 | Laser charged, HOLD the button (PC: E / L / pad A; phone: hold LASER) | The SWEEP starts. The old single-shot target (if any) locks at once (#1). A thin beam runs off the nose; each `LOCK_EVERY` (0.13 s) the target nearest the beam locks and gets the next NUMBER. |
-| Let go | The CHAIN: ONE beam goes to lock 1, then hops lock to lock in number order, `CHAIN_HOP` (0.09 s) per hop (red: straight "redhop" zaps; cyan: the old arcs). Hop k scores `min(k, 5) x 25` (1, 2, 3, 4, 5, 5, ...). A lock that died first is skipped. The charge is spent once. CHAIN xN! at the end. |
+| Let go | The CHAIN: ONE beam goes to lock 1, then hops lock to lock in number order, `CHAIN_HOP` (0.09 s) for the first hop, each next hop 0.92x quicker down to 0.03 s (T: "Hops speed up"; 38 locks = ~1.5 s) (red: straight "redhop" zaps; cyan: the old arcs). Hop k scores `min(k, 5) x 25` (1, 2, 3, 4, 5, 5, ...). A lock that died first is skipped. The charge is spent once. CHAIN xN! at the end. |
 | Hold past 5 s (normal laser) | LOCK LOST: every lock clears, nothing fires, the CHARGE STAYS. Holding on does nothing: you must press again. The last 1 s: the beam and markers blink pale, LET GO! shows. |
 | Cyan laser (a cleared ring course) | NO CAP: hold as long as you want, lock everything, let go = all of it. The beam chains through every lock (cyan arcs). |
 | A quick TAP | One shot at once, exactly as before (the autopilot, the old demos and the tests use this path). |
@@ -37,7 +37,7 @@ Demo: `--dogfight --dfdemo=lockon` (26 s, 3 stages). Code: `scripts/dogfight/df_
 | Reward | each hit worth 1 s more than the last, capped at 5 s (time bonus) | each hit worth 25 more, capped at 125 (score) |
 
 ## Knobs (`DfLockOn` consts)
-`HOLD_MAX` 5 · `WARN_T` 1 · `LOCK_EVERY` 0.13 · `NEAR_R` 220 / `NEAR_CONE` 22 deg · `FAR_CONE` 11 deg / `LINE_R` 110 · `CHAIN_HOP` 0.09 · `CUBE_SPIN_Y/Z` 169 / 253 deg/s · `CUBE_GROW` 0.167 · `COMBO_CAP` 5 / `COMBO_STEP` 25 · `TRAIL` 5 · `FIZZLE_T` 0.45. Render: `DfRender.SWEEP_LEN` 520.
+`HOLD_MAX` 5 · `WARN_T` 1 · `LOCK_EVERY` 0.13 · `NEAR_R` 220 / `NEAR_CONE` 22 deg · `FAR_CONE` 11 deg / `LINE_R` 110 · `CHAIN_HOP` 0.09 / `HOP_SPEEDUP` 0.92 / `HOP_MIN` 0.03 · `CUBE_SPIN_Y/Z` 169 / 253 deg/s · `CUBE_GROW` 0.167 · `COMBO_CAP` 5 / `COMBO_STEP` 25 · `TRAIL` 5 · `FIZZLE_T` 0.45. Render: `DfRender.SWEEP_LEN` 520.
 
 ## Edges handled
 - A locked target that dies before the chain reaches it is skipped (dead heads too: the beam goes to the first live lock).
@@ -45,7 +45,7 @@ Demo: `--dogfight --dfdemo=lockon` (26 s, 3 stages). Code: `scripts/dogfight/df_
 - `DfGame.start()` resets the sweep (match state rule).
 
 ## Risks (hostile audit)
-- **A long chain is SLOW.** 38 locks x 0.09 s = 3.4 s of hops. Targets move meanwhile; a far lock can fly off (the hop still lands: hops have NO range limit). Knob: a shorter `CHAIN_HOP` for long chains, or a hop range.
+- **Hops have NO range limit.** A far lock still gets hit. Speed-up fixed the length (3.4 s -> ~1.5 s for 38), not the reach.
 - **One chain at a time.** A new chain replaces a running one (`_chain` is overwritten, the old one stops). The charge is spent on release, so this needs a re-charge mid-chain (a cyan ring reward could do it).
 - **The cubes are busy at 38 locks.** 24 lines per marker x 38 = 912 draw_line calls in the HUD. Fine on PC; check `?prof` on the phone.
 - **The normal laser is now a wave clear.** 5 s at 7.7 locks / s = ~38 locks; one charge can empty a wave that sits in front of you. "Sustainable power curve" can become "no curve": the gun matters less. Knobs that bite: a lock cap per charge (Gamma: 32), a slower `LOCK_EVERY`, or a charge cost per lock.

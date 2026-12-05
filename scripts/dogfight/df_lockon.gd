@@ -25,7 +25,9 @@ const NEAR_CONE := deg_to_rad(22.0)
 const FAR_CONE := deg_to_rad(11.0)   # farther: within FAR_CONE of the nose AND LINE_R of the beam line
 const LINE_R := 110.0
 const RANGE := 1100.0          # = DfGame.LASER_RANGE
-const CHAIN_HOP := 0.09        # s per hop of the chain, lock to lock
+const CHAIN_HOP := 0.09        # s for the FIRST hop of the chain, lock to lock
+const HOP_SPEEDUP := 0.92      # T (2026-12-05) picked "hops speed up": each hop takes 0.92 x the last...
+const HOP_MIN := 0.03          # ...down to this. 4 locks = 0.25 s, 38 locks = ~1.5 s (was 3.4 s)
 const COMBO_CAP := 5           # hop k of the chain scores min(k, COMBO_CAP) x the step
 const COMBO_STEP := 25.0
 const TRAIL := 5               # afterimages of the beam (the swept fan)
@@ -141,6 +143,17 @@ func hit_score() -> float:
 	chain_hits += 1
 	var s := COMBO_STEP * mini(chain_hits, COMBO_CAP)
 	chain_score += s
+	return s
+
+## s before hop to lock index i (i = 1: the first hop after the beam reached lock 0). Speeds up.
+static func hop_time(i: int) -> float:
+	return maxf(HOP_MIN, CHAIN_HOP * pow(HOP_SPEEDUP, maxi(i - 1, 0)))
+
+## s the whole chain takes after the beam lands on lock 1, for n locks.
+static func chain_time(n: int) -> float:
+	var s := 0.0
+	for i in range(1, n):
+		s += hop_time(i)
 	return s
 
 ## The two cubes of a marker: 8 corners each (unit cube, turned), for a lock `age` s old, number n.

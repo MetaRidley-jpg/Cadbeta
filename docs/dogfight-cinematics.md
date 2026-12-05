@@ -98,5 +98,6 @@ T (2026-12-05): "I'm over the slowdown, only need to do that for bosses".
 | Wave clear by a KO (`_on_wave_clear`) | only when the last kill was the gunship (`_ko.boss`); the KO REPLAY still plays for every wave |
 | Asteroid impact (`_on_impact`) | none (was 0.9 s) |
 | Boss beam near miss | kept (a boss) |
-| Your crash | kept (0.45x, 1.3 s: the run-over beat) |
+| Your crash | kept (0.45x, 1.3 s: the run-over beat). T: "Keep crash slow-mo" |
+| KO replay after a wave | kept on every wave. T: "Keep every wave" |
 Tests: dogfight_test 525 -> 529.

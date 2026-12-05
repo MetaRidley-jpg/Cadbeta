@@ -88,3 +88,8 @@ NO, for PAINT: the output is flat colour blocks. T's hand-made fighter (panel li
 - Voxels at 30-40 px lose detail below ~1 voxel (gear teeth blur; window holes close). Small props need a bigger `--px`, and the cost of the bake grows with the voxel count (the turret has 3.3k shell voxels: 0.8 s per bake).
 - Baked lighting is "up only" on purpose (the sprite spins). There is no light direction, so forms read flatter than hand shading.
 - The in-game test changed one enemy only, for one recording. Nothing here is in the game yet: T picks what (if anything) goes in.
+
+## SWAPPED IN (2026-12-05)
+T (2026-12-05, answers): crash slow-mo "Keep crash slow-mo"; KO replay "Keep every wave"; long chains "Hops speed up"; jet v2 "Yes use new with reduced voxel I like that one".
+- The 1x v2 (`out/player_jet_v2`, px 32) is now `art/stacks/jet_player.*`; `bash tools/bake_sprites.sh` rebaked the atlas. T's hand-carved original: `git show 72161eb:art/stacks/jet_player.png`.
+- Known: at 1x the emblem badge splits into 2 bars (1.5-unit cells on a 1.03-unit grid). Fix in the .forma (2-unit cells) if T sees it.

@@ -787,3 +787,10 @@ T (2026-12-05): "I'm over the slowdown, only need to do that for bosses".
 - Wave-clear K.O.: slow-mo only for the gunship; the replay still plays. Asteroid impact: no slow-mo. Kept: the boss beam near miss, your crash.
 - Result: the lock chain no longer crawls (KO x5 at 5.0 s in the demo; before x4 at 5.4 s).
 - Tests: dogfight_test 525 -> 529. All 9 suites pass. `docs/dogfight-cinematics.md`.
+
+## Jet v2 in + chain hops speed up (2026-12-05)
+T (2026-12-05, answers): crash slow-mo "Keep crash slow-mo"; KO replay "Keep every wave"; long chains "Hops speed up"; jet v2 "Yes use new with reduced voxel I like that one".
+- Player jet = Forma jet v2 at 1x (`--px 32`, 1076 shell voxels): `tools/forma/examples/out/player_jet_v2.*` copied over `art/stacks/jet_player.*`, atlases rebaked. T's hand-carved jet is in git history (`git show 72161eb:art/stacks/jet_player.png`).
+- Chain: hop k takes `CHAIN_HOP` x 0.92^(k-1), floor 0.03 s (`DfLockOn.hop_time / chain_time`). 4 locks = 0.25 s, 38 locks = ~1.5 s (was 3.4 s).
+- Kept on T's word: the crash slow-mo, the KO replay after every wave.
+- Tests: dogfight_test 529 -> 531. All 9 suites pass. Lock-on demo + an orbit turnaround: 0 script errors.

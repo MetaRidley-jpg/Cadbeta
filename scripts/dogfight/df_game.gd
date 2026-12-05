@@ -4116,11 +4116,13 @@ func _chain_step(dt: float) -> void:
 	var list: Array = _chain.list
 	var is_lock: bool = _chain.get("lock", false)       # a LOCK-ON chain (docs/lock-on.md): hops the locks in order
 	var red: bool = _chain.get("red", false)            # ...from the normal laser: red laser hops, not lightning
-	var hop: float = DfLockOn.CHAIN_HOP if is_lock else CHAIN_HOP
+	var hop: float = DfLockOn.hop_time(int(_chain.i)) if is_lock else CHAIN_HOP
 	while _chain.t >= hop and int(_chain.i) < list.size():
 		_chain.t -= hop
 		var tgt: Variant = list[_chain.i]
 		_chain.i = int(_chain.i) + 1
+		if is_lock:
+			hop = DfLockOn.hop_time(int(_chain.i))       # each lock hop is quicker than the last
 		if not _target_alive(tgt):
 			if is_lock:
 				_lock_drop(tgt)
