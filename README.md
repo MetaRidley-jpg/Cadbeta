@@ -515,4 +515,5 @@ T (2026-12-05): "Build a skate game physic test with a capsule character for now
 - Pass 2 (T: "Improve"): smooth render on 120 Hz screens, pump only on the way down, coping fling = vert air, late pop + buffered pop, PERFECT / CLEAN / SKETCHY landings, dust + blob shadow.
 - Pass 3 (T: "more items grind rails ... more exaggerated"): grinds with a balance meter (A / D), rails (flat, kink, curve, high), ledge, boost pad, mega ramp, big half pipe, spine; score + combo; spots 1-6 (phone: SPOT). Demos `--skdemo=rails|mega|bigpipe`.
 - Pass 4 (T: "Look at sonic riders speed and jumps" -> "Ok apply notes"): LIP POP timing (release on the way up = waits for the lip; PERFECT / GOOD / EARLY / LATE), landing RANKS C..X that set a minimum exit speed, 3-tier push, FLOW meter + BOOST (SHIFT / E / phone). `--skflow=N`.
+- Arc pass (T: "do not copy code only study and apply"): our own arcs: apex hang set by take-off speed (slow snaps, fast floats), FAST FALL on brake in the air, smaller lip pops.
 

@@ -4,7 +4,7 @@ extends Control
 ## Open: `godot --path . res://scenes/skate_test.tscn`, `--skate` on the main scene, or `?skate`
 ## in the web address. Renders at 1/SHRINK resolution with nearest filter (chunky pixels).
 ## Keys: W / UP push (on a slope = pump), S / DOWN brake, A D / LEFT RIGHT carve + air spin,
-## SPACE hold = crouch, release = ollie, R = reset, 1-6 = SPOTS (start, rails, mega ramp, big pipe,
+## SPACE hold = crouch, release = ollie, S in the air = FAST FALL, R = reset, 1-6 = SPOTS (start, rails, mega ramp, big pipe,
 ## spine, gap). Grinding: A D = BALANCE. SHIFT / E = BOOST (spends FLOW, pass 4).
 ## Phone: left thumb stick, right OLLIE, BOOST above it, top right RESET / SPOT.
 ## Debug: --skdemo[=rails|mega|bigpipe] (scripted runs for recordings), --skspot=N, --skflow=N,
@@ -351,7 +351,7 @@ func _process(dt: float) -> void:
 	elif board.grinding:
 		state = board.grind_kind
 	elif not board.grounded:
-		state = "VERT AIR" if board.vert_air else "AIR"
+		state = "FAST FALL" if board.fast_falling else ("VERT AIR" if board.vert_air else "AIR")
 	elif board.pumping:
 		state = "PUMP"
 	elif board.fakie:

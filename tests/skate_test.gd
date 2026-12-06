@@ -78,6 +78,10 @@ func _ready() -> void:
 			"input": func(t, b): return Vector3(1.0 if t < 1.8 else 0.0, 0, 1.0 if t > 1.0 and _lz(b) > SkatePark.KICKER.z - SkatePark.KICKER_L + RADIUS_LIP + b.speed() * 0.03 else 0.0)},
 		{"name": "lip_too_early", "at": Vector3(0, 0.35, 0), "dir": Vector3.FORWARD, "speed": 0.0,
 			"input": func(t, b): return Vector3(1.0 if t < 1.8 else 0.0, 0, 1.0 if t > 1.0 and _lz(b) > SkatePark.KICKER.z - 0.3 else 0.0)},
+		{"name": "fastfall", "at": Vector3(-60, 0.35, 0), "dir": Vector3.FORWARD, "speed": 3.0,
+			"input": func(t, b): return Vector3(-1.0 if t > 0.8 and not b.grounded else 0.0, 0, 1.0 if t > 0.3 and t < 0.8 else 0.0)},
+		{"name": "fast_ollie", "at": Vector3(-60, 0.35, -80), "dir": Vector3.FORWARD, "speed": 12.0,
+			"input": func(t, _b): return Vector3(0, 0, 1.0 if t > 0.3 and t < 0.8 else 0.0)},
 		{"name": "boost", "at": Vector3(-60, 0.35, -40), "dir": Vector3.FORWARD, "speed": 6.0, "flow": 100.0,
 			"input": func(_t, _b): return Vector3.ZERO, "boost": func(t, _b): return t > 0.5 and t < 0.6},
 		{"name": "boost_empty", "at": Vector3(-60, 0.35, -40), "dir": Vector3.FORWARD, "speed": 6.0, "flow": 20.0,
@@ -317,6 +321,7 @@ func _checks() -> void:
 
 	_checks_pass3()
 	_checks_pass4()
+	_checks_arcs()
 
 	c = _case("carve")
 	var nose: Vector3 = -(c.b as SkateBoard).board.z
@@ -453,3 +458,14 @@ func _checks_pass4() -> void:
 	check(_case("grind_flat").b.flow > 0.0, "a grind fills FLOW")
 	print("sideways_bail: flow %.1f" % _case("sideways_bail").b.flow)
 	check(absf(_case("sideways_bail").b.flow - 40.0) < 0.01, "a bail halves FLOW")
+
+
+func _checks_arcs() -> void:
+	var fl := _first_land(_case("flat_ollie"))
+	var ff := _first_land(_case("fastfall"))
+	var fo := _first_land(_case("fast_ollie"))
+	print("arcs: flat ollie %s | fast fall %s | fast ollie %s" % [str(fl.get("info", {})), str(ff.get("info", {})), str(fo.get("info", {}))])
+	check(SkateBoard.hang_for(2.0) > SkateBoard.hang_for(12.0) and SkateBoard.hang_for(30.0) == SkateBoard.HANG_FAST, "the apex hang is set by take-off speed (fast = floatier)")
+	check(not ff.is_empty() and not fl.is_empty() and ff.info.air < fl.info.air - 0.2, "brake held in the air = FAST FALL: a shorter air")
+	check(not ff.is_empty() and ff.clean, "a fast fall still lands clean")
+	check(not fo.is_empty() and not fl.is_empty() and fo.info.air > fl.info.air + 0.1, "the same ollie at 12 m/s hangs longer than at 3 m/s")

@@ -10,7 +10,7 @@ A separate test scene. It does not touch the dogfight or the tycoon. Code: `scri
 - Recording: `--skate --skdemo` (push, ollie at the kicker lip + 360, then the north quarter pipe). Start spot: `--skat=x,z --skyaw=DEG` (0 = north).
 
 ## Controls
-- PC: W / UP push (on a slope = PUMP), S / DOWN brake, A D / LEFT RIGHT carve (ground) or spin (air), SPACE hold = crouch, release = ollie (the hold charges it; release on the way up a ramp = a timed LIP POP), SHIFT / E boost (spends FLOW), R reset.
+- PC: W / UP push (on a slope = PUMP), S / DOWN brake, A D / LEFT RIGHT carve (ground) or spin (air), SPACE hold = crouch, release = ollie (the hold charges it; release on the way up a ramp = a timed LIP POP), SHIFT / E boost (spends FLOW), S / DOWN in the air = FAST FALL, R reset.
 - Phone: left half = floating thumb stick (x = turn, up = push, down = brake). Right half = OLLIE (the ring fills with the charge); BOOST above it (lit when FLOW has a dash). Top right = RESET.
 
 ## The system (shape + knobs)
@@ -110,11 +110,23 @@ Our arcs now: G 16, x0.45 while |vy| < 3 m/s (apex hang), x1.2 on the way down; 
 Chart: `build/skate_arcs.png` (script: re-run from the numbers above; not committed).
 Read: our apex hang is the "float"; Riders floats by SPEED, not by apex. A straight port makes fast pops far bigger (12.9 m); it needs a lower `LIP_POP_K` or a higher floor than 0.175.
 
+## Arc pass: our own jump arcs (2026-12-06)
+T (2026-12-06): "Yes sir do not copy code only study and apply I want it to be my own game"
+
+Our own rules, built from the arc study above (no code or values taken):
+- **Speed-set apex hang** (`hang_for`, `HANG_SLOW` 0.7, `HANG_FAST` 0.35, `FLOAT_SPEED` 17 m/s): the apex gravity multiplier is set ONCE at take-off by speed (horizontal; vert airs use full speed). Slow airs snap, fast airs float. We KEPT the apex hang (it lets a slow air fit a spin); only its strength moves. Replaces the flat `HANG_K` 0.45. Break-even with the old feel: about 12 m/s.
+- **FAST FALL** (`FAST_FALL` 22 m/s²): brake (S / stick down) held in the air pulls you down = pick your landing. No cost. HUD state FAST FALL. Not in vert air.
+- **Smaller lip pops** (`LIP_BASE` 0.7 + `LIP_POP_K` 0.3 x q): a dead-on pop = x1.0, a sloppy one x0.7 (was x1.0 .. x1.3). `LIP_PERFECT` 0.04 -> 0.05 s (3 ticks; 2 ticks was luck).
+- No charge speed bleed (it fights the pump).
+
+Measured (tests): flat ollie 1.32 s / 1.9 m -> 1.08 s / 1.8 m; kicker no pop 1.4 -> 1.3 s; PERFECT lip pop 8.3 m / 2.5 s -> 6.2 m / 2.1 s (rank S+; with a 360 = X); same ollie at 12 m/s hangs 1.3 s; fast fall cuts a flat ollie to 0.4 s. Chart: `build/skate_arcs_after.png`.
+
 ## The park (`scripts/skate/skate_park.gd`, `SkatePark`)
 CSG shapes with collision; each ramp = a 2D side profile pushed out sideways (`_ramp`, `_kicker`, `_quarter`).
 Start (0, 0, 0) facing north (-Z). Kicker (z -20), small kicker (x 12, z -60), GAP (x -14: launch ramp 1.6 m, 4 m gap, landing deck + down ramp), BANK / funbox (x -35), HALF PIPE (x 30, runs along X), quarter pipes at both ends (z -110, z +20). Quarter pipes: radius 3.4 m, 86 deg at the top.
 
-## Tests: `bash tools/run_tests.sh skate` (89 checks, ~10 s, in the CI gate)
+## Tests: `bash tools/run_tests.sh skate` (93 checks, ~10 s, in the CI gate)
+Arc pass adds: hang set by take-off speed, FAST FALL shortens the air and lands clean, the same ollie hangs longer at 12 m/s than at 3 m/s.
 Pass 4 adds: PERFECT lip pop (and higher than a late pop), rank A+ or better + the exit speed floor, FLOW fill, a too-early release = plain ollie, a coyote pop is a timed LATE pop, flat ollie ranks C / B, SKETCHY = C, an X rank sample, push tiers + 9 m/s at 1 s, boost reaches BOOST_SPEED and costs BOOST_COST, no boost under the cost, grinds fill FLOW, a bail halves FLOW.
 Pass 3 adds: 50-50 rides the flat rail and banks a score, no balance = bail, BOARDSLIDE, ollie off mid-grind, combo LOST on a bail, boost pad + kink rail, curve rail (> 150 deg), ledge, kicker onto the high rail, mega ramp (air, gap, clean, height), big pipe (vert airs on both walls, 2.5 m over the lip), spine transfer, kicker 360 score. Lanes now sit round the origin (lanes 2 km out caught more mesh seams).
 Every case runs in its own copy of the park, all at once, on real physics ticks (`tests/skate_test.gd`). Lanes sit on a grid 200 m apart (lanes 4 km out lost float precision in the ramp collision). Pass 2 adds: timed vs wrong pump, late pop, buffered pop, SKETCHY / PERFECT grades, air line control, spin not spoiled by line control, render interpolation, and a twin lane (position independence). Pass 1 cases: flat ollie height (1.1 .. 2.6 m) + clean land, push top speed, kicker air > 0.5 s + clean, the gap is cleared onto the landing ramp, the quarter pipe gives a vert air > 0.5 m over the lip and rides back out fakie, the half pipe swings 3+ times with no input and no bail, a held 180 lands fakie and counts 180, a 90 deg sideways landing bails and stands up, a 1 s carve turns 90-180 deg and keeps the speed.

@@ -13,7 +13,9 @@ extends CharacterBody3D
 ##   FLING   over a convex curve (a coping, a deck edge) the board leaves the surface when
 ##           v² x curvature beats the gravity holding it down. Real physics, and it does not
 ##           depend on how the sphere's contact steps over the corner.
-##   AIR     arcade gravity: HANG_K near the apex (float), FALL_K on the way down (snap).
+##   AIR     arcade gravity: a hang near the apex (float), FALL_K on the way down (snap).
+##           (arc pass) The hang is set at take-off by speed: HANG_SLOW at a stand .. HANG_FAST at
+##           FLOAT_SPEED. Fast airs float, slow airs snap. Brake held in the air = FAST FALL.
 ##           Off a steep wall (VERT_NY) = VERT AIR: the speed out of the wall goes, so you fly
 ##           straight up and come back down onto the same ramp.
 ##   LAND    clean if the deck matches the ground (LAND_UP_COS) and the nose or tail matches the
@@ -72,7 +74,10 @@ const OLLIE_MIN := 4.5          # tap ollie (m/s)
 const OLLIE_MAX := 7.2          # fully charged ollie (m/s)
 const CHARGE_TIME := 0.35       # hold time for a full charge (s)
 const HANG_BAND := 3.0          # |vy| under this = apex hang (m/s)
-const HANG_K := 0.45            # gravity multiplier in the hang band
+const HANG_SLOW := 0.7          # arc pass: apex hang gravity x this at a standstill take-off ...
+const HANG_FAST := 0.35         # ... down to this at FLOAT_SPEED and over (fast = floaty, slow = snappy)
+const FLOAT_SPEED := 17.0       # take-off speed for the full float (m/s)
+const FAST_FALL := 22.0         # brake held in the air = this much extra pull down (m/s²)
 const KICK_VY_K := 1.35         # off a kicker lip: vertical speed x this (exaggerated)
 const KICK_VY_MIN := 1.5        # ... only when leaving upward faster than this (m/s)
 const VERT_VY_K := 1.3          # vert air: vertical speed x this (exaggerated)
@@ -115,8 +120,9 @@ const BUFFER := 0.12            # early release window before a landing (s)
 const AIR_CARVE := 0.7          # air: the turn input bends the line this much (rad/s)
 const PERFECT_DEG := 12.0       # landing error under this = PERFECT
 const LIP_EARLY := 0.15         # pass 4: a release on the way up a ramp waits this long for the lip (s)
-const LIP_POP_K := 0.3          # a dead-on lip pop: pop x (1 + this)
-const LIP_PERFECT := 0.04       # timing error under this = PERFECT POP (s)
+const LIP_BASE := 0.7           # arc pass: a lip pop = pop x (LIP_BASE + LIP_POP_K x q); late / early pops are smaller
+const LIP_POP_K := 0.3          # ... so a dead-on lip pop = x1.0, a sloppy one x0.7
+const LIP_PERFECT := 0.05       # timing error under this = PERFECT POP (s; 3 ticks at 60 Hz: 2 was luck)
 const RANKS := ["C", "B", "A", "A+", "S", "S+", "X"]
 const RANK_AT := [0.0, 1.0, 2.0, 2.6, 3.3, 4.0, 4.8]       # (a flat ollie = B: no speed)     # rank points for each rank
 const RANK_SPEED := [0.0, 0.0, 10.0, 11.5, 13.0, 14.5, 16.5]   # minimum exit speed (m/s)
@@ -149,6 +155,8 @@ var lip_grade := ""             # PERFECT / GOOD / EARLY / LATE (last lip pop)
 var last_rank := ""
 var _boost_was := false
 var _lip_wait := 0.0
+var hang_k := HANG_SLOW         # this air's apex gravity multiplier (set at take-off)
+var fast_falling := false
 var auto_step := true           # false: the owner calls step() itself
 
 # --- state ---
@@ -267,6 +275,7 @@ func step(dt: float) -> void:
 	_vis_prev_basis = _vis_basis
 	_g_cd -= dt
 	boost_t -= dt
+	fast_falling = false
 	if in_boost and not _boost_was and bail_t <= 0.0 and flow >= BOOST_COST and (grounded or grinding):
 		flow -= BOOST_COST
 		boost_t = BOOST_TIME
@@ -377,7 +386,7 @@ func _ollie(late := false) -> void:
 func _lip_pop(err: float, window: float, late: bool) -> void:
 	var q := clampf(1.0 - maxf(0.0, err - LIP_PERFECT) / (window - LIP_PERFECT), 0.0, 1.0)
 	var pop := lerpf(OLLIE_MIN, OLLIE_MAX, charge)
-	velocity.y = maxf(velocity.y, 0.0) + pop * (1.0 + LIP_POP_K * q)
+	velocity.y = maxf(velocity.y, 0.0) + pop * (LIP_BASE + LIP_POP_K * q)
 	lip_q = q
 	if err < LIP_PERFECT:
 		lip_grade = "PERFECT"
@@ -393,6 +402,10 @@ func _lip_pop(err: float, window: float, late: bool) -> void:
 	_no_snap = POP_NO_SNAP
 	popped.emit(late)
 	lip_popped.emit(lip_grade, q)
+
+## Arc pass: the apex hang for a take-off speed (our own curve: a straight blend).
+static func hang_for(spd: float) -> float:
+	return lerpf(HANG_SLOW, HANG_FAST, clampf(spd / FLOAT_SPEED, 0.0, 1.0))
 
 ## Pass 4: the push curve (three tiers). 0 = at or past PUSH_MAX.
 static func push_accel(spd: float) -> float:
@@ -422,6 +435,8 @@ func _take_off() -> void:
 	_takeoff_y = global_position.y
 	air_peak = _takeoff_y
 	vert_air = n.y < VERT_NY and velocity.y > 0.0
+	var hs := Vector3(velocity.x, 0.0, velocity.z).length()
+	hang_k = hang_for(velocity.length() if vert_air else hs)
 	if vert_air:                                  # straight up, so you come back down the wall
 		var nh := Vector3(n.x, 0.0, n.z).normalized()
 		velocity -= nh * velocity.dot(nh)
@@ -441,10 +456,13 @@ func _air(dt: float) -> void:
 	var vy := velocity.y
 	var k := 1.0
 	if absf(vy) < HANG_BAND:
-		k = HANG_K
+		k = hang_k
 	elif vy < 0.0:
 		k = FALL_K
 	velocity.y -= G * k * dt
+	fast_falling = in_push < 0.0 and not vert_air   # brake in the air = fast fall (pick your landing)
+	if fast_falling:
+		velocity.y -= FAST_FALL * -in_push * dt
 	velocity -= velocity * velocity.length() * AIR_DRAG * dt
 	if in_turn != 0.0:
 		var a := -in_turn * SPIN_RATE * dt

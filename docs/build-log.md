@@ -834,3 +834,9 @@ T (2026-12-06): "Look at sonic riders speed and jumps" -> "Find a code base" -> 
 T (2026-12-06): "Also study the jump arcs"
 - Read the Riders TE decomp: one gravity per jump set by take-off speed (fast = floatier), banded charge (4 trajectories), charge bleeds speed, fast-fall, heavy rail-exit gravity.
 - Simulated our arcs vs a speed-set gravity at the same launches (`docs/skate-test.md`, chart `build/skate_arcs.png`). No game code changed.
+
+## Skate arc pass: our own jump arcs (2026-12-06)
+T (2026-12-06): "Yes sir do not copy code only study and apply I want it to be my own game"
+- Our own rules from the study: apex hang set at take-off by speed (0.7 slow .. 0.35 fast), FAST FALL on brake in the air, lip pop x0.7 .. x1.0 (was up to x1.3), PERFECT window 3 ticks.
+- Heights down: PERFECT lip pop 8.3 -> 6.2 m; flat ollie 1.3 -> 1.1 s.
+- Tests: skate 89 -> 93. All 10 suites pass. Frames checked: PERFECT POP, X RANK 360 (6.5 m, 2.1 s), BOOST.
