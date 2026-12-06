@@ -825,3 +825,11 @@ T (2026-12-06, "More 3d testing", answer): "Continuing with the low voxel filter
 - New dev tool: `tests/world_shots.tscn` (fixed-pose full frames per prop, before / after).
 - Removed the unused `art/baked/ring_thin.*`. Tests: dogfight_test 532 -> 534. All 9 suites pass.
 - 1.0: art (item 11, world placeholders). It does NOT move item 6 (final boss), the next open item.
+
+## Prism rings + overlap marks (2026-12-06)
+T (2026-12-06): "Can rings be made of the same shape as prisms and same effect but yellow" + "No no many small prisms filling out the shape of a ring" + "If it's overlapping with the object that makes it blend it has a lightly opaque orange outline and checker pattern over it" (asked when: "Prismoverlap + a color detection from pov of viewer, just check camera against prism objects").
+- Rings = 12 small yellow spinning prisms on the ring's circle (the prism's gem, halo and back facets). A prism that covers a farther prism of another ring (camera view) gets an orange outline + orange pixel checker. `docs/rings-and-cyan-laser.md`.
+- `tests/world_shots.tscn --flyby` (+ `--write-movie`): a fly-in video per world prop.
+- dogfight_test 534 -> 535. All 9 suites pass.
+- My audit to T: the overlap trigger is not intuitive (it marks the next ring; it flickers). Offered: a STATE rule (next ring solid, later rings checker). Waiting on T.
+- 1.0: none (ring look; art / feel). The next open item is still 6 (final boss).

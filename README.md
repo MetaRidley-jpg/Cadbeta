@@ -515,3 +515,6 @@ T: "Make the map bigger and speed up if necessary" (asked: the WORLD, "1.5x acro
 
 ### World models (2026-12-06)
 T: "Continuing with the low voxel filtered models, rings portals and large environments, trees volcano etc, enhancing the world". Forma low-voxel models: the rings have a 3D body, a stone PORTAL PLINTH sits under each zone gate, leaning palms and rock-stack spires mix with the old ones. The Forma volcano lost to the carved one. `docs/forma-experiment.md`.
+
+### Prism rings (2026-12-06)
+T: "Can rings be made of the same shape as prisms and same effect but yellow" + "No no many small prisms filling out the shape of a ring". Each ring is 12 small spinning yellow prisms. T: "If it's overlapping with the object that makes it blend it has a lightly opaque orange outline and checker pattern over it": a prism that covers a prism of another ring (camera view) gets an orange outline + checker. `docs/rings-and-cyan-laser.md`.

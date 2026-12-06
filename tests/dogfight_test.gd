@@ -1157,6 +1157,8 @@ func _ready() -> void:
 		wm_ok = wm_ok and DfSprites.has_strip(wm_n) and DfRender.spr.has(wm_n) and DfRender.spr[wm_n].frames.size() > 0
 	check(wm_ok, "world models: palm_lean / spire_rock / ring / portal_plinth bake from their Forma strips")
 	var wm_ext := DfSprites.extent(DfRender._plinth_model()) * DfRender.PLINTH_M_PER_PX
+	check(DfRender.RING_GEM and DfRender.RING_GEMS >= 8 and DfRender.GEM_R * 2.0 < TAU * DfRings.RING_RADIUS / DfRender.RING_GEMS,
+		"prism rings: %d small prisms on the %.0f m ring, with gaps between them" % [DfRender.RING_GEMS, DfRings.RING_RADIUS])
 	check(wm_ext > 60.0 and wm_ext < 100.0, "portal plinth is %.0f m across (wider than the %.0f m gate hex)" % [wm_ext, 2.0 * 34.0])
 	# a baked file is pixel-identical to a live bake (code model + carved strip)
 	for bk_key in ["art_hoop", "art_kamikaze"]:

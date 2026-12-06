@@ -90,6 +90,7 @@ static func bake_all() -> void:
 	spr["spire"] = DfSprites.bake_art("spire", _spire_model, 8, [4, 20, 45, 75], 5.0)
 	# 2026-12-06 (T: "low voxel filtered models, rings portals ... trees volcano etc, enhancing the world"):
 	# Forma low-voxel variants (tools/forma/examples/world/). They MIX with the carved strips for variety.
+	_checker()                                   # the prism-overlap checker, made once at load
 	spr["palm_lean"] = DfSprites.bake_art("palm_lean", _palm_model, 16, [4, 20, 45, 75], 2.6)
 	spr["spire_rock"] = DfSprites.bake_art("spire_rock", _spire_model, 8, [4, 20, 45, 75], 5.0)
 	spr["portal_plinth"] = DfSprites.bake_art("portal_plinth", _plinth_model, 16, [4, 20, 45, 75], PLINTH_M_PER_PX)
@@ -2311,6 +2312,7 @@ func _draw_units() -> void:
 	# ring courses (DfRings): big moving rings; the next one is gold and twinkles hardest
 	var rg: DfRings = game.rings
 	if rg.active():
+		_gem_items.clear()
 		for i in rg.rings.size():
 			var r: Dictionary = rg.rings[i]
 			if r.passed and float(r.pop) <= 0.0:
@@ -2322,10 +2324,15 @@ func _draw_units() -> void:
 				var is_next: bool = i == rg.next
 				var mod := Color(1.4, 1.25, 0.7) if is_next else Color(1.0, 0.95, 0.9, 0.6)
 				mod = mod * (1.0 + 0.15 * sin(_t * 6.0 + i))
-				_queue_sprite(list, spr.ring, r.pos, 0.0, DfRings.RING_SCALE, 0.0, mod, att)
+				if RING_GEM:
+					_queue_ring_gems(list, r, i, is_next, att)
+				else:
+					_queue_sprite(list, spr.ring, r.pos, 0.0, DfRings.RING_SCALE, 0.0, mod, att)
 			var rp := project(r.pos)
 			if rp.z > 0.5 and rp.z < light_end:
 				list.append([rp.z - 0.5, "twinkle", r, rp, i == rg.next])
+		if RING_GEM:
+			_mark_gem_overlaps()
 	DfProf.add("scenery", pt)
 	pt = DfProf.t0()
 	var glow_e: Variant = null
@@ -2651,6 +2658,8 @@ func _draw_units() -> void:
 					ci.draw_circle(Vector2(g.x, g.y), gr * (1.0 - k * 0.25), Color(0.2, 0.9, 1.0, 0.13 + k * 0.07) if blue else Color(1.0, 0.1, 0.15, 0.13 + k * 0.07))
 			"twinkle":
 				_draw_twinkle(ci, it[2], it[3], it[4])
+			"rgem":
+				_draw_ring_gem(ci, it[2], it[3], it[4], it[5])
 			"zap":
 				_draw_zap(ci, it[2])
 			"laser":
@@ -2957,6 +2966,142 @@ func _draw_visor_burst_cyan(ci: CanvasItem, c: Vector2, k: float, u: float, a: f
 	ci.draw_arc(c, k * (3.0 + 20.0 * u), 0.0, TAU, 32, Color(0.4, 1.0, 1.0, a), maxf(1.0, 2.5 * a))
 	ci.draw_circle(c, k * 4.0 * (1.0 - u * 0.6), Color(0.2, 0.9, 1.0, 0.7 * a))
 	ci.draw_circle(c, k * 2.2 * (1.0 - u * 0.6), Color(1, 1, 1, a))
+
+## PRISM RINGS (T 2026-12-06: "Can rings be made of the same shape as prisms and same effect but
+## yellow" + "No no many small prisms filling out the shape of a ring"): RING_GEMS small spinning
+## prisms on the ring's circle (the DfRings hit radius, so you fly through the middle). Each one is
+## the prism's gem (4 top + 4 bottom facets, back facets darker, a halo) in yellow bands. They ride
+## slowly round the ring. RING_GEM false = the Forma torus sprite (spr.ring) again.
+const RING_GEM := true
+const RING_GEMS := 12               # prisms per ring
+const GEM_R := 5.5                  # m: one prism's half width (its height = 1.4x, as the prism)
+const GEM_RIDE := 0.25              # rad / s: the prisms ride round the ring
+const GEM_TOP := [Color("fff7c4"), Color("ffe04a"), Color("ffd23a"), Color("f2ad14")]
+const GEM_BOT := [Color("f2ad14"), Color("c2700c"), Color("ffe04a"), Color("a85a08")]
+func _queue_ring_gems(list: Array, r: Dictionary, i: int, is_next: bool, att: Basis) -> void:
+	var C: Vector3 = r.pos
+	var R := DfRings.RING_RADIUS
+	for k in RING_GEMS:
+		var th := TAU * k / RING_GEMS + _t * GEM_RIDE
+		var p3: Vector3 = C + (att.x * cos(th) + att.y * sin(th)) * R
+		var q := project(p3)
+		if q.z > 1.0 and q.z < fog_end:
+			var gi: Array = [q.z, "rgem", q, is_next, float(k) * 1.7 + float(i) * 0.9, false, i]
+			list.append(gi)
+			_gem_items.append(gi)
+## PRISM OVERLAP (T 2026-12-06: "If it's overlapping with the object that makes it blend it has a
+## lightly opaque orange outline and checker pattern over it"; asked when: "Prismoverlap + a color
+## detection from pov of viewer, just check camera against prism objects"). From the camera, a
+## prism that covers a FARTHER prism of ANOTHER ring (the same yellow: it would blend in) gets a
+## 1-px orange outline and an orange pixel checker over it, so the two read apart. Prisms of one
+## ring never touch (gaps), so only other rings count. A screen grid keeps it ~O(n).
+const GEM_MARK := Color(1.0, 0.45, 0.08)     # the orange
+const GEM_MARK_A := 0.55                     # outline alpha
+const GEM_CHECK_A := 0.4                     # checker alpha
+const GEM_CELL := 24.0                       # px: overlap grid cell (1/3-res screen)
+var _gem_items: Array = []                   # this frame's prism draw items (mutated: [5] = marked)
+static var _checker_tex: Texture2D
+func _mark_gem_overlaps() -> void:
+	var grid := {}
+	for gi in _gem_items:
+		var q: Vector3 = gi[2]
+		var key := Vector2i(int(floorf(q.x / GEM_CELL)), int(floorf(q.y / GEM_CELL)))
+		if not grid.has(key):
+			grid[key] = []
+		grid[key].append(gi)
+	for gi in _gem_items:
+		var q: Vector3 = gi[2]
+		var rr := focal / q.z * GEM_R
+		if rr < 1.5:                             # too small to read either way
+			continue
+		var kx := int(floorf(q.x / GEM_CELL))
+		var ky := int(floorf(q.y / GEM_CELL))
+		var reach := int(ceilf(rr * 1.4 * 2.0 / GEM_CELL))   # a near prism can span cells
+		var hit := false
+		for gx in range(kx - reach, kx + reach + 1):
+			for gy in range(ky - reach, ky + reach + 1):
+				var cell: Variant = grid.get(Vector2i(gx, gy))
+				if cell == null:
+					continue
+				for o in cell:
+					if int(o[6]) == int(gi[6]):
+						continue
+					var qo: Vector3 = o[2]
+					if qo.z <= q.z:                  # only a FARTHER prism (this one covers it)
+						continue
+					var ro := focal / qo.z * GEM_R
+					var dx := absf(qo.x - q.x) / (rr + ro)
+					var dy := absf(qo.y - q.y) / ((rr + ro) * 1.4)
+					if dx + dy < 1.0:                 # two diamonds touch
+						hit = true
+						break
+				if hit:
+					break
+			if hit:
+				break
+		gi[5] = hit
+static func _checker() -> Texture2D:
+	if _checker_tex == null:
+		var row0 := PackedByteArray()          # 2 rows (white / clear alternating), repeated
+		var row1 := PackedByteArray()
+		for x in 256:
+			row0.append_array(PackedByteArray([255, 255, 255, 255]) if x % 2 == 0 else PackedByteArray([0, 0, 0, 0]))
+			row1.append_array(PackedByteArray([0, 0, 0, 0]) if x % 2 == 0 else PackedByteArray([255, 255, 255, 255]))
+		var data := PackedByteArray()
+		for y in 128:
+			data.append_array(row0)
+			data.append_array(row1)
+		_checker_tex = ImageTexture.create_from_image(Image.create_from_data(256, 256, false, Image.FORMAT_RGBA8, data))
+	return _checker_tex
+func _draw_ring_gem(ci: CanvasItem, cp: Vector3, is_next: bool, phase: float, marked := false) -> void:
+	var r := focal / cp.z * GEM_R
+	if r < 0.6:
+		return
+	var alpha := (1.0 if is_next else 0.7) * _light_fade(cp.z)
+	if alpha <= 0.02:
+		return
+	var c := Vector2(cp.x, cp.y)
+	_halo(ci, c, r * 1.4, Color(1.0, 0.85, 0.3, 0.5 if is_next else 0.2))   # small: 12 prism-size halos fogged the ring
+	var a := _t * (2.6 if is_next else 1.6) + phase
+	var top := c + Vector2(0.0, -r * 1.4)
+	var bot := c + Vector2(0.0, r * 1.4)
+	var eq: Array = []
+	for k in 4:
+		var ak := a + k * PI * 0.5
+		eq.append([c + Vector2(cos(ak) * r, 0.0), sin(ak)])
+	for pass_i in 2:                           # back facets, then front (as the prism)
+		for k in 4:
+			var e0: Array = eq[k]
+			var e1: Array = eq[(k + 1) % 4]
+			var front := float(e0[1]) + float(e1[1]) > 0.0
+			if front != (pass_i == 1):
+				continue
+			var ct: Color = GEM_TOP[k]
+			var cb: Color = GEM_BOT[k]
+			if not front:
+				ct = ct.darkened(0.4)
+				cb = cb.darkened(0.4)
+			if not is_next:
+				ct = ct.lerp(Color(0.85, 0.82, 0.7), 0.3)
+				cb = cb.lerp(Color(0.85, 0.82, 0.7), 0.3)
+			ct.a = alpha
+			cb.a = alpha
+			ci.draw_primitive(PackedVector2Array([top, e0[0], e1[0]]), PackedColorArray([ct, ct, ct]), PackedVector2Array())
+			ci.draw_primitive(PackedVector2Array([bot, e1[0], e0[0]]), PackedColorArray([cb, cb, cb]), PackedVector2Array())
+	if marked:                                   # covers a farther prism: orange checker + outline
+		var xl := c.x
+		var xr := c.x
+		for e in eq:
+			xl = minf(xl, (e[0] as Vector2).x)
+			xr = maxf(xr, (e[0] as Vector2).x)
+		var sil := PackedVector2Array([top, Vector2(xr, c.y), bot, Vector2(xl, c.y)])
+		var org := Vector2(floorf((xl - 1.0) / 2.0) * 2.0, floorf((top.y - 1.0) / 2.0) * 2.0)   # screen-locked: no crawl
+		var uv := PackedVector2Array()
+		for v in sil:
+			uv.append((v - org) / 256.0)
+		ci.draw_colored_polygon(sil, Color(GEM_MARK, GEM_CHECK_A * alpha), uv, _checker())
+		sil.append(top)
+		ci.draw_polyline(sil, Color(GEM_MARK, GEM_MARK_A * alpha), 1.0)
 
 ## Ring sparkle: 4-point star glints that ride round the rim and pop in and out.
 ## The next ring gets more and bigger gold glints; a just-passed ring bursts outward.

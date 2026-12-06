@@ -5,11 +5,15 @@ extends Node
 ##      res://tests/world_shots.tscn -- --fresh --dogfight --nosplash --dfgod --shotdir=/abs/dir
 var df
 var out := "/tmp/world_shots"
+var flyby := false               # --flyby: a fly-in per prop instead of stills
+const FLY_FRAMES := 80
 func fr(n: int) -> void:
 	for k in n:
 		await get_tree().process_frame
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
+		if a == "--flyby":
+			flyby = true
 		if a.begins_with("--shotdir="):
 			out = a.trim_prefix("--shotdir=")
 	DirAccess.make_dir_recursive_absolute(out)
@@ -51,6 +55,18 @@ func _ready() -> void:
 			at = DfWorld.wk(Vector3(-200, 140, 600))
 			look = at + Vector3(0, 0, -400)
 			df.rings.spawn(at + Vector3(0, 0, -260), Vector3.FORWARD, "slalom")
+		if flyby:                    # --flyby: fly in from 2.2x to 0.6x the shot distance (record with --write-movie)
+			var off := at - look
+			for k in FLY_FRAMES:
+				var u := k / float(FLY_FRAMES - 1)
+				var e := u * u * (3.0 - 2.0 * u)
+				var fp := look + off * lerpf(2.2, 0.6, e) + Vector3(0, 0, 0)
+				fp.y = maxf(fp.y, look.y + 8.0)
+				df.player.position = fp
+				df.player.basis = Basis.looking_at((look - fp).normalized(), Vector3.UP)
+				df.player.vel = df.player.forward() * 0.01
+				await get_tree().process_frame
+			continue
 		for k in 50:
 			df.player.position = at
 			df.player.basis = Basis.looking_at((look - at).normalized(), Vector3.UP)
