@@ -809,3 +809,12 @@ T (2026-12-05): "Tutorial has holes is broken and the ui is not aligned for the 
 - **Phone layout:** the training panel sits at the TOP, in the gap between the score row and the map (`DfShell._tut_gap`), not over the reticle.
 - **HUD (T):** wide (PC + phone landscape): the minimap in the top-right corner (`TOP_RIGHT_PAD` 14, clear of the right notch), the hex panel (quest screen) `HEX_K` 0.75 under it, flush right; the bars stay bottom centre; the katana meter is hidden (code kept).
 - A bot plays the whole training on the phone layout in ~11 s, 0 script errors. Tests: dogfight 532, shell 121 -> 131. All 9 suites pass.
+
+## World 1.5x across (2026-12-06)
+T (2026-12-06): "Make the map bigger and speed up if necessary" (asked: the WORLD, "1.5x across").
+- `DfWorld.WORLD_K` 1.5: `AREA_RADIUS` 1150 -> 1725, `QUAD` 2300 -> 3450 (the diamond: 6900 m a side), `BASE_INSET` x1.5, the mound from the arena corners. Places scale (`DfWorld.wk(p)`: x, z x WORLD_K, y kept): zone 0's islands, the volcano, the player start, the demo start points. Things grow less: island land radii x `LAND_K` 1.2; the volcano, palms, spires keep their size -> more sea between.
+- Map texture: 2048 px x 5 m (was 1700 x 4 m): 25 % coarser ground texels, 1.45x the pixels.
+- Speed: `DfPlane.SPEED_K` 1.3 -> 1.4 (+8 %, turn radius kept). 1.45 and 1.5 crash the LOOP ring course (the flyability test: ring 4 of 5). Zone to zone at cruise: 14 s (1x) -> 21 s (1.5x, old speed) -> 20 s now.
+- Minimap reads the arena size from DfWorld (was a 4600 literal).
+- Measured (desktop, `--dfprof`): scenery 1.0-1.6 ms (was 0.4-1.2).
+- Tests: 6 hard-coded 1x positions in dogfight_test now go through `wk()`. All 9 suites pass.

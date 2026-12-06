@@ -509,3 +509,6 @@ T (2026-12-05): "Make the top more of a jewel shape, stylize the normals, give m
 
 ### Training fix, phone buttons, HUD top right (2026-12-05)
 T: "Tutorial has holes is broken and the ui is not aligned for the phone" + "And the buttons are mismapped" + "Move minimap to top right and the quest screen 25% smaller below aligned to right. Remove sword meter" + "Make sure the drone respawns or doesn't die unless it's a laser". On a notched iPhone the touch buttons were drawn one notch width away from where they took the tap: fixed. Training is safe (starts high, no damage, the ground bounces you up), now 8 steps with LOCK-ON and the run goal, its drones die to the laser only and respawn. The minimap sits top right with the quest hexes (25 % smaller) under it; the katana meter is gone.
+
+### World 1.5x (2026-12-06)
+T: "Make the map bigger and speed up if necessary" (asked: the WORLD, "1.5x across"). The arena is 1.5x across (`DfWorld.WORLD_K`), islands 1.2x, the jet +8 % (more breaks the loop ring course). `docs/world-4x.md`.

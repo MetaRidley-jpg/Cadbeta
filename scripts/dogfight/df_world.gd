@@ -10,11 +10,16 @@ extends RefCounted
 ## B = sea depth near islands (0 = open sea; 1..255 = shore..deep) for the emerald shallows,
 ## A unused.
 
-const AREA_RADIUS := 1150.0           # the ORIGINAL arena (now the tropical quadrant, zone 0)
+## T (2026-12-06): "Make the map bigger and speed up if necessary" -> the WORLD is WORLD_K (1.5x)
+## across. Every place, distance between places and the map scale by it; the things themselves
+## (an island's land radius x LAND_K, the volcano, a palm) keep near their size: more sea between.
+const WORLD_K := 1.5
+const LAND_K := 1.2                   # island land radii grow less than the world (more to fly over)
+const AREA_RADIUS := 1150.0 * WORLD_K # the ORIGINAL arena (now the tropical quadrant, zone 0)
 ## Slice 16t, T: "4x the map and make this just one quadrant". The arena is a square of 4
 ## quadrants, QUAD m each. Zone 0 (the old islands) keeps its coordinates: it is the NW
 ## quadrant. Zone 1 = NE (alien hive, slice 16v), zone 2 = SW, zone 3 = SE (T: decide later).
-const QUAD := AREA_RADIUS * 2.0        # 2300 m
+const QUAD := AREA_RADIUS * 2.0        # 3450 m (was 2300)
 const ARENA_MIN := Vector2(-AREA_RADIUS, -AREA_RADIUS)
 const ARENA_MAX := Vector2(-AREA_RADIUS + QUAD * 2.0, -AREA_RADIUS + QUAD * 2.0)
 const ZONE_NAMES := ["ISLANDS", "ALIEN HIVE", "SKY ISLES", "ZONE 4"]
@@ -36,8 +41,8 @@ var fortress := {}
 ## origin: to_local / to_world. A diamond quadrant 2300 m on a side holds a 1150 m circle,
 ## so zone 0 keeps every old island. In the world: zone 0 = N (top), 1 = E, 2 = W, 3 = S.
 const ROT := PI * 0.25
-const MAP_M := 4.0
-const MAP_PX := 1700                   # 6800 m square: the diamond's bounding box (6505 m) + sea
+const MAP_M := 5.0                     # m per map texel (was 4 at 1x: the 1.5x world keeps a 2048 map)
+const MAP_PX := 2048                   # 10240 m square: the diamond's bounding box (9758 m) + sea
 const CELL := 500.0                    # scenery grid (culling + fast ground_y)
 const HOOP_RADIUS := 16.0
 
@@ -55,7 +60,7 @@ var ground_units: Array = []
 ## T: "Bosses should be placed where baseball bases would be on the diamond": each zone's boss
 ## sits at its quadrant's OUTER corner (a tip of the diamond), BASE_INSET m in from the tip.
 ## Zone 0 (top tip) = the gunship; zone 1 (right) = the Queen's mound; 2 (left), 3 (home plate) later.
-const BASE_INSET := 700.0
+const BASE_INSET := 700.0 * WORLD_K
 static func base_point(z: int) -> Vector3:
 	var corners := [ARENA_MIN, Vector2(ARENA_MAX.x, ARENA_MIN.y), Vector2(ARENA_MIN.x, ARENA_MAX.y), ARENA_MAX]
 	var c: Vector2 = corners[z]
@@ -63,26 +68,30 @@ static func base_point(z: int) -> Vector3:
 	var l := c + (mid - c).sign() * BASE_INSET
 	return to_world(Vector3(l.x, 0.0, l.y))
 
-const MOUND_LOCAL := Vector3(3450.0 - 700.0, 0.0, -1150.0 + 700.0)   # zone 1's base
+const MOUND_LOCAL := Vector3(ARENA_MAX.x - BASE_INSET, 0.0, ARENA_MIN.y + BASE_INSET)   # zone 1's base
 var mound := {"pos": to_world(MOUND_LOCAL), "radius": 130.0, "height": 70.0}
 var islands: Array = []                # {pos: Vector3, radius}
 var spires: Array = []                 # {pos: Vector3, radius, height, alive}
 var palms: Array = []                  # {pos: Vector3, alive, yaw (leans out to sea)}
-var volcano := {"pos": Vector3(-560, 0, -520), "radius": 170.0, "height": 190.0}
+var volcano := {"pos": wk(Vector3(-560, 0, -520)), "radius": 170.0, "height": 190.0}
 var hoops: Array = []                  # {pos, normal, yaw, cooldown}
 var rng := RandomNumberGenerator.new()
+
+## A 1x-world position (x, z) in the WORLD_K world; y stays (heights do not scale).
+static func wk(p: Vector3) -> Vector3:
+	return Vector3(p.x * WORLD_K, p.y, p.z * WORLD_K)
 
 func build(seed_value := 7) -> void:
 	rng.seed = seed_value
 	islands = [
-		{"pos": Vector3(0, 0, -150), "radius": 420.0},
-		{"pos": Vector3(560, 0, -620), "radius": 190.0},
-		{"pos": Vector3(-620, 0, 330), "radius": 220.0},
-		{"pos": Vector3(640, 0, 480), "radius": 150.0},
-		{"pos": Vector3(-140, 0, -900), "radius": 140.0},
+		{"pos": wk(Vector3(0, 0, -150)), "radius": 420.0 * LAND_K},
+		{"pos": wk(Vector3(560, 0, -620)), "radius": 190.0 * LAND_K},
+		{"pos": wk(Vector3(-620, 0, 330)), "radius": 220.0 * LAND_K},
+		{"pos": wk(Vector3(640, 0, 480)), "radius": 150.0 * LAND_K},
+		{"pos": wk(Vector3(-140, 0, -900)), "radius": 140.0 * LAND_K},
 		{"pos": volcano.pos, "radius": volcano.radius + 40.0},
 	]
-	islands.append({"pos": mound.pos, "radius": 300.0, "zone": ALIEN_ZONE})   # the mound's island
+	islands.append({"pos": mound.pos, "radius": 300.0 * LAND_K, "zone": ALIEN_ZONE})   # the mound's island
 	for z in range(1, 4):              # placeholder islands in the 3 new quadrants
 		if z == SKY_ZONE:
 			continue                   # the sky isles float (below), the sea under them stays open
@@ -91,11 +100,11 @@ func build(seed_value := 7) -> void:
 		for tries in 40:
 			if placed.size() >= 5:
 				break
-			var r := rng.randf_range(130.0, 330.0)
+			var r := rng.randf_range(130.0, 330.0) * LAND_K
 			var p := to_world(Vector3(q0.x + rng.randf_range(r + 120.0, QUAD - r - 120.0), 0.0, q0.y + rng.randf_range(r + 120.0, QUAD - r - 120.0)))
 			var ok := true
 			for o in placed:
-				if Vector2(p.x - o.pos.x, p.z - o.pos.z).length() < r + float(o.radius) + 160.0:
+				if Vector2(p.x - o.pos.x, p.z - o.pos.z).length() < r + float(o.radius) + 160.0 * WORLD_K:
 					ok = false
 			if ok:
 				placed.append({"pos": p, "radius": r, "zone": z})
@@ -198,11 +207,11 @@ func _build_sky_isles() -> void:
 	var kinds := ["portal", "windmill", "windmill", "sniper", "sniper", "plain", "plain", "plain"]
 	for k in kinds.size():
 		for tries in 60:
-			var r := rng.randf_range(70.0, 100.0)
+			var r := rng.randf_range(70.0, 100.0) * LAND_K
 			var p := to_world(Vector3(q0.x + rng.randf_range(260.0, QUAD - 260.0), rng.randf_range(120.0, 190.0), q0.y + rng.randf_range(260.0, QUAD - 260.0)))
 			var ok := true
 			for o in sky_islands:
-				if Vector2(p.x - o.pos.x, p.z - o.pos.z).length() < r + float(o.r) + 150.0:
+				if Vector2(p.x - o.pos.x, p.z - o.pos.z).length() < r + float(o.r) + 150.0 * WORLD_K:
 					ok = false
 			if ok:
 				sky_islands.append({"pos": p, "r": r, "depth": r * 1.1, "kind": kinds[k], "yaw": rng.randf() * TAU})
@@ -211,7 +220,7 @@ func _build_sky_isles() -> void:
 		for b in range(a + 1, sky_islands.size()):
 			var A: Dictionary = sky_islands[a]; var B: Dictionary = sky_islands[b]
 			var d := Vector2(B.pos.x - A.pos.x, B.pos.z - A.pos.z)
-			if d.length() < float(A.r) + float(B.r) + 330.0:
+			if d.length() < float(A.r) + float(B.r) + 330.0 * WORLD_K:
 				var dn := Vector3(d.x, 0.0, d.y).normalized()
 				bridges.append([A.pos + dn * float(A.r) * 0.85, B.pos - dn * float(B.r) * 0.85])
 	for isl in sky_islands:

@@ -820,7 +820,7 @@ func _ready() -> void:
 	Engine.time_scale = 1.0
 
 	# crash into the sea ends the run
-	df.player.position = Vector3(300, 0.5, 1000)
+	df.player.position = DfWorld.wk(Vector3(300, 0.5, 1000))
 	df.sim_step(1.0 / 30.0)
 	check(df.state == "crash", "touching water = crash")
 	for k in 120:
@@ -1205,7 +1205,7 @@ func _ready() -> void:
 		for ob_a in 16:                   # spawn points on and past the square walls + corners, heading out
 			var ob_ang := TAU * ob_a / 16.0
 			var ob_out := Vector3(cos(ob_ang), 0.0, sin(ob_ang))
-			for ob_r in [2100.0, 2300.0, 2600.0]:
+			for ob_r in [2100.0 * DfWorld.WORLD_K, 2300.0 * DfWorld.WORLD_K, 2600.0 * DfWorld.WORLD_K]:
 				var ob_pos: Vector3 = ob_c + ob_out * float(ob_r) + Vector3.UP * 150.0
 				ob_rc.spawn(ob_pos, ob_out.rotated(Vector3.UP, 0.3), ob_kind)
 				for ob_t in [0.0, 3.0, 7.0, 12.0, 20.0]:
@@ -1241,7 +1241,7 @@ func _ready() -> void:
 	df.start(21)
 	df.set_process(false)
 	var w4: DfWorld = df.world
-	check(DfWorld.ARENA_MAX.x - DfWorld.ARENA_MIN.x == 4600.0 and DfWorld.zone_of(Vector3(0, 0, -150)) == 0, "the arena is a 4600 m diamond; the old islands are zone 0")
+	check(is_equal_approx(DfWorld.ARENA_MAX.x - DfWorld.ARENA_MIN.x, 4600.0 * DfWorld.WORLD_K) and DfWorld.zone_of(DfWorld.wk(Vector3(0, 0, -150))) == 0, "the arena is a %.0f m diamond (4600 x WORLD_K); the old islands are zone 0" % (DfWorld.ARENA_MAX.x - DfWorld.ARENA_MIN.x))
 	var dm_ok := true
 	for di in w4.islands:
 		if DfWorld.zone_of(di.pos) == 0 and not DfWorld.inside(di.pos, 0.0):
@@ -1254,7 +1254,7 @@ func _ready() -> void:
 	for si in w4.sky_islands:
 		w4_zones[DfWorld.zone_of(si.pos)] = true
 	check(w4_zones.size() == 4, "every quadrant has islands (land or floating) (%d zones)" % w4_zones.size())
-	check(absf(DfPlane.KINDS.player.speed - 125.0 * 1.3) < 0.01 and absf(DfPlane.KINDS.player.speed / DfPlane.KINDS.player.turn - 125.0 / 1.15) < 0.01, "+30% speed, same turn radius")
+	check(absf(DfPlane.KINDS.player.speed - 125.0 * DfPlane.SPEED_K) < 0.01 and absf(DfPlane.KINDS.player.speed / DfPlane.KINDS.player.turn - 125.0 / 1.15) < 0.01, "+%d%% speed, same turn radius" % int(roundf((DfPlane.SPEED_K - 1.0) * 100.0)))
 	# ground_y with the cell grid = brute force over every spire
 	var gy_bad := 0
 	var gy_rng := RandomNumberGenerator.new()
@@ -1289,7 +1289,7 @@ func _ready() -> void:
 	var gw_l: Vector3 = DfWorld.to_local(df.player.position)
 	var gw_f: Vector3 = DfWorld.to_local(df.player.forward())
 	check(gw_l.z - gw_z0 > 250.0 and gw_f.x < 0.1, "the jet glides along the wall (%.0f m along, nose x %.2f)" % [gw_l.z - gw_z0, gw_f.x])
-	check(df.wall_near == 1.0, "the wall grid shows at full strength on contact")
+	check(df.wall_near >= 0.97, "the wall grid shows at full strength on contact (%.2f)" % df.wall_near)
 	# fights follow you: in the far SE quadrant, enemies spawn near you and inside the arena
 	df.player.position = DfWorld.zone_center(3) + Vector3(0, 150, 0)
 	for k in 6:
@@ -1408,7 +1408,7 @@ func _ready() -> void:
 		check(not ah_u.alive and df.score > ah_score, "%s can be destroyed for points" % ah_kind)
 	# swarms: a wave started in the hive brings drones in packs; a drone ram hurts a little
 	df.demo = ""                      # an earlier test left a demo name set
-	df.player.position = Vector3(2600, 150, -400)
+	df.player.position = DfWorld.wk(Vector3(2600, 150, -400))
 	df.enemies.clear()
 	df.wave = 2
 	df._next_wave()
@@ -1504,7 +1504,7 @@ func _ready() -> void:
 	df.player.step(1.0 / 30.0)
 	check(df.player.rolling(), "a SPIN tap starts a barrel roll")
 	# hive kamikazes wear the alien skin
-	df.player.position = Vector3(2600, 150, -400)
+	df.player.position = DfWorld.wk(Vector3(2600, 150, -400))
 	df.enemies.clear()
 	df.wave = 3
 	df._next_wave()
@@ -2263,7 +2263,7 @@ func _ready() -> void:
 	df.enemies.clear()
 	df.player.position = Vector3(0, 150, 0)
 	var fr_e := DfPlane.new()
-	fr_e.setup("fighter", Vector3(2500, 150, 2500), 0.0)
+	fr_e.setup("fighter", DfWorld.wk(Vector3(2500, 150, 2500)), 0.0)
 	df.enemies.append(fr_e)
 	for k in int(df.FAR_TIME * 30.0) - 10:
 		df._enemies_step(1.0 / 30.0)

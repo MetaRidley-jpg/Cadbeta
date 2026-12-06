@@ -567,7 +567,7 @@ func start(seed_value := -1) -> void:
 	weather.asteroid_impact.connect(_on_impact)
 	fx = DfFx.new()
 	player = DfPlane.new()
-	player.setup("player", Vector3(0, 90, 900), 0.0)
+	player.setup("player", DfWorld.wk(Vector3(0, 90, 900)), 0.0)
 	_hull_ghost = player.hp
 	_ghost_hp_seen = player.hp
 	player.free = true                # full 360 flight
@@ -2246,7 +2246,7 @@ func start_demo(name: String) -> void:
 		enemies.clear()
 		state = "wave"
 		weather.set_preset("morning", true)
-		player.position = Vector3(-200, 160, 600)
+		player.position = DfWorld.wk(Vector3(-200, 160, 600))
 		player.yaw = 0.0
 		player.vel = player.forward() * player.speed
 		_update_camera(0.0)
@@ -2260,7 +2260,7 @@ func start_demo(name: String) -> void:
 		bases_down = [0, 1, 2]
 		portals_done = [0, 1, 2]
 		var rc := rainbow_center()
-		player.position = rc + Vector3(920, 10, 920)        # a diagonal: the zone portals sit on the axes
+		player.position = rc + DfWorld.wk(Vector3(920, 10, 920))        # a diagonal: the zone portals sit on the axes
 		var tor := rc - player.position
 		player.yaw = atan2(-tor.x, -tor.z)
 		player.vel = player.forward() * player.speed
@@ -2303,7 +2303,7 @@ func start_demo(name: String) -> void:
 		enemies.clear()
 		state = "wave"
 		weather.set_preset("morning", true)
-		player.position = Vector3(-200, 170, 600)
+		player.position = DfWorld.wk(Vector3(-200, 170, 600))
 		player.yaw = 0.0
 		player.vel = player.forward() * player.speed
 		_update_camera(0.0)
@@ -2340,7 +2340,7 @@ func start_demo(name: String) -> void:
 		enemies.clear()
 		state = "wave"
 		weather.set_preset("morning", true)
-		player.position = Vector3(0, 150, 300)
+		player.position = DfWorld.wk(Vector3(0, 150, 300))
 		player.yaw = PI * 0.25
 		player.vel = player.forward() * player.speed
 		for nm in ["IRON SHRIKE", "ASH MANTIS", "SALT KITE"]:
@@ -2359,7 +2359,7 @@ func start_demo(name: String) -> void:
 		if Game.df_aces.is_empty():
 			Game.df_aces.append({"name": "RED VULTURE", "rank": 3, "kills": 3, "kind": "fighter", "zone": 0})
 		_aces_out.clear()
-		player.position = Vector3(0, 150, 300)
+		player.position = DfWorld.wk(Vector3(0, 150, 300))
 		player.yaw = PI * 0.25
 		player.vel = player.forward() * player.speed
 		var keep_demo := demo
@@ -2489,7 +2489,7 @@ func _start_demo_loop() -> void:
 	wave = 1
 	_msg_t = 0.0
 	center_msg.modulate.a = 0.0
-	player.position = Vector3(-150.0, 72.0, 520.0)   # low: the loops stay under the 300 m ceiling
+	player.position = DfWorld.wk(Vector3(-150.0, 72.0, 520.0))   # low: the loops stay under the 300 m ceiling
 	player.yaw = 0.35
 	player.pitch = 0.0
 	player.speed = 125.0 * K
@@ -2560,7 +2560,7 @@ func _start_demo_koi() -> void:
 	wave = 1
 	_msg_t = 0.0
 	center_msg.modulate.a = 0.0
-	player.position = Vector3(0.0, 150.0, 700.0)
+	player.position = DfWorld.wk(Vector3(0.0, 150.0, 700.0))
 	player.yaw = 0.0
 	player.pitch = 0.3
 	player.speed = 110.0 * K
@@ -2732,7 +2732,7 @@ func _start_demo_rings(kind := "") -> void:
 	ships.clear()
 	weather.set_preset("morning", true)
 	state = "wave"
-	player.position = Vector3(0, 140, 600)
+	player.position = DfWorld.wk(Vector3(0, 140, 600))
 	player.yaw = 0.0
 	player.pitch = 0.0
 	player.speed = 95.0 * K
@@ -2820,7 +2820,7 @@ func _start_demo_fog() -> void:
 	boss = null
 	_spawn_boss()
 	state = "wave"
-	player.position = Vector3(0, 200, 700)
+	player.position = DfWorld.wk(Vector3(0, 200, 700))
 	player.yaw = 0.0
 	player.pitch = 0.0
 	player.speed = 60.0 * K
@@ -2882,7 +2882,7 @@ func _start_demo_volcano() -> void:
 	weather.set_preset("eruption", true)
 	_msg_t = 0.0
 	center_msg.modulate.a = 0.0
-	player.position = Vector3(250.0, 100.0, 330.0)
+	player.position = DfWorld.wk(Vector3(250.0, 100.0, 330.0))
 	var to: Vector3 = world.volcano.pos - player.position
 	player.yaw = atan2(-to.x, -to.z)
 	player.pitch = 0.06
@@ -3052,7 +3052,7 @@ func _demo_cards() -> void:
 			return
 		give_card(cur)
 		_show_msg(String(DfCards.CARDS[cur].name), 2.2, String(DfCards.CARDS[cur].fx))
-		player.position = Vector3(-200, 170, 600)            # every stage from the start point (35 s straight hit the wall)
+		player.position = DfWorld.wk(Vector3(-200, 170, 600))            # every stage from the start point (35 s straight hit the wall)
 		player.yaw = 0.0
 		player.vel = player.forward() * player.speed
 		_update_camera(0.0)
