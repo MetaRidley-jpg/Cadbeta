@@ -521,3 +521,13 @@ T: "Can rings be made of the same shape as prisms and same effect but yellow" + 
 
 ### Arcade montage (2026-12-06)
 T: "More 3d and a title screen demo that shows 2-3 second demos in many scenes like an arcade screen". The title shows the logo over one demo, then 8 fast clips (2-3 s each, a caption per scene), then the board, round and round through 18 scenes. Cuts are fast because the title world's map is cached. `docs/shell.md`.
+## Skate physics test (2026-12-05)
+T (2026-12-05): "Build a skate game physic test with a capsule character for now, ramps jumps, should be slightly exaggerated"
+- Open: `godot --path . res://scenes/skate_test.tscn`, `-- --skate`, or on the web: https://metaridley-jpg.github.io/Cadbeta/skate/ (= `?skate`). Demo: `--skate --skdemo`.
+- Keys: W push / pump, S brake, A D carve / spin, SPACE hold + release = ollie, R reset. Phone: left stick, right OLLIE.
+- Knobs: the constants at the top of `scripts/skate/skate_board.gd`. Detail: `docs/skate-test.md`. Tests: `bash tools/run_tests.sh skate`.
+- Pass 2 (T: "Improve"): smooth render on 120 Hz screens, pump only on the way down, coping fling = vert air, late pop + buffered pop, PERFECT / CLEAN / SKETCHY landings, dust + blob shadow.
+- Pass 3 (T: "more items grind rails ... more exaggerated"): grinds with a balance meter (A / D), rails (flat, kink, curve, high), ledge, boost pad, mega ramp, big half pipe, spine; score + combo; spots 1-6 (phone: SPOT). Demos `--skdemo=rails|mega|bigpipe`.
+- Pass 4 (T: "Look at sonic riders speed and jumps" -> "Ok apply notes"): LIP POP timing (release on the way up = waits for the lip; PERFECT / GOOD / EARLY / LATE), landing RANKS C..X that set a minimum exit speed, 3-tier push, FLOW meter + BOOST (SHIFT / E / phone). `--skflow=N`.
+- Arc pass (T: "do not copy code only study and apply"): our own arcs: apex hang set by take-off speed (slow snaps, fast floats), FAST FALL on brake in the air, smaller lip pops.
+

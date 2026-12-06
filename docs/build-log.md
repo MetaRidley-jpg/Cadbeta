@@ -840,3 +840,47 @@ T (2026-12-06): "More 3d and a title screen demo that shows 2-3 second demos in 
 - Perf: a cut cost 360-520 ms (the world map loop, same seed each time). `DfWorld` now caches the attract world's map (one entry): 8-107 ms.
 - Tests: shell_test 131 -> 155. All 9 suites pass. Frames: wide + phone checked.
 - 1.0: item 10 (title + attract demos).
+## Skate physics test (2026-12-05)
+T (2026-12-05): "Build a skate game physic test with a capsule character for now, ramps jumps, should be slightly exaggerated"
+- New separate scene `scenes/skate_test.tscn` (`scripts/skate/`: `SkateBoard` physics, `SkatePark` CSG park, `skate_test.gd` scene + camera + HUD + phone stick). Open: `--skate` or `?skate` on web. Detail: `docs/skate-test.md`.
+- Body = a sphere, capsule = visual only. Ground normal = `up_direction` (rides quarter pipes to vert). Arcade air: hang at the apex, fast fall, 1.8 m ollie, 400 deg/s spin, vert air straight up and back down. Clean / BAIL landing rule.
+- Bugs found by the tests: floor snap glued the board down the vertical back of the launch ramp, and the sphere's contact normal at a lip flattened the launch (fix: `GROUND_MAX_DEG`, `LIP_KEEP`).
+- Tests: new suite `skate` (28 checks), added to `tools/run_tests.sh` and the CI gate. All 10 suites pass. Frames checked: kicker 360, vert air, fakie ride-out.
+
+## Skate test pass 2: "Improve" (2026-12-05)
+T (2026-12-05): "Improve"
+- Fixed: render judder (visual + camera interpolated between physics ticks), free pump (now only on the way down), coping roll-over (FLING rule), random hops on curved walls (STICK). The last two depended on WHERE a ramp sat in the world; a twin-lane test now pins that.
+- Added: coyote late pop + buffered pop (0.12 s each), PERFECT / CLEAN / SKETCHY landings, air line control, bail tumble, blob shadow, landing dust, camera jolt.
+- Tests: skate 28 -> 41. All 10 suites pass. Frames checked: 360 lands PERFECT, vert air + fakie ride-out, dust, SKETCHY wobble. Detail: `docs/skate-test.md`.
+
+## Skate test pass 3: grinds, items, bigger air (2026-12-06)
+T (2026-12-06): "Next pass more items grind rails interesting things. Jumps and halfpipes more exaggerated"
+- GRINDS: lock magnet, balance meter, 50-50 / FEEBLE / BOARDSLIDE (+ SMITH / LIPSLIDE on ledges), kinks + curves, rail-end launch, ollie off, sparks.
+- Items: flat / kink / curve / high rail, ledge, boost pad, MEGA RAMP (12 m drop-in, 9 m gap), BIG HALF PIPE (r 5.5), SPINE. Spots 1-6 + phone SPOT button. New `SkateScore`: tricks, combo chain, bank / lose.
+- Bigger air: kicker lip x1.35 vertical, vert x1.3, longer hang, pump 10.
+- Fixed: vert landings 30 deg off (deck now matches the wall below), a mesh-seam speed collapse (seam guard), pump leak at the ramp foot (now exactly 0).
+- Tests: skate 41 -> 70. All 10 suites pass. Frames checked: rails demo (50-50, sparks, balance bar), mega demo (4.5 m, 360, combo bank), big pipe demo (vert, PERFECT).
+
+## Skate test pass 4: Riders study (2026-12-06)
+T (2026-12-06): "Look at sonic riders speed and jumps" -> "Find a code base" -> "Ok apply notes"
+- Study: the Sonic Riders TE decompilation (`RidersBoulevard/sonicriderste`, GPL-3). Shapes only; no code or values copied.
+- LIP POP: a release on the way up a ramp waits for the lip (0.15 s); timing quality -> pop x up to 1.3; PERFECT / GOOD / EARLY / LATE POP.
+- RANKS C..X on every clean air: set a MINIMUM exit speed (A 10 .. X 16.5 m/s), fill FLOW, multiply trick points. Replaces PERFECT x1.08.
+- Push in 3 tiers (16 / 10 / 5 m/s²). FLOW meter (ranks + grinds fill it, bail halves it); BOOST (SHIFT / E / phone button) spends 35 = dash to 19 m/s.
+- Tests: skate 70 -> 89. All 10 suites pass. Frames checked: PERFECT POP, X RANK 360 (8.6 m), BOOST, FLOW bar; help line fits.
+
+
+## Skate study: jump arcs (2026-12-06)
+T (2026-12-06): "Also study the jump arcs"
+- Read the Riders TE decomp: one gravity per jump set by take-off speed (fast = floatier), banded charge (4 trajectories), charge bleeds speed, fast-fall, heavy rail-exit gravity.
+- Simulated our arcs vs a speed-set gravity at the same launches (`docs/skate-test.md`, chart `build/skate_arcs.png`). No game code changed.
+
+## Skate arc pass: our own jump arcs (2026-12-06)
+T (2026-12-06): "Yes sir do not copy code only study and apply I want it to be my own game"
+- Our own rules from the study: apex hang set at take-off by speed (0.7 slow .. 0.35 fast), FAST FALL on brake in the air, lip pop x0.7 .. x1.0 (was up to x1.3), PERFECT window 3 ticks.
+- Heights down: PERFECT lip pop 8.3 -> 6.2 m; flat ollie 1.3 -> 1.1 s.
+- Tests: skate 89 -> 93. All 10 suites pass. Frames checked: PERFECT POP, X RANK 360 (6.5 m, 2.1 s), BOOST.
+
+## Skate web link (2026-12-06)
+T (2026-12-06): "Can it be a different link on the same thing"
+- `.../Cadbeta/skate/` opens the skate test (a redirect page to `?skate`, copied in by the web workflow). Checked: the redirect lands on `?skate` in Chromium. Live after the merge to main.

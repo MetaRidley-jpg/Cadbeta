@@ -1,0 +1,471 @@
+extends Node3D
+## Skate physics test suite (docs/skate-test.md). Every case runs in its own copy of the park
+## (LANE metres apart), all at the same time, on real physics ticks. Each case = a start state,
+## an input script (t -> push, turn, jump) and checks on the event log.
+
+const LANE := 320.0                     # lanes sit on a grid round the origin (park floor 300 m);
+const LANE_COLS := 6                    # far lanes (2 km out) caught more mesh seams
+const SIM_TIME := 9.0
+const RADIUS_LIP := 0.27                # the sphere leaves the kicker this far before the lip line (m)
+
+var passed := 0
+var failed := 0
+var cases: Array[Dictionary] = []
+
+func _ready() -> void:
+	var specs := [
+		{"name": "flat_ollie", "at": Vector3(-60, 0.35, 0), "dir": Vector3.FORWARD, "speed": 3.0,
+			"input": func(t, _b): return Vector3(0, 0, 1.0 if t > 0.3 and t < 0.8 else 0.0)},
+		{"name": "kicker", "at": Vector3(0, 0.35, 0), "dir": Vector3.FORWARD, "speed": 0.0,
+			"input": func(t, _b): return Vector3(1.0 if t < 1.8 else 0.0, 0, 0)},
+		{"name": "gap", "at": Vector3(SkatePark.GAP_X, 0.35, 0), "dir": Vector3.FORWARD, "speed": 0.0,
+			"input": func(t, _b): return Vector3(1.0 if t < 2.6 else 0.0, 0, 0)},
+		{"name": "quarter", "at": Vector3(0, 0.35, SkatePark.NORTH_QP_Z + 14.0), "dir": Vector3.FORWARD, "speed": 14.0,
+			"input": func(_t, _b): return Vector3.ZERO},
+		{"name": "halfpipe", "at": Vector3(SkatePark.HP_X, 0.35, SkatePark.HP_Z), "dir": Vector3.RIGHT, "speed": 11.0,
+			"input": func(_t, _b): return Vector3.ZERO},
+		{"name": "spin180", "at": Vector3(-60, 0.35, -40), "dir": Vector3.FORWARD, "speed": 5.0,
+			"input": func(t, _b): return Vector3(0, 1.0 if t > 0.62 and t <= 0.62 + PI / SkateBoard.SPIN_RATE else 0.0, 1.0 if t > 0.2 and t < 0.6 else 0.0)},
+		{"name": "sideways_bail", "at": Vector3(30, 3.0, 0), "dir": Vector3.RIGHT, "speed": 0.0, "flow": 80.0,
+			"vel": Vector3(0, 0, -8), "input": func(_t, _b): return Vector3.ZERO},
+		{"name": "push_max", "at": Vector3(-60, 0.35, -40), "dir": Vector3.FORWARD, "speed": 0.0,
+			"input": func(t, _b): return Vector3(1.0 if t < 3.0 else 0.0, 0, 0)},
+		{"name": "carve", "at": Vector3(-60, 0.35, -80), "dir": Vector3.FORWARD, "speed": 8.0,
+			"input": func(t, _b): return Vector3(0, 1.0 if t < 1.0 else 0.0, 0)},
+		{"name": "halfpipe_twin", "at": Vector3(SkatePark.HP_X, 0.35, SkatePark.HP_Z), "dir": Vector3.RIGHT, "speed": 11.0,
+			"input": func(_t, _b): return Vector3.ZERO},
+		{"name": "pump_timed", "at": Vector3(SkatePark.HP_X, 0.35, SkatePark.HP_Z), "dir": Vector3.RIGHT, "speed": 11.0,
+			"input": func(_t, b): return Vector3(1.0 if b.grounded and b.velocity.y < -0.3 else 0.0, 0, 0)},
+		{"name": "pump_wrong", "at": Vector3(SkatePark.HP_X, 0.35, SkatePark.HP_Z), "dir": Vector3.RIGHT, "speed": 11.0,
+			"input": func(_t, b): return Vector3(1.0 if b.grounded and b.velocity.y > 0.3 else 0.0, 0, 0)},
+		{"name": "late_pop", "at": Vector3(0, 0.35, 0), "dir": Vector3.FORWARD, "speed": 0.0,
+			"input": func(t, b): return Vector3(1.0 if t < 1.8 else 0.0, 0, 1.0 if t > 1.0 and (b.grounded or b.air_time < 0.06) and t < 3.0 else 0.0)},
+		{"name": "buffer", "at": Vector3(-60, 0.35, 0), "dir": Vector3.FORWARD, "speed": 3.0,
+			"input": func(t, b): return Vector3(0, 0, 1.0 if (t > 0.3 and t < 0.8) or (t > 1.0 and not b.grounded and b.air_time > 0.3 and not (b.velocity.y < 0.0 and b.global_position.y < 1.0)) else 0.0)},
+		{"name": "sketchy", "at": Vector3(-30, 3.0, 10), "dir": Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(40)), "speed": 0.0,
+			"vel": Vector3(0, 0, -8), "input": func(_t, _b): return Vector3.ZERO},
+		{"name": "air_carve", "at": Vector3(-60, 5.0, -60), "dir": Vector3.FORWARD, "speed": 8.0,
+			"input": func(t, _b): return Vector3(0, 1.0 if t < 0.5 else 0.0, 0)},
+		# --- pass 3: grinds, items, score ---
+		{"name": "grind_flat", "at": Vector3(SkatePark.RAIL_X, 0.35, 15), "dir": Vector3.FORWARD, "speed": 0.0,
+			"input": func(t, b): return _rail_run(t, b, 2.0, true, 0.0, false)},
+		{"name": "grind_nobal", "at": Vector3(SkatePark.RAIL_X, 0.35, 15), "dir": Vector3.FORWARD, "speed": 0.0,
+			"input": func(t, b): return _rail_run(t, b, 2.0, false, 0.0, false)},
+		{"name": "boardslide", "at": Vector3(SkatePark.RAIL_X, 0.35, 15), "dir": Vector3.FORWARD, "speed": 0.0,
+			"input": func(t, b): return _rail_run(t, b, 2.0, true, PI * 0.5, false)},
+		{"name": "rail_pop", "at": Vector3(SkatePark.RAIL_X, 0.35, 15), "dir": Vector3.FORWARD, "speed": 0.0,
+			"input": func(t, b): return _rail_run(t, b, 2.0, true, 0.0, true)},
+		{"name": "combo_lost", "at": Vector3(SkatePark.RAIL_X, 0.35, 15), "dir": Vector3.FORWARD, "speed": 0.0,
+			"input": func(t, b): return _rail_run(t, b, 2.0, true, 0.0, false) if b.grinding or c_ended(b) == 0 else Vector3(0, 1.0 if not b.grounded and b.bail_t <= 0.0 and b.air_time < 0.224 else 0.0, 0)},
+		{"name": "kink", "at": Vector3(SkatePark.KINK_X, 0.35, 30), "dir": Vector3.FORWARD, "speed": 0.0,
+			"input": func(t, b): return _rail_run(t, b, -1.5, true, 0.0, false)},
+		{"name": "curve", "at": Vector3(SkatePark.CURVE_C.x - SkatePark.CURVE_R, 0.35, -38), "dir": Vector3.FORWARD, "speed": 0.0,
+			"input": func(t, b): return _rail_run(t, b, SkatePark.CURVE_C.z + 6.0, true, 0.0, false)},
+		{"name": "ledge", "at": Vector3(SkatePark.LEDGE_X + 0.5, 0.35, 12), "dir": Vector3.FORWARD, "speed": 0.0,
+			"input": func(t, b): return _rail_run(t, b, -8.0, true, 0.0, false)},
+		{"name": "high_rail", "at": Vector3(SkatePark.RAIL_X, 0.35, -38), "dir": Vector3.FORWARD, "speed": 0.0,
+			"input": func(t, b): return Vector3(0, SkateTestScene.balance_input(b), 0) if b.grinding else Vector3(1.0 if t < 1.4 else 0.0, 0, 0)},
+		{"name": "mega", "at": Vector3(SkatePark.MEGA_X, SkatePark.MEGA_H + 0.35, 63), "dir": Vector3.FORWARD, "speed": 5.0,
+			"input": func(_t, _b): return Vector3.ZERO},
+		{"name": "bigpipe", "wall": true, "at": Vector3.ZERO, "dir": Vector3.FORWARD, "speed": 0.0,
+			"input": func(_t, b): return Vector3(1.0 if b.grounded and b.velocity.y < -0.3 else 0.0, 0, 0)},
+		{"name": "spine", "at": Vector3(SkatePark.SPINE.x + 14, 0.35, SkatePark.SPINE.z), "dir": Vector3.LEFT, "speed": 0.0,
+			"input": func(t, _b): return Vector3(1.0 if t < 1.5 else 0.0, 0, 0)},
+		{"name": "score_360", "at": Vector3(0, 0.35, 0), "dir": Vector3.FORWARD, "speed": 0.0,
+			"input": func(t, _b): return Vector3(1.0 if t < 2.4 else 0.0, 1.0 if t > 2.25 and t < 2.25 + TAU / SkateBoard.SPIN_RATE else 0.0, 1.0 if t > 1.85 and t < 2.2 else 0.0)},
+		# --- pass 4 (Riders study): lip timing, ranks, push tiers, FLOW + boost ---
+		{"name": "lip_perfect", "at": Vector3(0, 0.35, 0), "dir": Vector3.FORWARD, "speed": 0.0,
+			"input": func(t, b): return Vector3(1.0 if t < 1.8 else 0.0, 0, 1.0 if t > 1.0 and _lz(b) > SkatePark.KICKER.z - SkatePark.KICKER_L + RADIUS_LIP + b.speed() * 0.03 else 0.0)},
+		{"name": "lip_too_early", "at": Vector3(0, 0.35, 0), "dir": Vector3.FORWARD, "speed": 0.0,
+			"input": func(t, b): return Vector3(1.0 if t < 1.8 else 0.0, 0, 1.0 if t > 1.0 and _lz(b) > SkatePark.KICKER.z - 0.3 else 0.0)},
+		{"name": "fastfall", "at": Vector3(-60, 0.35, 0), "dir": Vector3.FORWARD, "speed": 3.0,
+			"input": func(t, b): return Vector3(-1.0 if t > 0.8 and not b.grounded else 0.0, 0, 1.0 if t > 0.3 and t < 0.8 else 0.0)},
+		{"name": "fast_ollie", "at": Vector3(-60, 0.35, -80), "dir": Vector3.FORWARD, "speed": 12.0,
+			"input": func(t, _b): return Vector3(0, 0, 1.0 if t > 0.3 and t < 0.8 else 0.0)},
+		{"name": "boost", "at": Vector3(-60, 0.35, -40), "dir": Vector3.FORWARD, "speed": 6.0, "flow": 100.0,
+			"input": func(_t, _b): return Vector3.ZERO, "boost": func(t, _b): return t > 0.5 and t < 0.6},
+		{"name": "boost_empty", "at": Vector3(-60, 0.35, -40), "dir": Vector3.FORWARD, "speed": 6.0, "flow": 20.0,
+			"input": func(_t, _b): return Vector3.ZERO, "boost": func(t, _b): return t > 0.5 and t < 0.6},
+	]
+	for i in specs.size():
+		var sp: Dictionary = specs[i]
+		var lane := Node3D.new()
+		var rows := (specs.size() + LANE_COLS - 1) / LANE_COLS
+		lane.position = Vector3((i % LANE_COLS - LANE_COLS / 2) * LANE, 0, (i / LANE_COLS - rows / 2) * LANE)
+		add_child(lane)
+		var layout := SkatePark.build(lane)
+		var b := SkateBoard.new()
+		lane.add_child(b)
+		for r in layout.rails:                    # grind lines + pads in WORLD coords
+			var wpts := PackedVector3Array()
+			for q in r.pts:
+				wpts.append(q + lane.position)
+			b.rails.append({"name": r.name, "kind": r.kind, "pts": wpts})
+		for pd in layout.pads:
+			b.pads.append({"aabb": AABB(pd.aabb.position + lane.position, pd.aabb.size), "dir": pd.dir, "speed": pd.speed})
+		if sp.get("wall", false):
+			var ws := SkatePark.wall_spot(SkatePark.BIG_HP - Vector3(SkatePark.BIG_HP_FLAT * 0.5, 0, 0), Vector3.LEFT, SkatePark.BIG_HP_R, SkatePark.BIG_HP_DROP_DEG)
+			b.place_on_wall(lane.position + ws.pos, ws.wall_n, ws.dir)
+		else:
+			b.place(lane.position + sp.at, sp.dir, sp.speed)
+		if sp.has("vel"):
+			b.velocity = sp.vel
+		b.flow = sp.get("flow", 0.0)
+		var c := {"name": sp.name, "b": b, "input": sp.input, "t": 0.0, "lands": [], "takeoffs": [],
+			"bails": 0, "peak": -INF, "min_y": INF, "max_speed": 0.0, "xs": [], "zs": [], "start": b.global_position,
+			"lane": lane.position, "grounded_at_end": false, "nose0": -b.board.z, "pops": [], "vel_05": Vector3.ZERO}
+		b.landed.connect(func(clean, info): c.lands.append({"clean": clean, "info": info, "t": c.t, "pos": b.global_position - lane.position}))
+		b.took_off.connect(func(vert): c.takeoffs.append({"vert": vert, "t": c.t, "pos": b.global_position - lane.position}))
+		b.bailed.connect(func(): c.bails += 1)
+		b.popped.connect(func(late): c.pops.append({"late": late, "t": c.t, "grounded_before": b.grounded, "grinding": b.grinding}))
+		c.lips = []
+		b.lip_popped.connect(func(g, q): c.lips.append({"grade": g, "q": q, "t": c.t}))
+		c.boost = sp.get("boost", func(_t, _b): return false)
+		c.grinds = []
+		c.grind_starts = []
+		b.grind_started.connect(func(kind, rname): c.grind_starts.append({"kind": kind, "name": rname, "t": c.t, "v": b.velocity}))
+		b.grind_ended.connect(func(info):
+			info.v = b.velocity
+			info.t_end = c.t
+			c.grinds.append(info))
+		c.score = SkateScore.new()
+		c.score.attach(b)
+		c.lost = []
+		c.score.lost.connect(func(names): c.lost.append(names))
+		cases.append(c)
+	_run.call_deferred()
+
+func _physics_process(dt: float) -> void:
+	for c in cases:
+		var b: SkateBoard = c.b
+		c.score.tick(dt, b)
+		var inp: Vector3 = c.input.call(c.t, b)
+		b.in_push = inp.x
+		b.in_turn = inp.y
+		b.in_jump = inp.z > 0.5
+		b.in_boost = c.boost.call(c.t, b)
+		c.t += dt
+		c.peak = maxf(c.peak, b.global_position.y)
+		if c.t > SIM_TIME - 4.0:
+			c["late_peak"] = maxf(c.get("late_peak", -INF), b.global_position.y)
+		c.min_y = minf(c.min_y, b.global_position.y)
+		if c.t < 3.2:
+			c.max_speed = maxf(c.max_speed, b.speed())
+		if c.t <= 1.05:
+			c["speed_1s"] = b.speed()
+		if c.t <= 0.5:
+			c.vel_05 = b.velocity
+		if not c.has("speed_after_land") and c.lands.any(func(x): return x.info.air > 0.2):
+			c["speed_after_land"] = b.speed()
+		c.xs.append(b.global_position.x - c.lane.x)
+		c.zs.append(b.global_position.z - c.lane.z)
+
+## Local z of a board in its lane.
+func _lz(b: SkateBoard) -> float:
+	return b.global_position.z - b.get_parent().global_position.z
+
+## How many grinds this board finished (for input scripts).
+func c_ended(b: SkateBoard) -> int:
+	for c in cases:
+		if c.b == b:
+			return c.grinds.size()
+	return 0
+
+## Rail approach: push, hold the ollie, release once local z < pop_z; spin `spin` rad in the
+## air; balance (or not) on the line; `pop_mid` = ollie off the line after 0.8 s of grind.
+func _rail_run(t: float, b: SkateBoard, pop_z: float, bal: bool, spin: float, pop_mid: bool) -> Vector3:
+	if b.grinding:
+		var j := 1.0 if pop_mid and b.grind_time < 0.8 else 0.0
+		return Vector3(0, SkateTestScene.balance_input(b) if bal else 0.0, j)
+	var turn := 1.0 if spin > 0.0 and not b.grounded and t > 0.5 and b.air_time < spin / SkateBoard.SPIN_RATE and c_ended(b) == 0 else 0.0
+	var jump := 1.0 if t > 0.4 and _lz(b) > pop_z and t < 4.0 and b.grounded else 0.0
+	return Vector3(1.0 if t < 1.6 else 0.0, turn, jump)
+
+func _run() -> void:
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	await get_tree().create_timer(SIM_TIME, true, true).timeout
+	for c in cases:
+		c.grounded_at_end = c.b.grounded
+	_checks()
+	print("SKATE TEST: %d passed, %d failed" % [passed, failed])
+	get_tree().quit(1 if failed > 0 else 0)
+
+func _case(name: String) -> Dictionary:
+	for c in cases:
+		if c.name == name:
+			return c
+	return {}
+
+func check(ok: bool, what: String) -> void:
+	if ok:
+		passed += 1
+	else:
+		failed += 1
+		print("FAIL: ", what)
+
+func _first_land(c: Dictionary) -> Dictionary:
+	for l in c.lands:
+		if l.info.air > 0.2:
+			return l
+	return {}
+
+func _checks() -> void:
+	var c := _case("flat_ollie")
+	var l := _first_land(c)
+	print("flat_ollie: peak %.2f m, land %s" % [c.peak - c.start.y, str(l.get("info", {}))])
+	check(c.peak - c.start.y > 1.1, "a charged ollie on the flat clears 1.1 m (exaggerated)")
+	check(c.peak - c.start.y < 2.6, "a flat ollie stays under 2.6 m (slightly, not wildly, exaggerated)")
+	check(not l.is_empty() and l.clean, "a flat ollie lands clean")
+	check(c.grounded_at_end and c.bails == 0, "after the ollie the board rolls on")
+
+	c = _case("push_max")
+	print("push_max: max speed %.2f" % c.max_speed)
+	check(c.max_speed > SkateBoard.PUSH_MAX - 0.5 and c.max_speed < SkateBoard.PUSH_MAX + 0.6, "pushing tops out at PUSH_MAX on the flat")
+
+	c = _case("kicker")
+	l = _first_land(c)
+	print("kicker: takeoffs %s  land %s" % [str(c.takeoffs.map(func(x): return x.pos)), str(l.get("info", {}))])
+	check(not c.takeoffs.is_empty(), "the kicker launches the board")
+	check(not l.is_empty() and l.info.air > 0.5, "kicker air time over 0.5 s")
+	check(not l.is_empty() and l.clean, "kicker air lands clean with no input")
+	check(not l.is_empty() and l.pos.z < SkatePark.KICKER.z - SkatePark.KICKER_L - 2.0, "the board lands well past the kicker lip")
+
+	c = _case("gap")
+	l = _first_land(c)
+	print("gap: takeoffs %s lands %s min_y %.2f max speed %.1f peak %.2f end %s" % [str(c.takeoffs.map(func(x): return x.pos)), str(c.lands.map(func(x): return [x.pos, x.info.air, x.clean])), c.min_y, c.max_speed, c.peak, str(c.b.global_position)])
+	var land_start := SkatePark.GAP_LAUNCH_Z - SkatePark.GAP_L - SkatePark.GAP
+	check(not l.is_empty() and l.pos.z < land_start + 0.2, "full push clears the gap")
+	check(not l.is_empty() and l.pos.y > 0.4, "the gap landing is on the landing ramp, not the floor")
+	check(not l.is_empty() and l.clean, "the gap landing is clean")
+	check(c.min_y > 0.2, "the board never drops into the gap")
+
+	c = _case("quarter")
+	var vert_t: Array = c.takeoffs.filter(func(x): return x.vert)
+	l = _first_land(c)
+	print("quarter: peak %.2f (lip %.2f) takeoffs %d vert %d land %s" % [c.peak, SkatePark.QP_R * (1.0 - cos(deg_to_rad(SkatePark.QP_DEG))), c.takeoffs.size(), vert_t.size(), str(l.get("info", {}))])
+	check(vert_t.size() >= 1, "the quarter pipe gives a VERT air")
+	check(c.peak > SkatePark.QP_R * (1.0 - cos(deg_to_rad(SkatePark.QP_DEG))) + 0.5, "vert air clears the lip by 0.5 m")
+	check(not l.is_empty() and l.clean, "vert air lands back on the ramp clean")
+	check(c.zs[-1] > SkatePark.NORTH_QP_Z + 6.0 and c.grounded_at_end, "after the vert air the board rides back out (fakie)")
+	check(c.bails == 0, "no bail on the quarter pipe")
+
+	c = _case("halfpipe")
+	var crossings := 0
+	for i in range(1, c.xs.size()):
+		if signf(c.xs[i] - SkatePark.HP_X) != signf(c.xs[i - 1] - SkatePark.HP_X):
+			crossings += 1
+	print("halfpipe: crossings %d, bails %d, peak %.2f, x range %.1f..%.1f" % [crossings, c.bails, c.peak, c.xs.min(), c.xs.max()])
+	check(crossings >= 3, "the half pipe swings the board back and forth (3+ crossings)")
+	check(c.bails == 0, "no bail in the half pipe with no input")
+	check(c.xs.min() > SkatePark.HP_X - 12.0 and c.xs.max() < SkatePark.HP_X + 12.0, "the board stays inside the half pipe")
+
+	c = _case("spin180")
+	l = _first_land(c)
+	print("spin180: land %s" % str(l.get("info", {})))
+	check(not l.is_empty() and l.info.spin == 180, "a held spin counts as a 180")
+	check(not l.is_empty() and l.clean, "a 180 lands clean (fakie)")
+	check(not l.is_empty() and l.info.grade != "SKETCHY", "air line control does not spoil a full-input spin (board turns with the line)")
+	check(c.b.fakie or c.b.speed() < 0.5, "after a 180 the board rolls fakie")
+
+	c = _case("sideways_bail")
+	print("sideways_bail: bails %d, lands %s" % [c.bails, str(c.lands.map(func(x): return x.clean))])
+	check(c.bails == 1, "landing 90 deg sideways is a bail")
+	check(c.grounded_at_end and c.b.bail_t <= 0.0, "after the bail the board is back up and grounded")
+
+	var twin := _case("halfpipe_twin")
+	var saves := 0
+	for cc in cases:
+		saves += (cc.b as SkateBoard).seam_saves
+	print("halfpipe_twin: end x %.3f vs %.3f  (seam saves, all lanes: %d)" % [twin.xs[-1], _case("halfpipe").xs[-1], saves])
+	check(absf(twin.xs[240] - _case("halfpipe").xs[240]) < 0.01, "the same run in another lane: identical for 4 s (no position-dependent physics)")
+	check(absf(twin.xs[-1] - _case("halfpipe").xs[-1]) < 1.0, "... and within 1 m after 9 s (swings grow tiny float differences; 4 m before the seam guard)")
+	var hp_peak: float = _case("halfpipe").late_peak
+	c = _case("pump_timed")
+	print("pump_timed: late peak %.2f vs no input %.2f" % [c.late_peak, hp_peak])
+	check(c.late_peak > hp_peak + 0.5, "pumping on the way down builds height in the half pipe")
+	c = _case("pump_wrong")
+	print("pump_wrong: late peak %.2f vs no input %.2f" % [c.late_peak, hp_peak])
+	check(c.late_peak < hp_peak + 0.1, "holding push on the way UP adds nothing (pump needs timing)")
+
+	var kick_peak: float = _case("kicker").peak
+	c = _case("late_pop")
+	print("late_pop: pops %s peak %.2f vs kicker %.2f" % [str(c.pops), c.peak, kick_peak])
+	check(c.pops.size() >= 1 and c.pops[0].late, "releasing just after the lip = a late (coyote) pop")
+	check(c.peak > kick_peak + 0.8, "a late pop off the kicker goes higher than no pop")
+
+	c = _case("buffer")
+	print("buffer: pops %s lands %s" % [str(c.pops), str(c.lands.map(func(x): return [x.t, x.info.grade]))])
+	check(c.pops.size() >= 2, "an early release before the landing pops on the landing (buffer)")
+
+	c = _case("sketchy")
+	l = _first_land(c)
+	print("sketchy: land %s speed after %.2f" % [str(l.get("info", {})), c.b.speed()])
+	check(not l.is_empty() and l.clean and l.info.grade == "SKETCHY", "a 40 deg off landing is clean but SKETCHY")
+	check(c.b.speed() < 8.0 * SkateBoard.SKETCHY_KEEP + 0.3, "SKETCHY costs speed")
+	check(_case("flat_ollie").lands.any(func(x): return x.info.grade == "PERFECT"), "a straight flat ollie lands PERFECT")
+
+	c = _case("air_carve")
+	var h0: Vector3 = Vector3(c.vel_05.x, 0, c.vel_05.z)
+	var turned_air := rad_to_deg(Vector3.FORWARD.angle_to(h0))
+	print("air_carve: line bent %.1f deg" % turned_air)
+	check(turned_air > 10.0 and turned_air < 40.0, "turn in the air bends the line 10-40 deg in 0.5 s")
+
+	var far := 0.0
+	for cc in cases:
+		var bb: SkateBoard = cc.b
+		far = maxf(far, bb.render_pos().distance_to(bb.global_position))
+	print("render offset max %.3f" % far)
+	check(far < 0.6, "the drawn skater stays within one tick of the body (interpolation)")
+	check((_case("kicker").b as SkateBoard).get_node("Visual").top_level, "the visual is top level (drawn interpolated)")
+
+	_checks_pass3()
+	_checks_pass4()
+	_checks_arcs()
+
+	c = _case("carve")
+	var nose: Vector3 = -(c.b as SkateBoard).board.z
+	var turned := rad_to_deg(c.nose0.signed_angle_to(nose, Vector3.UP))
+	print("carve: turned %.1f deg, speed after 1 s %.2f" % [turned, c.speed_1s])
+	check(turned < -90.0 and turned > -180.0, "one second of right carve turns 90-180 deg to the right")
+	check(c.speed_1s > 7.0, "a 1 s carve keeps most of the speed (8 -> over 7 m/s)")
+
+func _checks_pass3() -> void:
+	var c := _case("grind_flat")
+	print("grind_flat: starts %s grinds %s score %d lands %s" % [str(c.grind_starts.map(func(x): return [x.kind, x.name])), str(c.grinds.map(func(x): return [x.kind, snappedf(x.dist, 0.1), x.bailed])), c.score.score, str(c.lands.map(func(x): return [snappedf(x.t, 0.01), x.info.grade]))])
+	check(c.grind_starts.size() >= 1 and c.grind_starts[0].name == "FLAT RAIL" and c.grind_starts[0].kind == "50-50", "an ollie onto the flat rail locks a 50-50")
+	check(c.grinds.size() >= 1 and not c.grinds[0].bailed and c.grinds[0].dist > 25.0, "with balance input the 50-50 rides the whole rail (> 25 m)")
+	check(c.lands.any(func(x): return x.t > 2.0 and x.clean), "after the rail end the board lands clean")
+	check(c.score.score > 0, "a grind + landing banks a score")
+	check(c.bails == 0, "no bail on the flat rail with balance")
+
+	c = _case("grind_nobal")
+	print("grind_nobal: grinds %s bails %d" % [str(c.grinds.map(func(x): return [snappedf(x.time, 0.01), x.bailed])), c.bails])
+	check(c.grinds.size() >= 1 and c.grinds[0].bailed, "no balance input = the grind falls off (bail)")
+
+	c = _case("boardslide")
+	print("boardslide: starts %s" % str(c.grind_starts.map(func(x): return x.kind)))
+	check(c.grind_starts.size() >= 1 and c.grind_starts[0].kind == "BOARDSLIDE", "a 90 deg board onto the rail = BOARDSLIDE")
+	check(c.grinds.size() >= 1 and not c.grinds[0].bailed, "a balanced boardslide rides out")
+
+	c = _case("rail_pop")
+	print("rail_pop: pops %s grinds %s" % [str(c.pops), str(c.grinds.map(func(x): return snappedf(x.dist, 0.1)))])
+	check(c.grinds.size() >= 1 and c.pops.any(func(x): return absf(x.t - c.grinds[0].t_end) < 0.02), "an ollie mid-grind pops off the line")
+	check(c.grinds.size() >= 1 and c.grinds[0].dist < 20.0 and not c.grinds[0].bailed, "the pop ends the grind early, no bail")
+
+	c = _case("combo_lost")
+	print("combo_lost: lost %s bails %d score %d" % [str(c.lost), c.bails, c.score.score])
+	check(c.bails >= 1 and c.lost.size() >= 1 and "50-50" in c.lost[0], "grind, then a sideways landing = bail, the combo is LOST")
+	check(c.score.score == 0, "a lost combo banks nothing")
+
+	c = _case("kink")
+	print("kink: max speed %.1f starts %s grinds %s" % [c.max_speed, str(c.grind_starts.map(func(x): return x.name)), str(c.grinds.map(func(x): return [snappedf(x.dist, 0.1), x.bailed]))])
+	check(c.max_speed > 15.0, "the boost pad pushes the speed past 15 m/s")
+	check(c.grinds.size() >= 1 and c.grinds[0].name == "KINK RAIL" and c.grinds[0].dist > 25.0 and not c.grinds[0].bailed, "the kink rail carries over both kinks (> 25 m)")
+
+	c = _case("curve")
+	var cv := 0.0
+	if c.grinds.size() >= 1 and c.grind_starts.size() >= 1:
+		var v0: Vector3 = c.grind_starts[0].v
+		var v1: Vector3 = c.grinds[0].v
+		cv = rad_to_deg(Vector3(v0.x, 0, v0.z).angle_to(Vector3(v1.x, 0, v1.z)))
+	print("curve: grinds %s turned %.0f deg" % [str(c.grinds.map(func(x): return [x.name, snappedf(x.dist, 0.1), x.bailed])), cv])
+	check(c.grinds.size() >= 1 and c.grinds[0].name == "CURVE RAIL" and c.grinds[0].dist > 35.0, "the curved rail grinds most of the half circle (> 35 m)")
+	check(cv > 150.0, "the curved rail turns the board round (> 150 deg)")
+
+	c = _case("ledge")
+	print("ledge: starts %s grinds %s" % [str(c.grind_starts.map(func(x): return [x.kind, x.name])), str(c.grinds.map(func(x): return snappedf(x.dist, 0.1)))])
+	check(c.grind_starts.size() >= 1 and c.grind_starts[0].name == "LEDGE", "an ollie onto the ledge grinds its edge")
+
+	c = _case("high_rail")
+	print("high_rail: takeoffs %s starts %s grinds %s" % [str(c.takeoffs.map(func(x): return x.pos)), str(c.grind_starts.map(func(x): return x.name)), str(c.grinds.map(func(x): return [snappedf(x.dist, 0.1), x.bailed]))])
+	check(c.grind_starts.size() >= 1 and c.grind_starts[0].name == "HIGH RAIL", "the kicker launches the board onto the 1.6 m rail (no ollie)")
+
+	c = _case("mega")
+	var ml := {}
+	var kick_t := INF
+	for tk in c.takeoffs:
+		if tk.pos.z < SkatePark.MEGA_KICK_Z:
+			kick_t = minf(kick_t, tk.t)
+	for ld in c.lands:
+		if ld.t > kick_t:
+			ml = ld
+			break
+	var mgap_end := SkatePark.MEGA_KICK_Z - SkatePark.MEGA_KICK_L - SkatePark.MEGA_GAP
+	print("mega: takeoffs %s land %s at %s max speed %.1f" % [str(c.takeoffs.map(func(x): return x.pos.snapped(Vector3.ONE * 0.1))), str(ml.get("info", {})), str(ml.get("pos", "")), c.max_speed])
+	check(not ml.is_empty() and ml.info.air > 1.5, "the mega ramp gives over 1.5 s of air")
+	check(not ml.is_empty() and ml.pos.z < mgap_end and ml.pos.y > 0.4, "the mega jump clears the gap onto the landing ramp")
+	check(not ml.is_empty() and ml.clean, "the mega landing is clean")
+	check(not ml.is_empty() and ml.info.height > 3.5, "mega air: over 3.5 m above the lip (exaggerated)")
+
+	c = _case("bigpipe")
+	var lip := SkatePark.BIG_HP_R * (1.0 - cos(deg_to_rad(SkatePark.BIG_HP_DEG)))
+	var verts: Array = c.takeoffs.filter(func(x): return x.vert)
+	print("bigpipe: vert airs %d peak %.2f (lip %.2f) bails %d" % [verts.size(), c.peak, lip, c.bails])
+	check(verts.size() >= 2, "the big half pipe gives vert airs on both walls")
+	check(c.peak > lip + 2.5, "pumped big pipe airs go 2.5 m over the lip (exaggerated)")
+	check(c.bails == 0, "no bail in the big pipe")
+
+	c = _case("spine")
+	var sl := _first_land(c)
+	print("spine: x %.1f..%.1f takeoffs %s land %s" % [c.xs.min(), c.xs.max(), str(c.takeoffs.map(func(x): return [x.vert, x.pos.snapped(Vector3.ONE * 0.1)])), str(sl.get("info", {}))])
+	check(c.xs.min() < SkatePark.SPINE.x - 2.0, "the board transfers over the spine")
+	check(not sl.is_empty() and sl.clean and not sl.info.vert, "the spine transfer is a clean (not vert) air")
+
+	c = _case("score_360")
+	print("score_360: score %d" % c.score.score)
+	check(c.score.score >= 300, "a kicker 360 banks a score")
+
+
+func _checks_pass4() -> void:
+	var kick_pk: float = _case("kicker").peak
+	var c := _case("lip_perfect")
+	var lp := _first_land(c)
+	print("lip_perfect: lips %s peak %.2f (kicker %.2f, late pop %.2f) land %s speed after %.2f" % [str(c.lips), c.peak, kick_pk, _case("late_pop").peak, str(lp.get("info", {})), c.b.speed()])
+	check(c.lips.size() == 1 and c.lips[0].grade == "PERFECT", "a release just before the kicker lip waits for it = PERFECT POP")
+	check(c.peak > _case("late_pop").peak + 0.2, "a PERFECT lip pop goes higher than a late pop")
+	check(not lp.is_empty() and lp.clean and SkateBoard.RANKS.find(lp.info.rank) >= 3, "a PERFECT lip pop lands rank A+ or better")
+	check(not lp.is_empty() and c.speed_after_land >= SkateBoard.RANK_SPEED[SkateBoard.RANKS.find(lp.info.rank)] - 0.3, "the rank sets the minimum exit speed")
+	check(c.b.flow > 0.0, "a ranked landing fills FLOW")
+
+	c = _case("lip_too_early")
+	print("lip_too_early: lips %s pops %d peak %.2f" % [str(c.lips), c.pops.size(), c.peak])
+	check(c.lips.is_empty() and c.pops.size() >= 1, "a release far below the lip times out = a plain ramp ollie, no lip pop")
+	check(c.peak < _case("lip_perfect").peak - 0.3, "too early pops lower than a PERFECT lip pop")
+
+	c = _case("late_pop")
+	print("late_pop: lips %s" % str(c.lips))
+	check(c.lips.size() == 1 and c.lips[0].grade != "PERFECT", "a coyote pop after the lip is a timed lip pop, not PERFECT")
+
+	var flat_l := _first_land(_case("flat_ollie"))
+	check(not flat_l.is_empty() and SkateBoard.RANKS.find(flat_l.info.rank) <= 1, "a plain flat ollie ranks C or B (no free speed)")
+	check(SkateBoard.rank_of({"air": 1.0, "height": 2.0, "spin": 720, "grade": "SKETCHY", "lip": 1.0}) == 0, "SKETCHY = rank C")
+	check(SkateBoard.rank_of({"air": 2.5, "height": 5.0, "spin": 360, "grade": "PERFECT", "lip": 1.0}) == 6, "a long PERFECT lip-popped 360 = rank X")
+
+	check(SkateBoard.push_accel(1.0) > SkateBoard.push_accel(6.0) and SkateBoard.push_accel(6.0) > SkateBoard.push_accel(10.0), "push tiers: hard from a stand, a creep near the top")
+	check(SkateBoard.push_accel(SkateBoard.PUSH_MAX) == 0.0, "no push past PUSH_MAX")
+	print("push_max: speed at 1 s %.2f" % _case("push_max").speed_1s)
+	check(_case("push_max").speed_1s > 9.0, "tiered push: over 9 m/s after 1 s from a stand")
+
+	c = _case("boost")
+	print("boost: max speed %.2f flow %.1f" % [c.max_speed, c.b.flow])
+	check(c.max_speed > SkateBoard.BOOST_SPEED - 1.5, "a FLOW boost dashes to near BOOST_SPEED")
+	check(absf(c.b.flow - (100.0 - SkateBoard.BOOST_COST)) < 0.01, "a boost spends BOOST_COST")
+	c = _case("boost_empty")
+	print("boost_empty: max speed %.2f" % c.max_speed)
+	check(c.max_speed < 6.5 and c.b.flow == 20.0, "under BOOST_COST: no boost")
+
+	check(_case("grind_flat").b.flow > 0.0, "a grind fills FLOW")
+	print("sideways_bail: flow %.1f" % _case("sideways_bail").b.flow)
+	check(absf(_case("sideways_bail").b.flow - 40.0) < 0.01, "a bail halves FLOW")
+
+
+func _checks_arcs() -> void:
+	var fl := _first_land(_case("flat_ollie"))
+	var ff := _first_land(_case("fastfall"))
+	var fo := _first_land(_case("fast_ollie"))
+	print("arcs: flat ollie %s | fast fall %s | fast ollie %s" % [str(fl.get("info", {})), str(ff.get("info", {})), str(fo.get("info", {}))])
+	check(SkateBoard.hang_for(2.0) > SkateBoard.hang_for(12.0) and SkateBoard.hang_for(30.0) == SkateBoard.HANG_FAST, "the apex hang is set by take-off speed (fast = floatier)")
+	check(not ff.is_empty() and not fl.is_empty() and ff.info.air < fl.info.air - 0.2, "brake held in the air = FAST FALL: a shorter air")
+	check(not ff.is_empty() and ff.clean, "a fast fall still lands clean")
+	check(not fo.is_empty() and not fl.is_empty() and fo.info.air > fl.info.air + 0.1, "the same ollie at 12 m/s hangs longer than at 3 m/s")

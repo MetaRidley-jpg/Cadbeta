@@ -34,6 +34,7 @@ Read this first. Then `docs/build-log.md` (what was built, slice by slice) and `
 - `scripts/sfx.gd` — autoload `Sfx`. Sounds in `audio/sfx/` (from `tools/make_sfx.py`; append new sounds at the END).
 - `scripts/cards/` — blackjack, hold'em, the 3D card room (`card_room_view.gd`, batched drawing).
 - `scripts/dogfight/` — `df_game.gd` (rules, waves, boss, rings, cyan laser, demos), `df_plane.gd`, `df_render.gd` (software Mode-7 + sprite stacks, 1/3 res), `df_replay.gd` (KO replay + director), `df_rings.gd`, `df_dragon.gd` (zone 4 boss), `df_ko_badge.gd` (KO combo badge; art from `tools/ui/make_ko_logo_v3.py`), `df_lockon.gd` (`DfLockOn`: the LOCK-ON SWEEP, hold the laser = sweep + numbered locks, let go = ONE beam that chains lock to lock, markers = 2 turning wireframe cubes; 5 s cap, cyan none; `docs/lock-on.md`), `df_cards.gd` + `df_card_pick.gd` (T's green cards: the portal reward, `docs/green-cards.md`), `df_segment.gd` (40 s linear segment LEVELS, built off the map; `docs/linear-segments.md`), `df_shell.gd` + `df_records.gd` (title, menus, pause, run end, the SCORE RANKING board; `docs/shell.md`), `df_pix_text.gd` (`DfPixText`: big slanted banded pixel text, cached textures), `df_weather.gd`, `df_world.gd`, `df_fx.gd`, `df_koi.gd`, `df_controls.gd`, `df_super.gdshader`, `df_prof.gd` (profiler: `--dfprof` or `?prof` on web).
+- `scripts/skate/` — the SKATE PHYSICS TEST (separate scene `scenes/skate_test.tscn`, `--skate` / `?skate`): `skate_board.gd` (`SkateBoard`: sphere body, capsule visual, all knobs), `skate_park.gd` (`SkatePark`: CSG ramps, rails, pads, spots), `skate_score.gd` (`SkateScore`: tricks + combo + rank multiplier), `skate_test.gd` (`SkateTestScene`: scene, camera, HUD, balance bar, phone stick). Demos `--skdemo[=rails|mega|bigpipe]`, `--skspot=N`, `--skflow=N`. Pass 4 (Riders study): lip pop timing, ranks C..X (min exit speed), FLOW + BOOST. `docs/skate-test.md`.
 - `art/baked/*` — pre-baked sprite atlases (PNG + JSON). Rebuild with `bash tools/bake_sprites.sh` after any change to `art/stacks/*` or a code sprite model. Detail: `docs/dogfight-performance.md`.
 - `data/*.json` — dialogue, buildings, costumes, managers, card_table lines. `art/stacks/*` — pixel-stack sprites. `art/fx/*` — explosion sheets.
 - `tools/forma/` — Forma (outside GPL tool, NOT vendored) OBJ -> art/stacks strip converter + its test + example models (`examples/world/`: ring, portal plinth, palm_lean, spire_rock are IN the game); `tests/stack_preview.tscn` = stack turnarounds through the game baker; `tests/world_shots.tscn` = fixed-pose full frames per world prop (`--shotdir=/abs`; `--flyby` + `--write-movie` = a fly-in video), for before / after art checks (`docs/forma-experiment.md`).
@@ -43,14 +44,14 @@ Read this first. Then `docs/build-log.md` (what was built, slice by slice) and `
 `bash tools/setup_godot.sh` — installs Godot 4.7.2 + web templates + xvfb / rsvg / ffmpeg / Pillow, then imports. In a Claude Code cloud session it runs by itself (SessionStart hook in `.claude/settings.json`), without the web templates (~1 GB; only a local web export needs them). If `godot` is not found after it ran, use `~/godot/godot` or `export PATH="$HOME/.local/bin:$PATH"`.
 
 ## Tests (run before every push)
-**One command: `bash tools/run_tests.sh`** — runs all 9 suites in parallel (~20 s), prints a PASS/FAIL table, exits 1 on any failure. Logs: `build/test-logs/<name>.log`. Pick suites: `bash tools/run_tests.sh rules df`. CI gate only: `CI=1 bash tools/run_tests.sh`. Timings: `SERIAL=1`. A broken suite is killed after 120 s.
+**One command: `bash tools/run_tests.sh`** — runs all 10 suites in parallel (~20 s), prints a PASS/FAIL table, exits 1 on any failure. Logs: `build/test-logs/<name>.log`. Pick suites: `bash tools/run_tests.sh rules df`. CI gate only: `CI=1 bash tools/run_tests.sh`. Timings: `SERIAL=1`. A broken suite is killed after 120 s.
 
 Suites (name: scene, about how many checks). A pass prints `N passed, 0 failed` (ui: `ALL PASSED`).
-`rules` test_runner 366 · `df` dogfight_test 535 · `touch` touch_test 27 · `ui` ui_smoke · `cards` cards_test 57 · `pool` pool_test 19 · `chal` challenges_test 116 · `holdem` holdem_test 54 (seeded: the same hands every run) · `shell` shell_test 155.
+`rules` test_runner 366 · `df` dogfight_test 535 · `touch` touch_test 27 · `ui` ui_smoke · `cards` cards_test 57 · `pool` pool_test 19 · `chal` challenges_test 116 · `holdem` holdem_test 54 (seeded: the same hands every run) · `shell` shell_test 155 · `skate` skate_test 93 (real-time physics, ~10 s).
 - To add a suite: add one line to `SUITES` in `tools/run_tests.sh`.
 - cards_test prints one harmless "Drawing is only allowed inside _draw" error: the test times `_draw_room()` directly.
 - One suite by hand: `godot --headless --path . res://tests/<scene>.tscn --quit-after 30000 -- --fresh`.
-- `tests/holdem_stress.tscn` is optional and slow. CI gate (`.github/workflows/web.yml`): `CI=1 bash tools/run_tests.sh` (rules + df + touch + shell).
+- `tests/holdem_stress.tscn` is optional and slow. CI gate (`.github/workflows/web.yml`): `CI=1 bash tools/run_tests.sh` (rules + df + touch + shell + skate).
 
 ## Record screenshots / video
 ```
@@ -107,6 +108,7 @@ Useful ARGS:
 - **Touch buttons are DRAWN on the pixel HUD (`DfControlsView`) but take taps on `DfControls`:** the view must draw at DfControls' offset (the notch moves DfControls in). Without it every button drew one notch width off its tap area on iPhone ("the buttons are mismapped"). Check taps vs drawn circles with `--safel=120`.
 - **Rings are PRISMS** (`DfRender.RING_GEM`, T 2026-12-06): 12 screen-space prism gems per ring, queued as `rgem` items; the hit test is still the DfRings circle. `RING_GEM` false = the torus sprite.
 - **The title MONTAGE (`DfShell.MONTAGE`, T 2026-12-06):** clips skip in by sim ticks (`DfGame.attract_clip`); their `at` times fit today's demos: change a demo, re-check its clip frames. Attract worlds reuse a cached map (`DfWorld._map_cache`, one entry): never mutate `map_img` outside `carve()` (it marks the cache dirty).
+- **Skate test lanes:** keep test lanes near the origin; lanes 2 km out caught mesh seams the in-game park (at the origin) never sees.
 - **Draw call count:** the card room crashed iPhone Safari at ~14k draw calls; batch with `RenderingServer.canvas_item_add_triangle_array`.
 
 ## Open work (see docs/todo.md)

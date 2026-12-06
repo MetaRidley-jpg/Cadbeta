@@ -70,6 +70,9 @@ jobs:
           ~/godot/godot --headless --path . --export-release "Web" build/web/index.html
           ls -la build/web
           test -f build/web/index.wasm
+          # the skate test link: .../Cadbeta/skate/ opens the same build with ?skate
+          mkdir -p build/web/skate
+          cp tools/web/skate/index.html build/web/skate/index.html
 
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
