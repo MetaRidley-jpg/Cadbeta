@@ -9,6 +9,11 @@ A separate test scene. It does not touch the dogfight or the tycoon. Code: `scri
 - Phone (web): https://metaridley-jpg.github.io/Cadbeta/?skate
 - Recording: `--skate --skdemo` (push, ollie at the kicker lip + 360, then the north quarter pipe). Start spot: `--skat=x,z --skyaw=DEG` (0 = north).
 
+## Web link
+T (2026-12-06): "Can it be a different link on the same thing"
+- https://metaridley-jpg.github.io/Cadbeta/skate/ = the same web build, opened as the skate test. The main link still opens the dogfight.
+- How: `tools/web/skate/index.html` redirects to `../?skate`; the web workflow copies it to `build/web/skate/`. Live only after the branch is merged to `main`.
+
 ## Controls
 - PC: W / UP push (on a slope = PUMP), S / DOWN brake, A D / LEFT RIGHT carve (ground) or spin (air), SPACE hold = crouch, release = ollie (the hold charges it; release on the way up a ramp = a timed LIP POP), SHIFT / E boost (spends FLOW), S / DOWN in the air = FAST FALL, R reset.
 - Phone: left half = floating thumb stick (x = turn, up = push, down = brake). Right half = OLLIE (the ring fills with the charge); BOOST above it (lit when FLOW has a dash). Top right = RESET.

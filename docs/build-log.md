@@ -840,3 +840,7 @@ T (2026-12-06): "Yes sir do not copy code only study and apply I want it to be m
 - Our own rules from the study: apex hang set at take-off by speed (0.7 slow .. 0.35 fast), FAST FALL on brake in the air, lip pop x0.7 .. x1.0 (was up to x1.3), PERFECT window 3 ticks.
 - Heights down: PERFECT lip pop 8.3 -> 6.2 m; flat ollie 1.3 -> 1.1 s.
 - Tests: skate 89 -> 93. All 10 suites pass. Frames checked: PERFECT POP, X RANK 360 (6.5 m, 2.1 s), BOOST.
+
+## Skate web link (2026-12-06)
+T (2026-12-06): "Can it be a different link on the same thing"
+- `.../Cadbeta/skate/` opens the skate test (a redirect page to `?skate`, copied in by the web workflow). Checked: the redirect lands on `?skate` in Chromium. Live after the merge to main.
