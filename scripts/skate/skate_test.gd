@@ -1,10 +1,13 @@
+class_name SkateTestScene
 extends Control
 ## THE SKATE PHYSICS TEST scene (T 2026-12-05). docs/skate-test.md.
 ## Open: `godot --path . res://scenes/skate_test.tscn`, `--skate` on the main scene, or `?skate`
 ## in the web address. Renders at 1/SHRINK resolution with nearest filter (chunky pixels).
 ## Keys: W / UP push (on a slope = pump), S / DOWN brake, A D / LEFT RIGHT carve + air spin,
-## SPACE hold = crouch, release = ollie, R = reset. Phone: left thumb stick, right OLLIE button.
-## Debug: --skdemo (a scripted run for recordings), --skat=x,z  --skyaw=DEG (start spot).
+## SPACE hold = crouch, release = ollie, R = reset, 1-6 = SPOTS (start, rails, mega ramp, big pipe,
+## spine, gap). Grinding: A D = BALANCE. Phone: left thumb stick, right OLLIE, top right RESET / SPOT.
+## Debug: --skdemo[=rails|mega|bigpipe] (scripted runs for recordings), --skspot=N,
+## --skat=x,z  --skyaw=DEG (start spot).
 
 const SHRINK := 3
 const CAM_BACK := 5.2
@@ -26,6 +29,14 @@ var _start_dir := Vector3.FORWARD
 var _shake := 0.0
 var _dust: CPUParticles3D
 var _cam_target := Vector3.ZERO
+var _demo_kind := ""
+var layout: Dictionary
+var score := SkateScore.new()
+var _spot := 0
+var _spot_custom := false
+var _combo_lbl: Label
+var _bal: BalanceBar
+var _keys_was := {}
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -42,9 +53,11 @@ func _ready() -> void:
 	var world := Node3D.new()
 	sv.add_child(world)
 	_build_env(world)
-	SkatePark.build(world)
+	layout = SkatePark.build(world)
 	board = SkateBoard.new()
 	board.auto_step = false
+	board.rails = layout.rails                      # the world sits at the origin: local = world
+	board.pads = layout.pads
 	world.add_child(board)
 	cam = Camera3D.new()
 	cam.fov = FOV_SLOW
@@ -56,18 +69,27 @@ func _ready() -> void:
 	_build_dust(world)
 	board.landed.connect(_on_landed)
 	board.bailed.connect(func(): _popup("BAIL!", Color(1, 0.35, 0.3)))
+	score.attach(board)
+	score.banked.connect(func(pts, _names, mult): _popup("+%d\nX%d COMBO" % [pts, mult], Color(0.45, 1, 0.55)))
+	score.lost.connect(func(_names): _popup("COMBO LOST", Color(1, 0.35, 0.3)))
 
 func _read_args() -> void:
 	for a in OS.get_cmdline_user_args():
-		if a == "--skdemo":
+		if a == "--skdemo" or a.begins_with("--skdemo="):
 			_demo = true
+			_demo_kind = a.trim_prefix("--skdemo").trim_prefix("=")
+			_spot = {"rails": 1, "mega": 2, "bigpipe": 3}.get(_demo_kind, 0)
+		elif a.begins_with("--skspot="):
+			_spot = clampi(int(a.trim_prefix("--skspot=")), 0, 5)
 		elif a.begins_with("--skat="):
 			var p := a.trim_prefix("--skat=").split(",")
 			if p.size() >= 2:
 				_start = Vector3(float(p[0]), 0.35, float(p[1]))
+				_spot_custom = true
 		elif a.begins_with("--skyaw="):
 			var yaw := deg_to_rad(float(a.trim_prefix("--skyaw=")))
 			_start_dir = Vector3(-sin(yaw), 0, -cos(yaw))   # 0 = north (-Z), 90 = west
+			_spot_custom = true
 
 func _build_env(world: Node3D) -> void:
 	var env := Environment.new()
@@ -108,6 +130,23 @@ func _build_hud() -> void:
 	_pop.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_pop.position.y = 150
 	add_child(_pop)
+	_combo_lbl = Label.new()                        # the live combo, bottom centre
+	_combo_lbl.add_theme_font_override("font", DfPix.font())
+	_combo_lbl.add_theme_font_size_override("font_size", DfPix.size(54))
+	_combo_lbl.add_theme_color_override("font_color", Color(1, 0.92, 0.35))
+	_combo_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
+	_combo_lbl.add_theme_constant_override("shadow_offset_x", 3)
+	_combo_lbl.add_theme_constant_override("shadow_offset_y", 3)
+	_combo_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_combo_lbl.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_combo_lbl.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_combo_lbl.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_combo_lbl.position.y -= 150
+	add_child(_combo_lbl)
+	_bal = BalanceBar.new()
+	_bal.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_bal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_bal)
 	var touch_on := Game.is_phone()                 # phones + --phone (PC: keys only)
 	_touch = SkateTouch.new()
 	_touch.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -115,7 +154,7 @@ func _build_hud() -> void:
 	add_child(_touch)
 	if not touch_on:
 		var help := Label.new()
-		help.text = "W PUSH  S BRAKE  A D TURN  SPACE OLLIE  R RESET"
+		help.text = "W PUSH  S BRAKE  A D TURN/BALANCE  SPACE OLLIE  R RESET  1-6 SPOTS"
 		help.add_theme_font_override("font", DfPix.font())
 		help.add_theme_font_size_override("font_size", DfPix.size(54))
 		help.add_theme_color_override("font_color", Color(1, 1, 1, 0.75))
@@ -125,16 +164,24 @@ func _build_hud() -> void:
 		add_child(help)
 
 func _reset() -> void:
-	board.place(_start, _start_dir)
-	_cam_dir = _start_dir
-	cam.global_position = _start - _start_dir * CAM_BACK + Vector3.UP * CAM_UP
+	var sp: Dictionary = layout.spots[_spot]
+	var pos: Vector3 = _start if _spot_custom else sp.pos
+	var dir: Vector3 = _start_dir if _spot_custom else sp.dir
+	if sp.has("wall_n") and not _spot_custom:
+		board.place_on_wall(pos, sp.wall_n, dir)
+	else:
+		board.place(pos, dir, sp.get("speed", 0.0))
+	var hd := Vector3(dir.x, 0, dir.z)
+	_cam_dir = hd.normalized() if hd.length() > 0.1 else Vector3(sp.wall_n.x, 0, sp.wall_n.z).normalized()
+	cam.global_position = pos - _cam_dir * CAM_BACK + Vector3.UP * CAM_UP
 	_cam_target = cam.global_position
-	cam.look_at(_start + Vector3.UP, Vector3.UP)
+	cam.look_at(pos + Vector3.UP, Vector3.UP)
 	_demo_t = 0.0
 
 func _physics_process(dt: float) -> void:
 	_input_to_board(dt)
 	board.step(dt)
+	score.tick(dt, board)
 	_camera_dir(dt)
 
 ## Landing dust: one reused burst of chunky cubes.
@@ -167,6 +214,11 @@ func _build_dust(world: Node3D) -> void:
 func _input_to_board(dt: float) -> void:
 	if Input.is_key_pressed(KEY_R) and not _demo:
 		_reset()
+	for k in 6:                                     # 1-6: spots (on the key press)
+		var down := Input.is_key_pressed(KEY_1 + k)
+		if down and not _keys_was.get(k, false) and not _demo:
+			_go_spot(k)
+		_keys_was[k] = down
 	var push := 0.0
 	var turn := 0.0
 	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
@@ -186,6 +238,9 @@ func _input_to_board(dt: float) -> void:
 		if _touch.reset_hit:
 			_touch.reset_hit = false
 			_reset()
+		if _touch.spot_hit:
+			_touch.spot_hit = false
+			_go_spot((_spot + 1) % layout.spots.size())
 	if _demo:
 		var d := _demo_inputs(dt)
 		push = d.x
@@ -195,10 +250,32 @@ func _input_to_board(dt: float) -> void:
 	board.in_turn = turn
 	board.in_jump = jump
 
+func _go_spot(i: int) -> void:
+	_spot = i
+	_spot_custom = false
+	_reset()
+	_popup(layout.spots[i].name, Color(0.6, 0.85, 1))
+
+## Grind balance autopilot (demos + tests): lean against the balance.
+static func balance_input(b: SkateBoard) -> float:
+	return clampf(b.balance * 3.0 + b.balance_v * 1.0, -1.0, 1.0)
+
 ## --skdemo: push into the kicker with an ollie at the lip + a 360, then a quarter pipe air.
+## =rails: ollie onto the flat rail, balance, pop off the end. =mega: the mega ramp.
+## =bigpipe: drop in on the big half pipe and pump.
 func _demo_inputs(dt: float) -> Vector3:
 	_demo_t += dt
 	var t := _demo_t
+	if _demo_kind == "rails":
+		if board.grinding:
+			return Vector3(0, balance_input(board), 0)
+		var z := board.global_position.z
+		return Vector3(1.0 if t < 1.6 else 0.0, 0, 1.0 if t > 0.4 and z > 2.0 and t < 3.0 else 0.0)
+	if _demo_kind == "mega":
+		var mspin := 1.0 if board.air_time > 0.3 and board.air_time < 0.3 + TAU / SkateBoard.SPIN_RATE and not board.grounded and board.global_position.z < SkatePark.MEGA_KICK_Z else 0.0
+		return Vector3(0, mspin, 0)
+	if _demo_kind == "bigpipe":
+		return Vector3(1.0 if board.grounded and board.velocity.y < -0.3 else 0.0, 0, 0)
 	var push := 1.0 if t < 2.4 or (t > 4.2 and t < 9.5) else 0.0
 	var jump := 1.0 if t > 1.85 and t < 2.2 else 0.0
 	var turn := 1.0 if t > 2.25 and t < 2.25 + TAU / SkateBoard.SPIN_RATE else 0.0
@@ -213,7 +290,7 @@ func _demo_inputs(dt: float) -> Vector3:
 func _camera_dir(dt: float) -> void:
 	var v := board.velocity
 	var h := Vector3(v.x, 0, v.z)
-	if board.grounded and h.length() > 1.0:
+	if (board.grounded or board.grinding) and h.length() > 1.0:
 		_cam_dir = _cam_dir.slerp(h.normalized(), minf(1.0, 4.0 * dt)).normalized()
 	elif board.grounded and h.length() <= 1.0 and v.length() < 0.5:
 		var nose := -board.board.z
@@ -243,6 +320,8 @@ func _process(dt: float) -> void:
 	var state := "GROUND"
 	if board.bail_t > 0.0:
 		state = "BAIL"
+	elif board.grinding:
+		state = board.grind_kind
 	elif not board.grounded:
 		state = "VERT AIR" if board.vert_air else "AIR"
 	elif board.pumping:
@@ -250,9 +329,13 @@ func _process(dt: float) -> void:
 	elif board.fakie:
 		state = "FAKIE"
 	var lines := "%d KM/H  %s" % [roundi(board.speed() * 3.6), state]
-	if not board.grounded and board.bail_t <= 0.0:
+	if not board.grounded and not board.grinding and board.bail_t <= 0.0:
 		lines += "\nAIR %.1fS  %.1fM  %d" % [board.air_time, board.air_peak - board._takeoff_y, roundi(absf(rad_to_deg(board.air_spin)))]
+	lines += "\nSCORE %d" % score.score
 	_hud.text = lines
+	_combo_lbl.text = score.live_text(board)
+	_bal.value = board.balance
+	_bal.visible = board.grinding
 	_pop_t -= dt
 	_pop.modulate.a = clampf(_pop_t * 2.0, 0.0, 1.0)
 
@@ -289,6 +372,7 @@ class SkateTouch extends Control:
 	var jump := false
 	var charge := 0.0
 	var reset_hit := false
+	var spot_hit := false
 	var _stick_id := -1
 	var _stick_o := Vector2.ZERO
 	var _stick_p := Vector2.ZERO
@@ -306,6 +390,8 @@ class SkateTouch extends Control:
 			if e.pressed:
 				if p.x > size.x - 220 and p.y < 160:
 					reset_hit = true
+				elif p.x > size.x - 220 and p.y < 300:
+					spot_hit = true
 				elif p.x < size.x * 0.5 and _stick_id < 0:
 					_stick_id = e.index
 					_stick_o = p
@@ -348,4 +434,29 @@ class SkateTouch extends Control:
 		var fs := DfPix.size(54)
 		var w := f.get_string_size("OLLIE", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		draw_string(f, bc + Vector2(-w * 0.5, fs * 0.35), "OLLIE", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.8))
-		draw_string(f, Vector2(size.x - 200, 90), "RESET", HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(27), Color(1, 1, 1, 0.6))
+		draw_string(f, Vector2(size.x - 200, 90), "RESET", HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(54), Color(1, 1, 1, 0.6))
+		draw_string(f, Vector2(size.x - 200, 230), "SPOT", HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(54), Color(1, 1, 1, 0.6))
+
+## The grind balance meter: a chunky bar, top centre; the marker slides with the lean.
+## Green centre, then yellow, then red at the ends (= bail).
+class BalanceBar extends Control:
+	var value := 0.0
+	const W := 540.0
+	const H := 36.0
+	const CELLS := 15
+
+	func _process(_dt: float) -> void:
+		if visible:
+			queue_redraw()
+
+	func _draw() -> void:
+		var x0 := size.x * 0.5 - W * 0.5
+		var y0 := 330.0
+		var cw := W / CELLS
+		for i in CELLS:
+			var d := absf((i + 0.5) / CELLS - 0.5) * 2.0
+			var c := Color(0.3, 0.85, 0.4) if d < 0.35 else (Color(1, 0.85, 0.25) if d < 0.75 else Color(1, 0.3, 0.25))
+			draw_rect(Rect2(x0 + i * cw + 3, y0, cw - 6, H), c)
+		var mx := x0 + (clampf(value, -1.0, 1.0) * 0.5 + 0.5) * W
+		draw_rect(Rect2(mx - 9, y0 - 18, 18, H + 36), Color(1, 1, 1))
+		draw_rect(Rect2(mx - 3, y0 - 12, 6, H + 24), Color(0.1, 0.1, 0.15))

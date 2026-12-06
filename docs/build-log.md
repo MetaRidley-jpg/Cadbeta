@@ -813,3 +813,11 @@ T (2026-12-05): "Improve"
 - Added: coyote late pop + buffered pop (0.12 s each), PERFECT / CLEAN / SKETCHY landings, air line control, bail tumble, blob shadow, landing dust, camera jolt.
 - Tests: skate 28 -> 41. All 10 suites pass. Frames checked: 360 lands PERFECT, vert air + fakie ride-out, dust, SKETCHY wobble. Detail: `docs/skate-test.md`.
 
+## Skate test pass 3: grinds, items, bigger air (2026-12-06)
+T (2026-12-06): "Next pass more items grind rails interesting things. Jumps and halfpipes more exaggerated"
+- GRINDS: lock magnet, balance meter, 50-50 / FEEBLE / BOARDSLIDE (+ SMITH / LIPSLIDE on ledges), kinks + curves, rail-end launch, ollie off, sparks.
+- Items: flat / kink / curve / high rail, ledge, boost pad, MEGA RAMP (12 m drop-in, 9 m gap), BIG HALF PIPE (r 5.5), SPINE. Spots 1-6 + phone SPOT button. New `SkateScore`: tricks, combo chain, bank / lose.
+- Bigger air: kicker lip x1.35 vertical, vert x1.3, longer hang, pump 10.
+- Fixed: vert landings 30 deg off (deck now matches the wall below), a mesh-seam speed collapse (seam guard), pump leak at the ramp foot (now exactly 0).
+- Tests: skate 41 -> 70. All 10 suites pass. Frames checked: rails demo (50-50, sparks, balance bar), mega demo (4.5 m, 360, combo bank), big pipe demo (vert, PERFECT).
+

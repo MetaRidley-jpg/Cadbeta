@@ -6,8 +6,10 @@ class_name SkatePark
 ##            [ NORTH QUARTER PIPE  z -110 ]
 ##   [BANK x-35]        [kicker x12 z-60]       [ HALF PIPE x 30, runs along X ]
 ##   [GAP: launch x-14 z-30, gap 4 m, landing]  [kicker x0 z-20]
-##                         START (0,0,0)
-##            [ SOUTH QUARTER PIPE  z +20 ]
+##   [MEGA x-100]               START (0,0,0)         [RAIL GARDEN x 55..125]
+##   [SPINE x-50 z30]   [ SOUTH QUARTER PIPE  z +20 ]     [BIG HALF PIPE x 70 z 70]
+##
+## build() returns the LAYOUT (parent-local): "rails" (grind lines), "pads" (boost), "spots" (spawns).
 
 const START := Vector3(0, 0.35, 0)
 const KICKER := Vector3(0, 0, -20)              # foot of the kicker; it rises to -Z
@@ -26,13 +28,40 @@ const HP_X := 30.0                              # half pipe centre (x)
 const HP_Z := -40.0
 const HP_FLAT := 6.0
 
-static func build(parent: Node3D) -> void:
-	var floor_box := CSGBoxWithCollision.make(Vector3(150, 1, 150), Vector3(0, -0.5, -45))
+# pass 3 (T 2026-12-06: "Next pass more items grind rails interesting things. Jumps and halfpipes
+# more exaggerated")
+const FLOOR_SIZE := 300.0
+const RAIL_X := 60.0                            # flat rail: x 60, z -5 .. -35, top 0.55 m
+const RAIL_H := 0.55
+const KINK_X := 75.0
+const LEDGE_X := 90.0
+const CURVE_C := Vector3(110, 0, -60)           # curved rail: a half circle round this point
+const CURVE_R := 14.0
+const HIGH_RAIL_Z := -56.0                      # kicker (x 60, z -50) up onto a 1.6 m rail
+const MEGA_X := -100.0
+const MEGA_H := 12.0                            # the drop-in tower
+const MEGA_KICK_Z := 20.0                       # foot of the mega kicker (rises to -Z): 20 m run-out
+const MEGA_KICK_L := 6.0
+const MEGA_KICK_H := 3.0
+const MEGA_GAP := 9.0
+const BIG_HP := Vector3(70, 0, 70)              # big half pipe centre; runs along X
+const BIG_HP_R := 5.5
+const BIG_HP_DEG := 88.0
+const BIG_HP_FLAT := 8.0
+const BIG_HP_DROP_DEG := 86.0                   # the BIG PIPE spot: on the wall, near the coping
+const SPINE := Vector3(-50, 0, 30)              # spine ridge; quarters face +X and -X
+const SPINE_R := 3.0
+const SPINE_DEG := 55.0                         # shallow top: you TRANSFER over, not vert
+
+static func build(parent: Node3D) -> Dictionary:
+	var layout := {"rails": [], "pads": [], "spots": []}
+	var floor_box := CSGBoxWithCollision.make(Vector3(FLOOR_SIZE, 1, FLOOR_SIZE), Vector3(0, -0.5, -45))
 	floor_box.material = _checker(Color(0.42, 0.42, 0.46), Color(0.36, 0.36, 0.4), 0.25)
 	parent.add_child(floor_box)
 	var orange := _checker(Color(0.93, 0.55, 0.2), Color(0.85, 0.47, 0.16), 0.5)
 	var teal := _checker(Color(0.2, 0.62, 0.62), Color(0.16, 0.54, 0.55), 0.5)
 	var plum := _checker(Color(0.55, 0.3, 0.6), Color(0.48, 0.25, 0.53), 0.5)
+	var sand := _checker(Color(0.86, 0.78, 0.6), Color(0.78, 0.7, 0.52), 0.5)
 	# kicker in front of the start
 	_ramp(parent, _kicker(KICKER_L, KICKER_H), 4.0, KICKER, Vector3.FORWARD, orange)
 	# a second kicker
@@ -50,6 +79,135 @@ static func build(parent: Node3D) -> void:
 	# bank / funbox: up, deck, down
 	var bank := PackedVector2Array([Vector2(0, 0), Vector2(4, 1.2), Vector2(8, 1.2), Vector2(12, 0)])
 	_ramp(parent, bank, 8.0, Vector3(-35, 0, -64), Vector3.FORWARD, orange)
+
+	# --- RAIL GARDEN (east) ---
+	var steel := _flat(Color(0.98, 0.84, 0.3))      # grindable = bright yellow (reads at 1/3 res)
+	_rail(parent, layout, "FLAT RAIL", [Vector3(RAIL_X, RAIL_H, -5), Vector3(RAIL_X, RAIL_H, -35)], steel)
+	_rail(parent, layout, "KINK RAIL", [Vector3(KINK_X, 1.0, -5), Vector3(KINK_X, 1.0, -15), Vector3(KINK_X, 0.45, -30), Vector3(KINK_X, 0.45, -38)], steel)
+	var ledge := CSGBoxWithCollision.make(Vector3(1.0, 0.5, 30), Vector3(LEDGE_X, 0.25, -25))
+	ledge.material = sand
+	parent.add_child(ledge)
+	for sx in [-0.5, 0.5]:                        # yellow coping strips on the grind edges
+		var cop := MeshInstance3D.new()
+		var cm := BoxMesh.new()
+		cm.size = Vector3(0.1, 0.06, 30)
+		cop.mesh = cm
+		cop.material_override = steel
+		cop.position = Vector3(LEDGE_X + sx, 0.5, -25)
+		parent.add_child(cop)
+	for sx in [-0.5, 0.5]:
+		layout.rails.append({"name": "LEDGE", "kind": "ledge", "pts": PackedVector3Array([Vector3(LEDGE_X + sx, 0.5, -10), Vector3(LEDGE_X + sx, 0.5, -40)])})
+	var arc: Array = []
+	for i in 25:
+		var a := PI * i / 24.0                   # a half circle, open to +Z: enter at x 96, leave at x 124
+		arc.append(CURVE_C + Vector3(-CURVE_R * cos(a), 0.7, -CURVE_R * sin(a)))
+	_rail(parent, layout, "CURVE RAIL", arc, steel)
+	_ramp(parent, _kicker(2.4, 0.8), 3.0, Vector3(RAIL_X, 0, -50), Vector3.FORWARD, orange)
+	_rail(parent, layout, "HIGH RAIL", [Vector3(RAIL_X, 1.6, HIGH_RAIL_Z), Vector3(RAIL_X, 1.6, HIGH_RAIL_Z - 24)], steel)
+	_pad(parent, layout, Vector3(KINK_X, 0, 18), Vector3(4, 0, 6), Vector3.FORWARD, 16.0)
+
+	# --- MEGA RAMP (west): drop-in tower, run-out, mega kicker, gap, landing ---
+	_ramp(parent, _scurve(22.0, MEGA_H), 8.0, Vector3(MEGA_X, 0, 40), Vector3.BACK, sand)
+	var tower := CSGBoxWithCollision.make(Vector3(8, MEGA_H, 7), Vector3(MEGA_X, MEGA_H * 0.5, 65.5))
+	tower.material = sand
+	parent.add_child(tower)
+	_ramp(parent, _kicker(MEGA_KICK_L, MEGA_KICK_H), 8.0, Vector3(MEGA_X, 0, MEGA_KICK_Z), Vector3.FORWARD, orange)
+	var mland := PackedVector2Array([Vector2(0, 0), Vector2(0, MEGA_KICK_H), Vector2(1.5, MEGA_KICK_H), Vector2(19.5, 0)])
+	_ramp(parent, mland, 8.0, Vector3(MEGA_X, 0, MEGA_KICK_Z - MEGA_KICK_L - MEGA_GAP), Vector3.FORWARD, orange)
+
+	# --- BIG HALF PIPE (south-east), runs along X ---
+	_ramp(parent, _quarter(BIG_HP_R, BIG_HP_DEG, 2.5), 16.0, BIG_HP + Vector3(BIG_HP_FLAT * 0.5, 0, 0), Vector3.RIGHT, plum)
+	_ramp(parent, _quarter(BIG_HP_R, BIG_HP_DEG, 2.5), 16.0, BIG_HP - Vector3(BIG_HP_FLAT * 0.5, 0, 0), Vector3.LEFT, plum)
+
+	# --- SPINE: two quarters back to back (transfer over the ridge) ---
+	var su := SPINE_R * sin(deg_to_rad(SPINE_DEG))
+	_ramp(parent, _quarter(SPINE_R, SPINE_DEG, 0.0), 10.0, SPINE - Vector3(su, 0, 0), Vector3.RIGHT, teal)
+	_ramp(parent, _quarter(SPINE_R, SPINE_DEG, 0.0), 10.0, SPINE + Vector3(su, 0, 0), Vector3.LEFT, teal)
+
+	# --- SPOTS (spawn points: keys 1-6, phone SPOT) ---
+	var spots: Array = layout.spots
+	spots.append({"name": "START", "pos": START, "dir": Vector3.FORWARD})
+	spots.append({"name": "RAILS", "pos": Vector3(RAIL_X, 0.35, 15), "dir": Vector3.FORWARD})
+	spots.append({"name": "MEGA RAMP", "pos": Vector3(MEGA_X, MEGA_H + 0.35, 63), "dir": Vector3.FORWARD, "speed": 5.0})
+	var wall := wall_spot(BIG_HP - Vector3(BIG_HP_FLAT * 0.5, 0, 0), Vector3.LEFT, BIG_HP_R, BIG_HP_DROP_DEG)
+	wall.name = "BIG PIPE"
+	spots.append(wall)
+	spots.append({"name": "SPINE", "pos": Vector3(SPINE.x + 14, 0.35, SPINE.z), "dir": Vector3.LEFT})
+	spots.append({"name": "GAP", "pos": Vector3(GAP_X, 0.35, 0), "dir": Vector3.FORWARD})
+	return layout
+
+## A spot ON a quarter pipe wall (a drop-in): foot, rising dir, radius, angle up the curve.
+static func wall_spot(foot: Vector3, dir: Vector3, r: float, deg: float) -> Dictionary:
+	var a := deg_to_rad(deg)
+	var surf := foot + dir * (r * sin(a)) + Vector3.UP * (r * (1.0 - cos(a)))
+	var nrm := (-dir * sin(a) + Vector3.UP * cos(a)).normalized()
+	var down := -(dir * cos(a) + Vector3.UP * sin(a)).normalized()
+	return {"name": "", "pos": surf + nrm * (SkateBoard.RADIUS + 0.02), "dir": down, "wall_n": nrm}
+
+## A grind rail: a steel bar along `pts` (parent-local) on posts, plus its grind line.
+static func _rail(parent: Node3D, layout: Dictionary, name: String, pts: Array, mat: Material) -> void:
+	layout.rails.append({"name": name, "kind": "rail", "pts": PackedVector3Array(pts)})
+	for i in pts.size() - 1:
+		var a: Vector3 = pts[i]
+		var b: Vector3 = pts[i + 1]
+		var bar := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.14, 0.14, a.distance_to(b) + 0.07)
+		bar.mesh = bm
+		bar.material_override = mat
+		var up := Vector3.UP if absf((b - a).normalized().y) < 0.99 else Vector3.RIGHT
+		bar.transform = Transform3D(Basis.looking_at(b - a, up), (a + b) * 0.5 - Vector3.UP * 0.05)
+		parent.add_child(bar)
+		var steps := maxi(1, int(a.distance_to(b) / 3.0))
+		for k in steps + 1:
+			if k == steps and i < pts.size() - 2:
+				continue                          # the next segment puts a post here
+			var p := a.lerp(b, float(k) / steps)
+			var post := MeshInstance3D.new()
+			var pm := BoxMesh.new()
+			pm.size = Vector3(0.08, p.y, 0.08)
+			post.mesh = pm
+			post.material_override = mat
+			post.position = Vector3(p.x, p.y * 0.5 - 0.05, p.z)
+			parent.add_child(post)
+
+## A boost pad: a flat strip; standing on it pushes you to `speed` along `dir`.
+static func _pad(parent: Node3D, layout: Dictionary, center: Vector3, size: Vector3, dir: Vector3, speed: float) -> void:
+	layout.pads.append({"aabb": AABB(center - Vector3(size.x * 0.5, 0.5, size.z * 0.5), Vector3(size.x, 1.5, size.z)), "dir": dir, "speed": speed})
+	var img := Image.create(1, 4, false, Image.FORMAT_RGB8)
+	for y in 4:
+		img.set_pixel(0, y, Color(1, 0.2, 0.7) if y < 2 else Color(1, 0.85, 0.2))
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3.ONE * 0.5
+	var strip := MeshInstance3D.new()
+	var sm := BoxMesh.new()
+	sm.size = Vector3(size.x, 0.02, size.z)
+	strip.mesh = sm
+	strip.material_override = m
+	strip.position = center + Vector3.UP * 0.01
+	parent.add_child(strip)
+
+static func _flat(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = 0.6
+	m.metallic = 0.3
+	return m
+
+## A drop-in: an S curve, flat at both ends (smoothstep), many points so the convex top rolls
+## over smoothly (each polygon vertex is a small corner for the FLING rule).
+static func _scurve(l: float, h: float) -> PackedVector2Array:
+	var p := PackedVector2Array()
+	for i in 33:
+		var t := i / 32.0
+		p.append(Vector2(l * t, h * (3.0 * t * t - 2.0 * t * t * t)))
+	p.append(Vector2(l, 0))
+	return p
 
 ## A curved kicker: y = h (u / l)², launch angle atan(2h / l).
 static func _kicker(l: float, h: float) -> PackedVector2Array:
@@ -69,7 +227,8 @@ static func _quarter(r: float, deg: float, deck: float) -> PackedVector2Array:
 		var a := deg_to_rad(deg) * i / steps
 		top = Vector2(r * sin(a), r * (1.0 - cos(a)))
 		p.append(top)
-	p.append(Vector2(top.x + deck, top.y))
+	if deck > 0.01:
+		p.append(Vector2(top.x + deck, top.y))
 	p.append(Vector2(top.x + deck, 0))
 	return p
 

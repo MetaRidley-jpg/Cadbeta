@@ -24,6 +24,15 @@ extends CharacterBody3D
 ##           BUFFER: release up to BUFFER s before a landing = it pops on the landing.
 ##   GRADE   a clean land is PERFECT (< PERFECT_DEG: speed x PERFECT_BOOST), CLEAN, or SKETCHY
 ##           (> SKETCHY_DEG: speed x SKETCHY_KEEP + a wobble).
+##   GRIND   (pass 3) in the air, near a grind line (`rails`, from SkatePark) and moving along it
+##           = LOCK on (a generous magnet, GRIND_SNAP). Ride the line: gravity along it, low
+##           friction, kinks and curves carry over. BALANCE: an unstable lean (BAL_K) plus a wobble;
+##           the turn input pushes it back. Past 1 = bail. Rail end = launch (+ GRIND_EXIT_POP, and a
+##           late ollie is allowed). Ollie = pop off. Kind by the board angle: 50-50 / FEEBLE /
+##           BOARDSLIDE (harder balance). A LEDGE is a grind line on a box edge.
+##   BOOST   pads (SkatePark) push the ground speed up to the pad speed.
+##   KICK    (pass 3, more exaggerated) leaving a lip upward: vertical speed x KICK_VY_K. Vert air:
+##           vertical speed x VERT_VY_K.
 ##   VISUAL  the capsule (child "Visual", top level) only shows the board. It is drawn between the
 ##           last two physics ticks (no judder on 120 Hz screens). Blob shadow straight below.
 ##
@@ -33,12 +42,14 @@ signal took_off(vert: bool)
 signal landed(clean: bool, info: Dictionary)
 signal bailed
 signal popped(late: bool)        # late = a coyote pop off a lip
+signal grind_started(kind: String, rail_name: String)
+signal grind_ended(info: Dictionary)    # kind, name, time, dist, bailed
 
 # --- KNOBS (exaggerated on purpose) ---
 const G := 16.0                 # gravity (m/s²)
 const PUSH_ACCEL := 9.0         # push on the flat (m/s²)
 const PUSH_MAX := 12.0          # pushing stops adding speed here (m/s)
-const PUMP_ACCEL := 7.0         # push held on the way DOWN a slope = pump (m/s²)
+const PUMP_ACCEL := 10.0        # push held on the way DOWN a slope = pump (m/s²; pass 3: was 7)
 const PUMP_MIN_VY := -0.3       # pump works only while vy is below this (going down)
 const PUMP_MAX := 17.0          # pumping stops adding speed here (m/s)
 const BRAKE := 14.0             # foot brake (m/s²)
@@ -50,8 +61,27 @@ const GRIP := 10.0              # how fast the velocity turns to the nose (1/s)
 const OLLIE_MIN := 4.5          # tap ollie (m/s)
 const OLLIE_MAX := 7.2          # fully charged ollie (m/s)
 const CHARGE_TIME := 0.35       # hold time for a full charge (s)
-const HANG_BAND := 2.5          # |vy| under this = apex hang (m/s)
-const HANG_K := 0.55            # gravity multiplier in the hang band
+const HANG_BAND := 3.0          # |vy| under this = apex hang (m/s)
+const HANG_K := 0.45            # gravity multiplier in the hang band
+const KICK_VY_K := 1.35         # off a kicker lip: vertical speed x this (exaggerated)
+const KICK_VY_MIN := 1.5        # ... only when leaving upward faster than this (m/s)
+const VERT_VY_K := 1.3          # vert air: vertical speed x this (exaggerated)
+const GRIND_SNAP := 0.8         # grind magnet: feet within this (m, sideways) of a line
+const GRIND_ABOVE := 1.0        # ... and from this far above it
+const GRIND_BELOW := 0.3        # ... to this far below it (falling fast)
+const GRIND_ALIGN_COS := 0.34   # motion within 70 deg of the line
+const GRIND_ASSIST_R := 2.5     # air: a line within this (m, sideways) below you pulls you over it
+const GRIND_ASSIST_K := 6.0     # ... this hard (1/s)
+const VERT_ALIGN_RATE := 8.0    # vert air: the deck turns to the wall below this fast (1/s)
+const GRIND_FRICTION := 0.8     # (m/s²)
+const GRIND_MIN_SPEED := 0.8    # slower than this = drop off
+const GRIND_EXIT_POP := 2.0     # rail end: a small upward pop (m/s)
+const GRIND_COOLDOWN := 0.3     # no re-lock this soon after leaving a line (s)
+const BAL_K := 1.6              # balance: lean grows by itself (1/s²)
+const BAL_WOBBLE := 0.6         # balance: a built-in wobble (1/s²)
+const BAL_CTRL := 7.0           # balance: the turn input pushes back (1/s²)
+const BAL_SLIDE_K := 1.4        # BOARDSLIDE / FEEBLE: balance this much harder
+const BOOST_ACCEL := 30.0       # boost pad push (m/s²)
 const FALL_K := 1.2             # gravity multiplier on the way down
 const SPIN_RATE := 7.0          # air spin (rad/s) = 400 deg/s
 const AIR_LEVEL_RATE := 4.0     # how fast the deck levels to the ground below in the air (1/s)
@@ -65,6 +95,8 @@ const LIP_KEEP := 0.5           # grounded: outward speed above this survives (m
 const FLING_K := 1.0            # convex curve: leave it when v² · curvature > FLING_K · g · n.y
 const STICK := 0.1             # grounded: press this into the surface (m/s). Motion exactly along a
                                 # face read as "moving away" by float noise, the snap let go = hops
+const SEAM_LOSS := 0.93         # grounded: a tick that keeps less than this share of the speed ...
+const SEAM_DIR_COS := 0.9       # ... with no real change of direction = a mesh seam catch (undo it)
 const SNAP := 0.35              # floor snap length while grounded (m)
 const GROUND_MAX_DEG := 40.0    # grounded: a face more than this off the current normal is not floor
                                 # (a lip's vertical back face) = launch. Air: 89 (land on walls).
@@ -112,6 +144,24 @@ var _wobble := 0.0
 var _shadow: MeshInstance3D
 var last_grade := ""
 var pumping := false             # this tick added pump speed (HUD)
+var rails: Array = []           # grind lines, WORLD coords: {"name", "kind", "pts": PackedVector3Array}
+var pads: Array = []            # boost pads, WORLD coords: {"aabb", "dir", "speed"}
+var grinding := false
+var grind_kind := ""
+var grind_name := ""
+var balance := 0.0              # -1 .. 1 (past = bail)
+var balance_v := 0.0
+var grind_time := 0.0
+var grind_dist := 0.0
+var _g_rail: PackedVector3Array
+var _g_seg := 0
+var _g_s := 0.0                 # distance along the segment
+var _g_dir := 1                 # +1 = toward the next point
+var _g_speed := 0.0
+var _g_yaw := 0.0               # board yaw relative to the line (kept through the grind)
+var _g_cd := 0.0
+var _sparks: CPUParticles3D
+var _vert_nh := Vector3.ZERO    # vert air: the wall's horizontal normal at take-off
 
 func _ready() -> void:
 	floor_max_angle = deg_to_rad(89.0)
@@ -152,26 +202,43 @@ func place(pos: Vector3, facing: Vector3, speed := 0.0) -> void:
 	_coyote = 0.0
 	_buffer = 0.0
 	_wobble = 0.0
+	grinding = false
+	balance = 0.0
+	balance_v = 0.0
+	_g_cd = 0.0
 	_prev_pos = pos
 	_cur_pos = pos
 	_vis_prev_basis = board
 	if _body_pivot:
 		_body_pivot.basis = Basis()
 
+## Start ON a ramp wall (a drop-in spot): grounded, deck on the wall, nose down the slope.
+func place_on_wall(pos: Vector3, wall_n: Vector3, nose_down: Vector3) -> void:
+	place(pos, Vector3.FORWARD)
+	board = Basis.looking_at(nose_down, wall_n)
+	_vis_basis = board
+	_vis_prev_basis = board
+	n = wall_n
+	grounded = true
+
 func speed() -> float:
-	return velocity.length()
+	return _g_speed if grinding else velocity.length()
 
 func step(dt: float) -> void:
 	_prev_pos = global_position
 	_vis_prev_basis = _vis_basis
+	_g_cd -= dt
 	if bail_t > 0.0:
 		_bail_step(dt)
+	elif grinding:
+		_grind(dt)
 	else:
 		if grounded:
 			_ground(dt)
 		else:
 			_air(dt)
-		_move(dt)
+		if not grinding:                          # a lock in _air already placed us on the line
+			_move(dt)
 	_spring(dt)
 	_cur_pos = global_position
 	_tick_visual(dt)
@@ -211,8 +278,8 @@ func _ground(dt: float) -> void:
 	var roll_dir := v.normalized() if spd > 0.5 else (-nose if fakie else nose)
 	pumping = false
 	if in_push > 0.0:
-		if n.y > 0.995:                           # flat: push
-			if spd < PUSH_MAX:
+		if n.y > 0.995:                           # flat: push (not while rolling up into a ramp)
+			if spd < PUSH_MAX and absf(v.y) < 0.3:
 				v += roll_dir * PUSH_ACCEL * in_push * dt
 		elif spd < PUMP_MAX and v.y < PUMP_MIN_VY:   # slope, on the way down: pump
 			v += roll_dir * PUMP_ACCEL * in_push * dt
@@ -223,6 +290,11 @@ func _ground(dt: float) -> void:
 	spd = v.length()
 	if spd > 0.0:
 		v = v.normalized() * maxf(0.0, spd - (ROLL_DRAG + AIR_DRAG * spd * spd) * dt)
+	for pad in pads:                              # boost pads
+		if (pad.aabb as AABB).has_point(global_position):
+			var pd: Vector3 = pad.dir
+			if v.dot(pd) < pad.speed:
+				v += pd * BOOST_ACCEL * dt
 	velocity = v
 	if in_jump:
 		charge = minf(1.0, charge + dt / CHARGE_TIME)
@@ -256,7 +328,14 @@ func _take_off() -> void:
 		var nh := Vector3(n.x, 0.0, n.z).normalized()
 		velocity -= nh * velocity.dot(nh)
 		velocity += nh * VERT_DRIFT
+		velocity.y *= VERT_VY_K
+		_vert_nh = nh
 	took_off.emit(vert_air)
+
+## Off a lip without an ollie (a kicker, a fling): the exaggerated launch.
+func _kick() -> void:
+	if not vert_air and velocity.y > KICK_VY_MIN:
+		velocity.y *= KICK_VY_K
 
 # ------------------------------------------------------------------ air
 func _air(dt: float) -> void:
@@ -280,6 +359,9 @@ func _air(dt: float) -> void:
 			board = board.rotated(Vector3.UP, c).orthonormalized()
 	if not vert_air:
 		board = _align(board, _ground_below(), minf(1.0, AIR_LEVEL_RATE * dt))
+		_grind_assist(dt)
+	else:                                         # match the wall you will land on (lower = less steep)
+		board = _align(board, _wall_beside(), minf(1.0, VERT_ALIGN_RATE * dt))
 	air_peak = maxf(air_peak, global_position.y)
 	_coyote -= dt
 	_buffer -= dt
@@ -291,6 +373,184 @@ func _air(dt: float) -> void:
 		else:
 			_buffer = BUFFER                      # early release: pop on the landing
 	_jump_was = in_jump
+	if not vert_air and _g_cd <= 0.0 and not grinding:
+		_try_lock()
+
+# ------------------------------------------------------------------ grind
+func _try_lock() -> void:
+	var feet := global_position - Vector3.UP * RADIUS
+	var vh := Vector3(velocity.x, 0.0, velocity.z)
+	if vh.length() < 1.5 or velocity.y > 1.0:
+		return                                    # too slow, or still rising fast
+	var best := INF
+	var pick := {}
+	for r in rails:
+		var pts: PackedVector3Array = r.pts
+		for i in pts.size() - 1:
+			var a := pts[i]
+			var b := pts[i + 1]
+			var ab := b - a
+			var t := clampf((feet - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+			var c := a + ab * t
+			var d := feet - c
+			var side := Vector3(d.x, 0.0, d.z).length()
+			if side > GRIND_SNAP or d.y > GRIND_ABOVE or d.y < -GRIND_BELOW:
+				continue
+			var dh := Vector3(ab.x, 0.0, ab.z).normalized()
+			if absf(vh.normalized().dot(dh)) < GRIND_ALIGN_COS:
+				continue
+			if side < best:
+				best = side
+				pick = {"r": r, "i": i, "t": t}
+	if pick.is_empty():
+		return
+	_lock(pick.r, pick.i, pick.t)
+
+func _lock(r: Dictionary, i: int, t: float) -> void:
+	_g_rail = r.pts
+	_g_seg = i
+	var ab := _g_rail[i + 1] - _g_rail[i]
+	var d := ab.normalized()
+	_g_s = ab.length() * t
+	_g_dir = 1 if velocity.dot(d) >= 0.0 else -1
+	var travel := d * _g_dir
+	_g_speed = maxf(absf(velocity.dot(d)), velocity.length() * 0.8)   # exaggerated: keep most speed
+	var nose := -board.z
+	nose.y = 0.0
+	var th := Vector3(travel.x, 0.0, travel.z).normalized()
+	_g_yaw = th.signed_angle_to(nose.normalized(), Vector3.UP) if nose.length() > 0.01 else 0.0
+	var a := rad_to_deg(acos(absf(cos(_g_yaw))))  # 0 = along the line, 90 = across
+	grind_kind = "50-50" if a < 30.0 else ("BOARDSLIDE" if a > 55.0 else "FEEBLE")
+	if r.kind == "ledge":
+		grind_kind = {"50-50": "50-50", "FEEBLE": "SMITH", "BOARDSLIDE": "LIPSLIDE"}[grind_kind]
+	grind_name = r.name
+	grinding = true
+	grind_time = 0.0
+	grind_dist = 0.0
+	balance = 0.0
+	balance_v = 0.0
+	vert_air = false
+	charge = 0.0
+	_place_on_line()
+	grind_started.emit(grind_kind, grind_name)
+
+func _line_point() -> Vector3:
+	var a := _g_rail[_g_seg]
+	var b := _g_rail[_g_seg + 1]
+	return a + (b - a).normalized() * _g_s
+
+func _line_travel() -> Vector3:
+	return (_g_rail[_g_seg + 1] - _g_rail[_g_seg]).normalized() * _g_dir
+
+func _place_on_line() -> void:
+	var travel := _line_travel()
+	var up := (Vector3.UP - travel * travel.y).normalized()
+	global_position = _line_point() + up * (RADIUS + 0.03)
+	velocity = travel * _g_speed
+	var th := Vector3(travel.x, 0.0, travel.z).normalized()
+	if th.length() < 0.01:
+		th = Vector3.FORWARD
+	var nose := th.rotated(Vector3.UP, _g_yaw)
+	board = _align(Basis.looking_at(nose, Vector3.UP), up, 1.0)
+
+func _grind(dt: float) -> void:
+	grind_time += dt
+	var travel := _line_travel()
+	_g_speed += -G * travel.y * dt - GRIND_FRICTION * dt
+	var hard := 1.0 if grind_kind == "50-50" else BAL_SLIDE_K
+	var wob := sin(grind_time * 3.1) + 0.6 * sin(grind_time * 7.3 + 1.0)
+	balance_v += (balance * BAL_K * hard + wob * BAL_WOBBLE * hard - in_turn * BAL_CTRL) * dt
+	balance += balance_v * dt
+	if absf(balance) > 1.0:
+		_end_grind(true)
+		var side := board.x * signf(balance)
+		_bail(velocity * 0.6 + side * 2.0)
+		return
+	if _jump_was and not in_jump:                 # ollie off the line
+		_end_grind(false)
+		n = Vector3.UP
+		_ollie()
+		return
+	if in_jump:
+		charge = minf(1.0, charge + dt / CHARGE_TIME)
+	_jump_was = in_jump
+	if _g_speed < GRIND_MIN_SPEED:
+		_end_grind(false)
+		_take_off()
+		return
+	var step_len := _g_speed * dt
+	grind_dist += step_len
+	_g_s += step_len * _g_dir
+	while true:                                   # carry over kinks / curve points
+		var seg_len := _g_rail[_g_seg].distance_to(_g_rail[_g_seg + 1])
+		if _g_s > seg_len:
+			if _g_dir > 0 and _g_seg + 2 < _g_rail.size():
+				_g_s -= seg_len
+				_g_seg += 1
+				continue
+			_exit_end(clampf(_g_s, 0.0, seg_len))
+			return
+		elif _g_s < 0.0:
+			if _g_dir < 0 and _g_seg > 0:
+				_g_seg -= 1
+				_g_s += _g_rail[_g_seg].distance_to(_g_rail[_g_seg + 1])
+				continue
+			_exit_end(0.0)
+			return
+		break
+	_place_on_line()
+
+func _exit_end(s_clamped: float) -> void:
+	_g_s = s_clamped
+	_place_on_line()
+	_end_grind(false)
+	velocity += Vector3.UP * GRIND_EXIT_POP
+	n = Vector3.UP
+	_take_off()
+	_coyote = COYOTE                               # a late ollie off the end is allowed
+
+func _end_grind(fell: bool) -> void:
+	grinding = false
+	_g_cd = GRIND_COOLDOWN
+	grind_ended.emit({"kind": grind_kind, "name": grind_name, "time": grind_time, "dist": grind_dist, "bailed": fell})
+
+## Vert air: the ramp surface level with us (a ray back into the wall).
+func _wall_beside() -> Vector3:
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(global_position, global_position - _vert_nh * 4.0 + Vector3.DOWN * 0.5)
+	q.exclude = [get_rid()]
+	var hit := space.intersect_ray(q)
+	return hit.normal if hit else board.y
+
+## Air: a grind line close below and along our motion pulls us sideways over it (arcade magnet).
+func _grind_assist(dt: float) -> void:
+	if _g_cd > 0.0 or rails.is_empty():
+		return
+	var feet := global_position - Vector3.UP * RADIUS
+	var vh := Vector3(velocity.x, 0.0, velocity.z)
+	if vh.length() < 1.5:
+		return
+	var best := INF
+	var pull := Vector3.ZERO
+	for r in rails:
+		var pts: PackedVector3Array = r.pts
+		for i in pts.size() - 1:
+			var a := pts[i]
+			var ab := pts[i + 1] - a
+			var t := clampf((feet - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+			var d := feet - (a + ab * t)
+			var side := Vector3(d.x, 0.0, d.z)
+			if side.length() > GRIND_ASSIST_R or d.y < -GRIND_BELOW or d.y > 3.0:
+				continue
+			var dh := Vector3(ab.x, 0.0, ab.z).normalized()
+			if absf(vh.normalized().dot(dh)) < GRIND_ALIGN_COS:
+				continue
+			var perp := side - dh * side.dot(dh)     # sideways offset only
+			if perp.length() < best:
+				best = perp.length()
+				pull = -perp
+	if best < INF:
+		velocity += pull * GRIND_ASSIST_K * dt
 
 func _ground_below() -> Vector3:
 	var space := get_world_3d().direct_space_state
@@ -315,20 +575,37 @@ func _move(dt: float) -> void:
 	if grounded:
 		if is_on_floor():
 			var fn := get_floor_normal()
+			_seam_guard(pre_v, fn)
 			if _flung(fn, pre_v, dt):
 				_take_off()                       # keep the old normal: a coping fling = vert air
 				if not vert_air:
 					_coyote = COYOTE
+					_kick()
 			else:
 				n = fn
 		else:
 			_take_off()                           # rolled off a lip: a late pop is still allowed
 			if not vert_air:
 				_coyote = COYOTE
+				_kick()
 	elif is_on_floor() and _no_snap <= 0.0:
 		var fn := get_floor_normal()
 		if pre_v.dot(fn) < 0.0:
 			_land(pre_v, fn)
+
+## A sphere on a mesh ramp can catch a seam between faces: the speed collapses with no change
+## of direction (seen: 5.6 -> 0.27 m/s in one tick, mid-curve; the same run 400 m away did not).
+## A wheel rolls over a seam, so keep the speed along the new floor. A real wall turns the motion.
+var seam_saves := 0
+func _seam_guard(pre_v: Vector3, fn: Vector3) -> void:
+	var pre_t := pre_v - fn * pre_v.dot(fn)
+	var sp := velocity.length()
+	if pre_t.length() < 1.0 or sp >= pre_t.length() * SEAM_LOSS:
+		return
+	if sp > 0.01 and velocity.normalized().dot(pre_t.normalized()) < SEAM_DIR_COS:
+		return
+	velocity = pre_t
+	seam_saves += 1
 
 ## The surface turns away under us (convex) faster than gravity can hold us on it.
 func _flung(fn: Vector3, v: Vector3, dt: float) -> bool:
@@ -456,6 +733,24 @@ func _build_visual() -> void:
 	_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_shadow.top_level = true
 	add_child(_shadow)
+	_sparks = CPUParticles3D.new()                 # grind sparks: chunky orange cubes
+	_sparks.top_level = true
+	_sparks.emitting = false
+	_sparks.amount = 24
+	_sparks.lifetime = 0.35
+	var spm := BoxMesh.new()
+	spm.size = Vector3.ONE * 0.06
+	_sparks.mesh = spm
+	var spmat := StandardMaterial3D.new()
+	spmat.albedo_color = Color(1, 0.75, 0.25)
+	spmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_sparks.material_override = spmat
+	_sparks.direction = Vector3.UP
+	_sparks.spread = 70.0
+	_sparks.initial_velocity_min = 1.5
+	_sparks.initial_velocity_max = 4.0
+	_sparks.gravity = Vector3.DOWN * 12.0
+	add_child(_sparks)
 	var deck := MeshInstance3D.new()
 	var dm := BoxMesh.new()
 	dm.size = Vector3(0.26, 0.05, 0.86)
@@ -500,6 +795,11 @@ func _tick_visual(dt: float) -> void:
 	_wobble = maxf(0.0, _wobble - dt * 1.4)
 	var s := clampf(squash, 0.5, 1.5)
 	var tilt := sin(_wobble * 40.0) * 0.35 * _wobble   # SKETCHY: arms-out wobble
+	if grinding:
+		tilt += balance * 0.6                     # lean with the balance
+	if _sparks:
+		_sparks.emitting = grinding
+		_sparks.global_position = global_position - Vector3.UP * RADIUS
 	if bail_t <= 0.0:
 		_body_pivot.basis = Basis(Vector3.FORWARD, tilt).scaled(Vector3(1.0 / sqrt(s), s, 1.0 / sqrt(s)))
 	else:

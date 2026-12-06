@@ -38,11 +38,45 @@ I fixed the flaws from the first report's audit, then tightened the feel. Everyt
 - **Bail tumble:** the capsule falls the way it was moving.
 - **Feel:** blob shadow straight below (reads the height), landing dust (chunky cubes), camera jolt on hard landings, PUMP shows in the HUD.
 
+## Pass 3: grinds, items, bigger air (2026-12-06)
+T (2026-12-06): "Next pass more items grind rails interesting things. Jumps and halfpipes more exaggerated"
+
+**Grinds** (`SkateBoard`, knobs `GRIND_*`, `BAL_*`):
+- LOCK: in the air, feet within `GRIND_SNAP` 0.8 m sideways of a grind line (from 1.0 m above to 0.3 m below), motion within 70 deg of it, not rising fast. A MAGNET (`GRIND_ASSIST_R` 2.5 m, `GRIND_ASSIST_K`) pulls you sideways over a line below you (without it, air line control steered a spinning board off the rail).
+- RIDE: gravity along the line, friction `GRIND_FRICTION`; kinks and curve points carry over. You keep 80 % of the air speed (exaggerated).
+- BALANCE: an unstable lean (`BAL_K`) + a built-in wobble; A / D (or the stick) pushes it back (`BAL_CTRL`). Past the end = bail. BOARDSLIDE / FEEBLE / ledge slides balance `BAL_SLIDE_K` x harder. The meter: a chunky green / yellow / red bar, top centre.
+- KIND by the board angle to the line: < 30 deg 50-50, > 55 deg BOARDSLIDE, between FEEBLE. On a ledge: 50-50 / SMITH / LIPSLIDE.
+- EXIT: the rail end launches you (+ `GRIND_EXIT_POP` up; a late ollie still counts); an ollie pops off mid-line; under `GRIND_MIN_SPEED` you drop off. Sparks while grinding.
+
+**Bigger air:** off a kicker lip, vertical speed x `KICK_VY_K` 1.35; vert airs x `VERT_VY_K` 1.3; hang band 3 m/s at x0.45 gravity; pump 10 m/s² (was 7). Kicker air 1.0 -> 1.4 s; flat ollie 1.8 -> 1.9 m; quarter pipe vert 1.7 -> 3.1 m over the lip.
+
+**Vert landings fixed:** in vert air the deck now turns to the wall level with you (a ray back into the wall), so you land matched to the LOWER, less steep part of the curve. Before: 30 deg off = on the SKETCHY line.
+
+**Seam guard:** a sphere on a mesh ramp can catch the seam between two faces: the speed collapsed 5.6 -> 0.27 m/s in one tick with no change of direction. A wheel rolls over a seam, so a grounded tick that loses > 7 % with no turn keeps its speed (`SEAM_LOSS`, `SEAM_DIR_COS`, counter `seam_saves`).
+
+**New items** (`SkatePark`, all with spots):
+| Item | Where | Notes |
+|---|---|---|
+| FLAT RAIL | x 60, z -5..-35, 0.55 m | approach from spot RAILS |
+| KINK RAIL | x 75: flat 1.0 m, down to 0.45 m, flat | BOOST PAD before it (z 18, to 16 m/s) |
+| LEDGE | x 90, 30 m, 0.5 m | grind lines on both top edges (yellow coping) |
+| CURVE RAIL | half circle r 14 round (110, -60), 0.7 m | turns you 158 deg |
+| HIGH RAIL | x 60, 1.6 m, behind a kicker | the kicker launches you onto it, no ollie |
+| MEGA RAMP | x -100: 12 m drop-in, 20 m run-out, 3 m kicker, 9 m gap, landing ramp | 1.95 s air, 4.3 m over the lip |
+| BIG HALF PIPE | (70, 70), r 5.5, 88 deg, flat 8 m | pump to 3.7 m over the lip |
+| SPINE | (-50, 30), two r 3 quarters back to back, 55 deg | a transfer, not a vert |
+| BOOST PAD | magenta / yellow strip | pushes ground speed up to its speed |
+
+**Score + combo** (`SkateScore`): every clean air over 0.35 s and every grind adds a trick (AIR / BIG AIR / VERT AIR / 360 ..., grind kinds). The combo BANKS after 0.7 s rolling on the ground: points = sum x number of tricks. A bail LOSES it. HUD: SCORE top left, the live combo bottom centre, "+N XM COMBO" on bank.
+
+**Spots:** keys 1-6 (START, RAILS, MEGA RAMP, BIG PIPE (a drop-in on the wall), SPINE, GAP); phone: SPOT (top right, under RESET). `--skspot=N`. Demos: `--skdemo=rails|mega|bigpipe`.
+
 ## The park (`scripts/skate/skate_park.gd`, `SkatePark`)
 CSG shapes with collision; each ramp = a 2D side profile pushed out sideways (`_ramp`, `_kicker`, `_quarter`).
 Start (0, 0, 0) facing north (-Z). Kicker (z -20), small kicker (x 12, z -60), GAP (x -14: launch ramp 1.6 m, 4 m gap, landing deck + down ramp), BANK / funbox (x -35), HALF PIPE (x 30, runs along X), quarter pipes at both ends (z -110, z +20). Quarter pipes: radius 3.4 m, 86 deg at the top.
 
-## Tests: `bash tools/run_tests.sh skate` (41 checks, ~10 s, in the CI gate)
+## Tests: `bash tools/run_tests.sh skate` (70 checks, ~10 s, in the CI gate)
+Pass 3 adds: 50-50 rides the flat rail and banks a score, no balance = bail, BOARDSLIDE, ollie off mid-grind, combo LOST on a bail, boost pad + kink rail, curve rail (> 150 deg), ledge, kicker onto the high rail, mega ramp (air, gap, clean, height), big pipe (vert airs on both walls, 2.5 m over the lip), spine transfer, kicker 360 score. Lanes now sit round the origin (lanes 2 km out caught more mesh seams).
 Every case runs in its own copy of the park, all at once, on real physics ticks (`tests/skate_test.gd`). Lanes sit on a grid 200 m apart (lanes 4 km out lost float precision in the ramp collision). Pass 2 adds: timed vs wrong pump, late pop, buffered pop, SKETCHY / PERFECT grades, air line control, spin not spoiled by line control, render interpolation, and a twin lane (position independence). Pass 1 cases: flat ollie height (1.1 .. 2.6 m) + clean land, push top speed, kicker air > 0.5 s + clean, the gap is cleared onto the landing ramp, the quarter pipe gives a vert air > 0.5 m over the lip and rides back out fakie, the half pipe swings 3+ times with no input and no bail, a held 180 lands fakie and counts 180, a 90 deg sideways landing bails and stands up, a 1 s carve turns 90-180 deg and keeps the speed.
 
 Measured (2026-12-05): flat ollie 1.8 m / 1.1 s air. Kicker at 12 m/s: 1.0 s air. Quarter pipe at 14 m/s: 1.7 m over the lip, 1.3 s air.
