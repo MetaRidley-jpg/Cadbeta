@@ -1,0 +1,7 @@
+# WORLD: a RING-COURSE ring (T 2026-12-06). An upright torus (X = through it), hot yellow over the
+# middle, orange under, 4 white studs at the quarters (they read at range); 12-sided = chunky facets.
+_t = torus(14, 1.4, segs=24) | rot(0, 90, 0) | move(0, 0, 15.5)
+top = _t | intersect(box(10, 40, 18, z0=15.5)) | mat("hot", color=(1.0, 0.86, 0.10))
+under = _t | intersect(box(10, 40, 16, z0=0)) | mat("warm", color=(1.0, 0.50, 0.06))
+studs = sphere(1.9, segs=8) | move(0, 0, 29.5) | add(sphere(1.9, segs=8) | move(0, 0, 1.5)) | add(sphere(1.9, segs=8) | move(0, 14, 15.5)) | add(sphere(1.9, segs=8) | move(0, -14, 15.5))
+  | mat("stud", color=(1.0, 1.0, 1.0), emissive=(1, 1, 1))

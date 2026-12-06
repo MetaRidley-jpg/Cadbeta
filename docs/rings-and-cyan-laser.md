@@ -79,3 +79,17 @@ T (16s): "Rings can spawn out of bounds" / "Also stop it from aiming into the gr
 5. The supercharge never expires; a player can bank it for the boss.
 6. The thin band can break into pixels at long range; the studs and glints carry it. Check on the phone.
 7. The replay director does not score rings yet; a ring pass is not a "cool play" to it.
+
+## PRISM RINGS (2026-12-06)
+T (2026-12-06): "Can rings be made of the same shape as prisms and same effect but yellow" + "No no many small prisms filling out the shape of a ring". Then: "If it's overlapping with the object that makes it blend it has a lightly opaque orange outline and checker pattern over it". Asked when: "Prismoverlap + a color detection from pov of viewer, just check camera against prism objects".
+- `DfRender.RING_GEM` (true): each ring = `RING_GEMS` 12 small prisms on the ring's circle (the `RING_RADIUS` 42 m hit circle, so you fly through the middle). One prism = the PRISM's gem (4 top + 4 bottom facets, back facets darker, a halo) in yellow bands (`GEM_TOP` / `GEM_BOT`), `GEM_R` 5.5 m half width, 1.4x tall. They ride round the ring (`GEM_RIDE` 0.25 rad / s). The next ring is full gold; later rings are paler (alpha 0.7). The glints and the pop are unchanged.
+- The halo per prism is small (1.4x): 12 prism-size halos (3x) made a soft glow cloud.
+- OVERLAP (T): from the camera, a prism that covers a FARTHER prism of ANOTHER ring gets a 1-px orange outline (`GEM_MARK`, alpha 0.55) and an orange pixel checker (alpha 0.4, screen-locked: it does not crawl). A screen grid (`GEM_CELL` 24 px) keeps the check ~O(n). The checker texture is made once at load.
+- `RING_GEM` false = the Forma torus sprite (`spr.ring`) again.
+- First try (replaced the same hour): one hollow diamond frame per ring. T: "No no many small prisms".
+
+### Risks (hostile audit)
+- The overlap mark mostly lands on the NEXT ring (it is in front): a checker reads as "ghost / ignore" on the one ring you must fly through. Contrary model: STATE, not overlap (next ring solid, later rings always checker). T decides.
+- The mark switches on / off as rings move on screen: flicker.
+- At range the prisms are 3-6 px: the checker only shifts the colour there; it reads as a pattern only up close.
+- 12 prisms x ~6 rings = ~72 draw items (+ halos): more draw calls than 6 sprites. Phone-check with `?prof`.

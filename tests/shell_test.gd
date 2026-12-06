@@ -390,9 +390,45 @@ func _ready() -> void:
 	check(df.tut_i == 5, "SPIN done -> LASER")
 	df._tut_tick(1.0 / 30.0)
 	check(df._tut_drone != null and df.enemies.has(df._tut_drone), "LASER: a still drone appears")
+	check(df._tut_drone.hp >= df.TUT_DRONE_HP, "LASER: the drone has %.0f hp (the guns cannot kill it)" % df._tut_drone.hp)
+	var tu_d0: DfPlane = df._tut_drone
+	tu_d0.alive = false                                   # killed, but NOT by the laser
+	df._tut_tick(1.0 / 30.0)
+	check(df.tut_i == 5 and df._tut_drone != tu_d0 and df._tut_drone.alive, "T: a drone killed by anything but the laser comes back")
+	var tu_d1: DfPlane = df._tut_drone
+	df.player.yaw += PI                                   # leave it behind
+	for k in int(30 * (df.TUT_BEHIND_T + 0.5)):
+		df._tut_tick(1.0 / 30.0)
+	check(df._tut_drone != tu_d1 and df._tut_drone.alive, "T: a drone left behind respawns ahead")
+	df._tut_drone.set_meta2("by_laser", true)
 	df._tut_drone.alive = false
 	df._tut_tick(1.0 / 30.0)
-	check(not df.tut_on and Game.df_tut_done, "the drone down: training done")
+	check(df.tut_i == 6 and df._tut_drones.size() == 3, "laser kill -> LOCK-ON: 3 drones")
+	df._tut_drones[0].set_meta2("by_laser", true)
+	df._tut_drones[0].alive = false
+	df._tut_tick(1.0 / 30.0)
+	check(df.tut_i == 6 and df._tut_drones.size() == 3 and df._tut_drones[0].alive, "LOCK-ON: one single shot does not count, the 3 come back")
+	for tu_e in df._tut_drones:
+		tu_e.set_meta2("by_laser", true)
+		tu_e.alive = false
+	df.lock.chain_hits = 3
+	df._tut_tick(1.0 / 30.0)
+	check(df.tut_i == 7, "LOCK-ON: all 3 in one chain -> GOAL")
+	for k in 30 * 4 + 2:
+		df._tut_tick(1.0 / 30.0)
+	check(not df.tut_on and Game.df_tut_done and df._tut_drones.is_empty(), "GOAL read: training done, the drones are gone")
+	# SAFE: no damage, no crash on the ground
+	Game.df_tut_done = false
+	df.begin_run({})
+	check(df.player.position.y - df.world.ground_y(df.player.position) >= df.TUT_ALT - 1.0 and Game.radio_quiet, "training starts high, the radio quiet")
+	var tu_hp: float = df.player.hp
+	df._hit_player(50.0, false)
+	check(df.player.hp == tu_hp, "training: no damage")
+	df.player.position.y = df.world.ground_y(df.player.position) + 0.5
+	df.sim_step(1.0 / 30.0)
+	check(df.state != "crash" and df._tut_saves >= 1 and df.player.position.y > df.world.ground_y(df.player.position) + 30.0, "training: the ground = PULL UP!, not a crash")
+	df.tut_skip()
+	check(not Game.radio_quiet, "skip: the radio is back")
 	Game.df_tut_done = false
 	df.begin_run({})
 	df.tut_skip()

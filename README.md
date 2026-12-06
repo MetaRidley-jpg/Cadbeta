@@ -507,6 +507,17 @@ T (2026-12-05): "When you are using the laser you can hold it to hit multiple ta
 ### Forma player jet v2 (2026-12-05)
 T (2026-12-05): "Make the top more of a jewel shape, stylize the normals, give me environment tests , fix the emblems position, make the oval shape consistent across the whole x, more shuttle shaped". A shuttle with one oval section nose to tail, a faceted jewel canopy, the emblem as one badge on the right wing. The converter now snaps normals to 26 directions and lights them with a fixed key light in 5 flat bands. Tested in 7 environments. Not swapped in.
 
+### Training fix, phone buttons, HUD top right (2026-12-05)
+T: "Tutorial has holes is broken and the ui is not aligned for the phone" + "And the buttons are mismapped" + "Move minimap to top right and the quest screen 25% smaller below aligned to right. Remove sword meter" + "Make sure the drone respawns or doesn't die unless it's a laser". On a notched iPhone the touch buttons were drawn one notch width away from where they took the tap: fixed. Training is safe (starts high, no damage, the ground bounces you up), now 8 steps with LOCK-ON and the run goal, its drones die to the laser only and respawn. The minimap sits top right with the quest hexes (25 % smaller) under it; the katana meter is gone.
+
+### World 1.5x (2026-12-06)
+T: "Make the map bigger and speed up if necessary" (asked: the WORLD, "1.5x across"). The arena is 1.5x across (`DfWorld.WORLD_K`), islands 1.2x, the jet +8 % (more breaks the loop ring course). `docs/world-4x.md`.
+
+### World models (2026-12-06)
+T: "Continuing with the low voxel filtered models, rings portals and large environments, trees volcano etc, enhancing the world". Forma low-voxel models: the rings have a 3D body, a stone PORTAL PLINTH sits under each zone gate, leaning palms and rock-stack spires mix with the old ones. The Forma volcano lost to the carved one. `docs/forma-experiment.md`.
+
+### Prism rings (2026-12-06)
+T: "Can rings be made of the same shape as prisms and same effect but yellow" + "No no many small prisms filling out the shape of a ring". Each ring is 12 small spinning yellow prisms. T: "If it's overlapping with the object that makes it blend it has a lightly opaque orange outline and checker pattern over it": a prism that covers a prism of another ring (camera view) gets an orange outline + checker. `docs/rings-and-cyan-laser.md`.
 ## Skate physics test (2026-12-05)
 T (2026-12-05): "Build a skate game physic test with a capsule character for now, ramps jumps, should be slightly exaggerated"
 - Open: `godot --path . res://scenes/skate_test.tscn`, `-- --skate`, or on the web: https://metaridley-jpg.github.io/Cadbeta/skate/ (= `?skate`). Demo: `--skate --skdemo`.

@@ -38,3 +38,17 @@ Knobs: `DfGame.QUEEN_*` (trigger kills / distance, rise, altitude, bob, spin, mo
 
 ## Slice 17a: the diamond (built)
 T: "Make it diamond shaped and in four quadrants" / "Bosses should be placed where baseball bases would be on the diamond". Zone 0 top (2nd base: the gunship), zone 1 right (1st base: the Queen), zone 2 left (3rd base: next boss), zone 3 bottom (home plate). `DfWorld.to_local/to_world` is the one place the 45 deg lives.
+
+## The world 1.5x (2026-12-06)
+T (2026-12-06): "Make the map bigger and speed up if necessary" (asked: the WORLD, "1.5x across").
+- `DfWorld.WORLD_K` 1.5: `AREA_RADIUS` 1150 -> 1725, `QUAD` 2300 -> 3450 (the diamond: 6900 m a side), `BASE_INSET` x1.5, the mound from the arena corners. Places scale (`DfWorld.wk(p)`: x, z x WORLD_K, y kept): zone 0's islands, the volcano, the player start, the demo start points. Things grow less: island land radii x `LAND_K` 1.2; the volcano, palms, spires keep their size -> more sea between.
+- Map texture: 2048 px x 5 m (was 1700 x 4 m): 25 % coarser ground texels, 1.45x the pixels.
+- Speed: `DfPlane.SPEED_K` 1.3 -> 1.4 (+8 %, turn radius kept). 1.45 and 1.5 crash the LOOP ring course (the flyability test: ring 4 of 5). Zone to zone at cruise: 14 s (1x) -> 21 s (1.5x, old speed) -> 20 s now.
+- Minimap reads the arena size from DfWorld (was a 4600 literal).
+- Measured (desktop, `--dfprof`): scenery 1.0-1.6 ms (was 0.4-1.2).
+- Tests: 6 hard-coded 1x positions in dogfight_test now go through `wk()`. All 9 suites pass.
+
+### Risks (hostile audit)
+- **More empty sea.** The land grew 1.2x, the distances 1.5x. Without more props / islands the extra space is dead flying time.
+- **Speed is capped by the loop course, not by feel.** +8 % is all the ring courses allow. More speed needs the loop course rebuilt (bigger, slower pull) first.
+- **Phone memory / load:** the map image is 16 MB (was 11.6). Build time and the texture upload grow with it.

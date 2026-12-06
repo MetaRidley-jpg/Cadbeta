@@ -1725,12 +1725,27 @@ func _draw_initials(W: float, H: float) -> void:
 	_t(hint, Vector2(W * 0.5, H * 0.36 + 222.0), 27, CREAM, 1)
 
 # ---------------------------------------------------------------- the first-run TRAINING (1.0 item 8)
+## The free band [left, right] (shell units) between the top-left score row and the top-right map.
+func _tut_gap(W: float) -> Vector2:
+	if game == null or game.minimap == null or game.hud.size.x <= 0.0:
+		return Vector2(60.0, W - 60.0)
+	var k: float = dsize().x / game.hud.size.x          # HUD units -> shell units
+	var left: float = (minf(game.HUD_MAX_W, game.hud.size.x * 0.5) + 12.0 + Game.safe_lr.x) * k + 8.0
+	var right: float = (game.minimap.position.x - 16.0) * k
+	if right - left < 420.0:                            # a tall phone: no room, use the width
+		return Vector2(30.0, W - 30.0)
+	return Vector2(left, right)
+
 func _draw_training(W: float, _H: float) -> void:
 	var step: Dictionary = game.tut_step()
 	if step.is_empty():
 		return
-	var pw := minf(760.0, W - 120.0)
-	var r := Rect2(W * 0.5 - pw * 0.5, 150.0, pw, 118.0)
+	# T (2026-12-05): "the ui is not aligned for the phone" -> the panel sits at the TOP, in the gap
+	# between the score row (top left) and the map (top right), not over the reticle; the radio is
+	# quiet in training
+	var gap := _tut_gap(W)
+	var pw := minf(760.0, gap.y - gap.x)
+	var r := Rect2(roundf((gap.x + gap.y) * 0.5 - pw * 0.5), 10.0, pw, 118.0)
 	_panel(r, Color(INK, 0.92), CYAN)
 	_t("TRAINING %d / %d" % [int(step.i) + 1, int(step.n)], Vector2(r.position.x + 22.0, r.position.y + 14.0), 27, CYAN)
 	_t("SKIP: PAUSE (II)" if DfControls.touch_ui() else "SKIP: PAUSE (ESC)", Vector2(r.end.x - 22.0, r.position.y + 14.0), 27, DIM, 2)

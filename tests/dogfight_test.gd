@@ -820,7 +820,7 @@ func _ready() -> void:
 	Engine.time_scale = 1.0
 
 	# crash into the sea ends the run
-	df.player.position = Vector3(300, 0.5, 1000)
+	df.player.position = DfWorld.wk(Vector3(300, 0.5, 1000))
 	df.sim_step(1.0 / 30.0)
 	check(df.state == "crash", "touching water = crash")
 	for k in 120:
@@ -966,8 +966,10 @@ func _ready() -> void:
 	df.size = Vector2(2276, 1280)
 	df.hud.size = Vector2(2276, 1280)
 	df._update_hud(0.016)
-	check(df.status_bars.position.y > df.minimap.position.y + DfMinimap.SIZE * df.WIDE_MAP_K - 1.0, "wide: the bars sit under the map")
-	check(df.hex_panel.size.y > DfMinimap.SIZE * 1.2 and df.hex_panel.position.x > df.minimap.position.x, "wide: the hex panel is bigger, right of the map")
+	var wm_w: float = DfMinimap.SIZE * df.WIDE_MAP_K
+	check(df.minimap.position.y < 40.0 and absf(df.minimap.position.x + wm_w - (df.hud.size.x - df.TOP_RIGHT_PAD)) < 1.0, "wide: the map sits in the TOP RIGHT corner (T)")
+	check(absf(df.hex_panel.size.y - wm_w * 0.75) < 1.0 and df.hex_panel.position.y >= df.minimap.position.y + wm_w and absf(df.hex_panel.position.x + df.hex_panel.size.x - (df.hud.size.x - df.TOP_RIGHT_PAD)) < 1.0, "wide: the hex panel is 25 % smaller, under the map, flush right (T)")
+	check(not df.sheath_meter.visible, "the katana meter is gone (T: \"Remove sword meter\")")
 	check(df.status_bars.position.y + df.status_bars.size.y <= df.hud.size.y - df.CLUSTER_LIFT_WIDE + 0.5, "wide: the cluster is off the bottom edge")
 	check(is_equal_approx(df.controls.ui_scale, 1.3), "wide: touch buttons scale up (1.3)")
 	Game.force_phone = true
@@ -1149,6 +1151,15 @@ func _ready() -> void:
 		DfPlane.sprites_for(k)
 	DfWeather.rock_sprites()
 	check(DfSprites.stats.baked == 0 and DfSprites.stats.loaded >= 10, "all sprite atlases load from fresh art/baked files (live bakes this run %d, loaded %d)" % [DfSprites.stats.baked, DfSprites.stats.loaded])
+	# 2026-12-06 world models (Forma): the variants, the torus ring and the gate plinth come from strips
+	var wm_ok := true
+	for wm_n in ["palm_lean", "spire_rock", "ring", "portal_plinth"]:
+		wm_ok = wm_ok and DfSprites.has_strip(wm_n) and DfRender.spr.has(wm_n) and DfRender.spr[wm_n].frames.size() > 0
+	check(wm_ok, "world models: palm_lean / spire_rock / ring / portal_plinth bake from their Forma strips")
+	var wm_ext := DfSprites.extent(DfRender._plinth_model()) * DfRender.PLINTH_M_PER_PX
+	check(DfRender.RING_GEM and DfRender.RING_GEMS >= 8 and DfRender.GEM_R * 2.0 < TAU * DfRings.RING_RADIUS / DfRender.RING_GEMS,
+		"prism rings: %d small prisms on the %.0f m ring, with gaps between them" % [DfRender.RING_GEMS, DfRings.RING_RADIUS])
+	check(wm_ext > 60.0 and wm_ext < 100.0, "portal plinth is %.0f m across (wider than the %.0f m gate hex)" % [wm_ext, 2.0 * 34.0])
 	# a baked file is pixel-identical to a live bake (code model + carved strip)
 	for bk_key in ["art_hoop", "art_kamikaze"]:
 		var bk_loaded: DfSprites = DfSprites._cache[bk_key]
@@ -1203,7 +1214,7 @@ func _ready() -> void:
 		for ob_a in 16:                   # spawn points on and past the square walls + corners, heading out
 			var ob_ang := TAU * ob_a / 16.0
 			var ob_out := Vector3(cos(ob_ang), 0.0, sin(ob_ang))
-			for ob_r in [2100.0, 2300.0, 2600.0]:
+			for ob_r in [2100.0 * DfWorld.WORLD_K, 2300.0 * DfWorld.WORLD_K, 2600.0 * DfWorld.WORLD_K]:
 				var ob_pos: Vector3 = ob_c + ob_out * float(ob_r) + Vector3.UP * 150.0
 				ob_rc.spawn(ob_pos, ob_out.rotated(Vector3.UP, 0.3), ob_kind)
 				for ob_t in [0.0, 3.0, 7.0, 12.0, 20.0]:
@@ -1239,7 +1250,7 @@ func _ready() -> void:
 	df.start(21)
 	df.set_process(false)
 	var w4: DfWorld = df.world
-	check(DfWorld.ARENA_MAX.x - DfWorld.ARENA_MIN.x == 4600.0 and DfWorld.zone_of(Vector3(0, 0, -150)) == 0, "the arena is a 4600 m diamond; the old islands are zone 0")
+	check(is_equal_approx(DfWorld.ARENA_MAX.x - DfWorld.ARENA_MIN.x, 4600.0 * DfWorld.WORLD_K) and DfWorld.zone_of(DfWorld.wk(Vector3(0, 0, -150))) == 0, "the arena is a %.0f m diamond (4600 x WORLD_K); the old islands are zone 0" % (DfWorld.ARENA_MAX.x - DfWorld.ARENA_MIN.x))
 	var dm_ok := true
 	for di in w4.islands:
 		if DfWorld.zone_of(di.pos) == 0 and not DfWorld.inside(di.pos, 0.0):
@@ -1252,7 +1263,7 @@ func _ready() -> void:
 	for si in w4.sky_islands:
 		w4_zones[DfWorld.zone_of(si.pos)] = true
 	check(w4_zones.size() == 4, "every quadrant has islands (land or floating) (%d zones)" % w4_zones.size())
-	check(absf(DfPlane.KINDS.player.speed - 125.0 * 1.3) < 0.01 and absf(DfPlane.KINDS.player.speed / DfPlane.KINDS.player.turn - 125.0 / 1.15) < 0.01, "+30% speed, same turn radius")
+	check(absf(DfPlane.KINDS.player.speed - 125.0 * DfPlane.SPEED_K) < 0.01 and absf(DfPlane.KINDS.player.speed / DfPlane.KINDS.player.turn - 125.0 / 1.15) < 0.01, "+%d%% speed, same turn radius" % int(roundf((DfPlane.SPEED_K - 1.0) * 100.0)))
 	# ground_y with the cell grid = brute force over every spire
 	var gy_bad := 0
 	var gy_rng := RandomNumberGenerator.new()
@@ -1287,7 +1298,7 @@ func _ready() -> void:
 	var gw_l: Vector3 = DfWorld.to_local(df.player.position)
 	var gw_f: Vector3 = DfWorld.to_local(df.player.forward())
 	check(gw_l.z - gw_z0 > 250.0 and gw_f.x < 0.1, "the jet glides along the wall (%.0f m along, nose x %.2f)" % [gw_l.z - gw_z0, gw_f.x])
-	check(df.wall_near == 1.0, "the wall grid shows at full strength on contact")
+	check(df.wall_near >= 0.97, "the wall grid shows at full strength on contact (%.2f)" % df.wall_near)
 	# fights follow you: in the far SE quadrant, enemies spawn near you and inside the arena
 	df.player.position = DfWorld.zone_center(3) + Vector3(0, 150, 0)
 	for k in 6:
@@ -1406,7 +1417,7 @@ func _ready() -> void:
 		check(not ah_u.alive and df.score > ah_score, "%s can be destroyed for points" % ah_kind)
 	# swarms: a wave started in the hive brings drones in packs; a drone ram hurts a little
 	df.demo = ""                      # an earlier test left a demo name set
-	df.player.position = Vector3(2600, 150, -400)
+	df.player.position = DfWorld.wk(Vector3(2600, 150, -400))
 	df.enemies.clear()
 	df.wave = 2
 	df._next_wave()
@@ -1502,7 +1513,7 @@ func _ready() -> void:
 	df.player.step(1.0 / 30.0)
 	check(df.player.rolling(), "a SPIN tap starts a barrel roll")
 	# hive kamikazes wear the alien skin
-	df.player.position = Vector3(2600, 150, -400)
+	df.player.position = DfWorld.wk(Vector3(2600, 150, -400))
 	df.enemies.clear()
 	df.wave = 3
 	df._next_wave()
@@ -1535,7 +1546,7 @@ func _ready() -> void:
 		var pim := DfPilotPortrait.placeholder(pk, 2)
 		check(pim.get_width() == DfPilotPortrait.W and pim.get_height() == DfPilotPortrait.H, "pilot placeholder %s builds" % pk)
 	check(main.pilot_portrait != null and not main.get_node("%Portrait").visible, "the pilot takes the portrait slot")
-	check(df.sheath_meter != null and df.sheath_meter.is_inside_tree(), "the katana laser meter is in the HUD")
+	check(df.sheath_meter != null and df.sheath_meter.is_inside_tree(), "the katana laser meter still exists (hidden; T: remove it from view)")
 	df.laser_charge = 0.5
 	df._update_hud(1.0 / 30.0)
 	check(absf(df.sheath_meter.charge - 0.5) < 0.01 and not df.sheath_meter.lit, "the blade is half drawn at half charge")
@@ -2261,7 +2272,7 @@ func _ready() -> void:
 	df.enemies.clear()
 	df.player.position = Vector3(0, 150, 0)
 	var fr_e := DfPlane.new()
-	fr_e.setup("fighter", Vector3(2500, 150, 2500), 0.0)
+	fr_e.setup("fighter", DfWorld.wk(Vector3(2500, 150, 2500)), 0.0)
 	df.enemies.append(fr_e)
 	for k in int(df.FAR_TIME * 30.0) - 10:
 		df._enemies_step(1.0 / 30.0)

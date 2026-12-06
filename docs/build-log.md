@@ -800,6 +800,39 @@ T (2026-12-05): "Make the timer in the regular laser hud blink red and yellow an
 - `_draw_lock_ui`: the normal-laser timer ring, LOCK nn and the lock numbers are YELLOW (`CUBE_YELLOW`); in the last 1 s they blink red / yellow (`CUBE_RED`). Cyan unchanged.
 - All 9 suites pass. Frames checked (yellow start, red / yellow blink, LET GO!).
 
+## Training fixed, phone buttons fixed, HUD to the top right (2026-12-05)
+T (2026-12-05): "Tutorial has holes is broken and the ui is not aligned for the phone" + "And the buttons are mismapped" (asked: "Phone touch buttons") + "Move minimap to top right and the quest screen 25% smaller below aligned to right. Remove sword meter" + "Make sure the drone respawns or doesn't die unless it's a laser".
+- **Buttons (the cause):** DfControls moves in clear of the notch (`offset_left = Game.safe_lr.x`) but DfControlsView (the pixel HUD layer) drew the buttons at the un-moved place: on an iPhone with a notch every button was drawn one notch width LEFT of where it took the tap (the drawn SPIN sat between the LASER and SPIN hit areas). Fix: the view draws with DfControls' offset. Measured with a tap probe at `--safel=0` and `--safel=120`: the drawn centres = the hit centres. Also: keyboard E was SPIN and LASER at once; LASER = L only.
+- **Training broke:** it started ~20 m over an island; "DIVE" flew you into the ground and ended the run (a bot got stuck at step 2 at 83 %). Now SAFE: it starts `TUT_ALT` 150 m up, no damage, the ground / a sky isle = PULL UP! (back up, no crash), the radio is quiet.
+- **Drone (T):** `TUT_DRONE_HP` 5000 (the guns cannot kill it, the laser does 9999); a drone killed by anything but the laser, lost (> 1100 m) or behind you for `TUT_BEHIND_T` 4 s comes back ahead. Only laser kills count (`by_laser`, set in `_laser_hit`).
+- **Holes filled:** 8 steps now: + LOCK-ON (hold, sweep 3 drones, let go; all 3 must die in ONE chain, a single shot respawns the 3) + GOAL (4 bases + 4 portals, the map and quest hexes top right, 4 s). LASER text: "tap when the box locks".
+- **Phone layout:** the training panel sits at the TOP, in the gap between the score row and the map (`DfShell._tut_gap`), not over the reticle.
+- **HUD (T):** wide (PC + phone landscape): the minimap in the top-right corner (`TOP_RIGHT_PAD` 14, clear of the right notch), the hex panel (quest screen) `HEX_K` 0.75 under it, flush right; the bars stay bottom centre; the katana meter is hidden (code kept).
+- A bot plays the whole training on the phone layout in ~11 s, 0 script errors. Tests: dogfight 532, shell 121 -> 131. All 9 suites pass.
+
+## World 1.5x across (2026-12-06)
+T (2026-12-06): "Make the map bigger and speed up if necessary" (asked: the WORLD, "1.5x across").
+- `DfWorld.WORLD_K` 1.5: `AREA_RADIUS` 1150 -> 1725, `QUAD` 2300 -> 3450 (the diamond: 6900 m a side), `BASE_INSET` x1.5, the mound from the arena corners. Places scale (`DfWorld.wk(p)`: x, z x WORLD_K, y kept): zone 0's islands, the volcano, the player start, the demo start points. Things grow less: island land radii x `LAND_K` 1.2; the volcano, palms, spires keep their size -> more sea between.
+- Map texture: 2048 px x 5 m (was 1700 x 4 m): 25 % coarser ground texels, 1.45x the pixels.
+- Speed: `DfPlane.SPEED_K` 1.3 -> 1.4 (+8 %, turn radius kept). 1.45 and 1.5 crash the LOOP ring course (the flyability test: ring 4 of 5). Zone to zone at cruise: 14 s (1x) -> 21 s (1.5x, old speed) -> 20 s now.
+- Minimap reads the arena size from DfWorld (was a 4600 literal).
+- Measured (desktop, `--dfprof`): scenery 1.0-1.6 ms (was 0.4-1.2).
+- Tests: 6 hard-coded 1x positions in dogfight_test now go through `wk()`. All 9 suites pass.
+
+## World models from Forma: ring, portal plinth, palm + spire variants (2026-12-06)
+T (2026-12-06, "More 3d testing", answer): "Continuing with the low voxel filtered models, rings portals and large environments, trees volcano etc, enhancing the world".
+- 5 Forma models (`tools/forma/examples/world/`). Each was checked against the carved strip through the game baker. IN: the ring (a 4-voxel-deep torus, was 1 voxel thick), a PORTAL PLINTH under each zone gate (the light column now reaches it), a leaning palm (~40 % of palms) and a rock-stack spire (50 % of spires) as variants. OUT: the volcano (the carved one is better).
+- New dev tool: `tests/world_shots.tscn` (fixed-pose full frames per prop, before / after).
+- Removed the unused `art/baked/ring_thin.*`. Tests: dogfight_test 532 -> 534. All 9 suites pass.
+- 1.0: art (item 11, world placeholders). It does NOT move item 6 (final boss), the next open item.
+
+## Prism rings + overlap marks (2026-12-06)
+T (2026-12-06): "Can rings be made of the same shape as prisms and same effect but yellow" + "No no many small prisms filling out the shape of a ring" + "If it's overlapping with the object that makes it blend it has a lightly opaque orange outline and checker pattern over it" (asked when: "Prismoverlap + a color detection from pov of viewer, just check camera against prism objects").
+- Rings = 12 small yellow spinning prisms on the ring's circle (the prism's gem, halo and back facets). A prism that covers a farther prism of another ring (camera view) gets an orange outline + orange pixel checker. `docs/rings-and-cyan-laser.md`.
+- `tests/world_shots.tscn --flyby` (+ `--write-movie`): a fly-in video per world prop.
+- dogfight_test 534 -> 535. All 9 suites pass.
+- My audit to T: the overlap trigger is not intuitive (it marks the next ring; it flickers). Offered: a STATE rule (next ring solid, later rings checker). Waiting on T.
+- 1.0: none (ring look; art / feel). The next open item is still 6 (final boss).
 ## Skate physics test (2026-12-05)
 T (2026-12-05): "Build a skate game physic test with a capsule character for now, ramps jumps, should be slightly exaggerated"
 - New separate scene `scenes/skate_test.tscn` (`scripts/skate/`: `SkateBoard` physics, `SkatePark` CSG park, `skate_test.gd` scene + camera + HUD + phone stick). Open: `--skate` or `?skate` on web. Detail: `docs/skate-test.md`.

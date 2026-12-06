@@ -12,4 +12,11 @@ func _process(_d: float) -> void:
 
 func _draw() -> void:
 	if src != null and src.has_method("draw_into"):
+		# DfControls is moved in clear of the notch (offset_left = Game.safe_lr.x); this layer is not.
+		# Draw at DfControls' own place, or every button is drawn one notch width LEFT of where it
+		# takes the tap (T's iPhone, 2026-12-05: "the buttons are mismapped").
+		var box := get_viewport().get_parent() as Control
+		if box != null:
+			draw_set_transform(src.global_position - box.global_position)
 		src.draw_into(self)
+		draw_set_transform(Vector2.ZERO)

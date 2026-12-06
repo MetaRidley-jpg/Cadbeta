@@ -9,7 +9,7 @@ extends RefCounted
 ## T (slice 16t, map 4x): "Everything +30%". Speeds AND turn rates are scaled by SPEED_K, so
 ## every turn radius (speed / turn rate), ring course and launch keeps its size; only the
 ## tempo is faster. Bullets scale too (DfGame), so aim leads stay the same.
-const SPEED_K := 1.3
+const SPEED_K := 1.4          # T 2026-11-28: +30%; T 2026-12-06 ("speed up if necessary", 1.5x world): 1.3 -> 1.4 (1.45+ crashes the loop ring course)
 const KINDS := {
 	"player":   {"speed": 125.0 * SPEED_K, "boost_speed": 215.0 * SPEED_K, "turn": 1.15 * SPEED_K, "hp": 100.0, "radius": 7.0},
 	"fighter":  {"speed": 118.0 * SPEED_K, "boost_speed": 118.0 * SPEED_K, "turn": 0.95 * SPEED_K, "hp": 30.0, "radius": 7.5},

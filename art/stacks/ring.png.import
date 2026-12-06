@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://f2xxvshtbgbq"
-path="res://.godot/imported/ring_thin.png-dad162d7edd6555fe8fd0bd8936ff961.ctex"
+uid="uid://l8kfxlxes3q5"
+path="res://.godot/imported/ring.png-a3a088a04cb57c2010039c62961589f7.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/baked/ring_thin.png"
-dest_files=["res://.godot/imported/ring_thin.png-dad162d7edd6555fe8fd0bd8936ff961.ctex"]
+source_file="res://art/stacks/ring.png"
+dest_files=["res://.godot/imported/ring.png-a3a088a04cb57c2010039c62961589f7.ctex"]
 
 [params]
 

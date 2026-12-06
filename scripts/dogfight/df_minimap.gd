@@ -18,7 +18,7 @@ func _process(_d: float) -> void:
 
 ## World -> minimap pixels. The arena is a diamond in the world, so drawing world positions
 ## straight onto the square gives the diamond (zone 0 at the top).
-const HALF_DIAG := 4600.0 * 1.41421356 * 0.5
+const HALF_DIAG := DfWorld.QUAD * 2.0 * 1.41421356 * 0.5
 func to_map(p: Vector3) -> Vector2:
 	var c := DfWorld.center()
 	return (Vector2(SIZE, SIZE) * 0.5 + Vector2(p.x - c.x, p.z - c.z) / HALF_DIAG * SIZE * 0.5).round()
@@ -51,7 +51,7 @@ func _draw() -> void:
 	var w: DfWorld = game.world
 	for isl in w.islands:                                    # land islands: small light blobs
 		var c := to_map(isl.pos)
-		var r := maxf(1.0, roundf(float(isl.radius) / 4600.0 * SIZE))
+		var r := maxf(1.0, roundf(float(isl.radius) / (DfWorld.QUAD * 2.0) * SIZE))
 		draw_rect(Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), Color(1, 1, 1, 0.18))
 	for si in w.sky_islands:
 		var c2 := to_map(si.pos)

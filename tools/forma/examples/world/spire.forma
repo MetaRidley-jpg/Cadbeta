@@ -1,0 +1,12 @@
+# WORLD: a SEA STACK (rock spire, T 2026-12-06). 4 stacked 6- and 7-sided drums, each turned and
+# shifted (a broken column), a lilac rock with darker strata, a grass cap with a lip, a small shrub.
+d1 = cyl(5.0, 9, segs=7, z0=0) | mat("rock", color=(0.72, 0.69, 0.84))
+s1 = cyl(5.1, 1.2, segs=7, z0=8.5) | mat("strata", color=(0.56, 0.53, 0.69))
+d2 = cyl(4.4, 9, segs=6, z0=9.6) | rot(0, 0, 20) | move(0.6, 0.3, 0) | mat("rock2", color=(0.66, 0.63, 0.79))
+s2 = cyl(4.5, 1.2, segs=6, z0=18.2) | rot(0, 0, 20) | move(0.6, 0.3, 0) | mat("strata", color=(0.56, 0.53, 0.69))
+d3 = cyl(3.9, 8, segs=7, z0=19.3) | rot(0, 0, 41) | move(0.2, 0.8, 0) | mat("rock", color=(0.72, 0.69, 0.84))
+d4 = cyl(3.5, 6, segs=6, z0=27.2) | rot(0, 0, 9) | move(-0.3, 0.5, 0) | mat("rock2", color=(0.66, 0.63, 0.79))
+grass = cyl(4.1, 1.6, segs=8, z0=33) | move(-0.3, 0.5, 0) | mat("grass", color=(0.18, 0.87, 0.44))
+lip = cyl(4.3, 0.9, segs=8, z0=32.4) | move(-0.3, 0.5, 0) | mat("grass_dk", color=(0.08, 0.62, 0.33))
+shrub = sphere(1.6, segs=6) | move(1.2, 1.4, 35.2) | add(sphere(1.2, segs=6) | move(-1.6, -0.6, 35.0))
+  | mat("shrub", color=(0.10, 0.70, 0.36))
