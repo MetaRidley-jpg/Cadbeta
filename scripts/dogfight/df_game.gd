@@ -554,7 +554,7 @@ func start(seed_value := -1) -> void:
 	weather_log = []
 	world = DfWorld.new()
 	world_seed = rng.randi_range(1, 9999) if seed_value < 0 else seed_value
-	world.build(world_seed)
+	world.build(world_seed, attract)          # the title: a cached map (montage cuts every 2.5 s)
 	weather = DfWeather.new()
 	weather.setup(world)
 	rings.setup(func(p: Vector3) -> float: return world.ground_y(p), (seed_value if seed_value >= 0 else rng.randi()) + 77, world.spires)
@@ -5378,6 +5378,8 @@ func _end_stats(win: bool) -> Dictionary:
 const ATTRACT_SEED := 5
 func attract_run(name: String) -> void:
 	attract = true
+	debug_orbit = -1.0                           # a montage clip's orbit camera must not stay
+	debug_orbit_spin = 0.0
 	Game.radio_quiet = true
 	Game.sfx_attract_mute = true
 	paused = false
@@ -5397,6 +5399,33 @@ func attract_run(name: String) -> void:
 	hud.visible = false
 	controls.enabled = false
 	controls.release_all()
+
+## ARCADE MONTAGE (T 2026-12-06: "a title screen demo that shows 2-3 second demos in many scenes
+## like an arcade screen"): one clip = a demo (or a segment level, "seg"), run on "at" seconds to
+## its action, sim only (no frames drawn), behind a hard cut. "orbit" / "spin" = a turning 3D camera.
+func attract_clip(c: Dictionary) -> void:
+	var seg_z := int(c.get("seg", -1))
+	attract_run("rail" if seg_z >= 0 else String(c.get("d", "beach")))
+	debug_orbit = float(c.get("orbit", -1.0))
+	debug_orbit_spin = float(c.get("spin", 0.0))
+	var at := float(c.get("at", 0.0))
+	if seg_z >= 0:                               # as --dfseg=Z --dfrailat=AT
+		_enter_rail(seg_z)
+		if rail_on:
+			rail_s = at * RAIL_SPEED
+			var sc: Array = seg.script()
+			while _seg_next < sc.size() and float(sc[_seg_next][0]) < at:
+				_seg_next += 1
+			_rail_move(0.0)
+			_update_camera(0.0)
+		return
+	var step := 1.0 / tick_hz
+	for k in int(at * tick_hz):
+		sim_step(step)
+		_update_camera(step)
+		if state != "wave" or (_replay_at >= 0.0 and sim_time >= _replay_at):
+			break                                    # a crash / a KO replay: stop here
+	_cam_prev_player = Vector3.INF
 
 ## A real run (FLY / CONTINUE / FLY AGAIN): a fresh match, or a checkpoint put back (DfRecords).
 func begin_run(snap := {}) -> void:

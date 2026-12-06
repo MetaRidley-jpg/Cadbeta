@@ -121,6 +121,46 @@ func _ready() -> void:
 	df.attract_run("bossko")
 	sim(40.0)
 	check(Game.df_runs == runs0 and Game.df_best_score == best0 and Game.df_board.is_empty(), "attract demos touch no records")
+	# ---------------- the ARCADE MONTAGE (T: "a title screen demo that shows 2-3 second demos in many scenes like an arcade screen")
+	sh.boot(false)
+	var mo_cuts := 0
+	var mo_worst := 0.0
+	var mo_names := {}
+	for k in int(DfShell.ATTRACT_T * 20.0) + 2:              # the logo demo runs out -> the clips
+		sh._process(0.05)
+	check(sh.sub == "clips" and df.attract, "title: after the logo demo comes the montage (sub = clips)")
+	var mo_last := sh.clip_name()
+	for k in 600:                                            # up to 30 s of title time
+		var mo_t0 := Time.get_ticks_usec()
+		sh._process(0.05)
+		var mo_ms := (Time.get_ticks_usec() - mo_t0) / 1000.0
+		if sh.sub == "clips" and sh.clip_name() != mo_last:
+			mo_cuts += 1
+			mo_worst = maxf(mo_worst, mo_ms)
+			mo_last = sh.clip_name()
+			mo_names[mo_last] = true
+		if sh.sub == "board":
+			break
+	check(sh.sub == "board" and mo_cuts == DfShell.MONTAGE_RUN - 1, "montage: %d clips (2-3 s each), then the board (sub %s, clip_k %d)" % [mo_cuts + 1, sh.sub, sh._clip_k])
+	check(mo_worst < 350.0 and df.world._cached, "montage: a cut costs %.0f ms at worst (the map is cached)" % mo_worst)
+	var mo_seg := 0
+	var mo_ok := true
+	for k in DfShell.MONTAGE.size():
+		var mc: Dictionary = DfShell.MONTAGE[k]
+		df.attract_clip(mc)
+		if int(mc.get("seg", -1)) >= 0:
+			mo_seg += 1
+			mo_ok = mo_ok and df.rail_on
+		sim(float(mc.get("t", DfShell.CLIP_T)))
+		mo_ok = mo_ok and df.world != null and df.attract and df.state != "over"
+		check(float(mc.get("t", DfShell.CLIP_T)) >= 2.0 and float(mc.get("t", DfShell.CLIP_T)) <= 3.0, "clip %s is 2-3 s" % mc.n)
+	check(mo_ok and mo_seg == 5, "every montage clip starts and flies its time (%d clips, all 5 levels inside their segment)" % DfShell.MONTAGE.size())
+	sh.debug_open("montage")
+	for k in 10:
+		sh._process(0.05)
+	key(KEY_ENTER)
+	check(sh.sub == "menu", "a key during the montage opens the menu")
+	check(Game.df_runs == runs0 and Game.df_best_score == best0 and Game.df_board.is_empty(), "the montage touches no records")
 	sh.boot(false)
 
 	# ---------------- the title menu
