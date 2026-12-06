@@ -89,6 +89,27 @@ Study source: the Sonic Riders Tournament Edition decompilation (`RidersBoulevar
 
 HUD: the landing pop-up now reads "S RANK / 360 AIR PERFECT / 2.5S 8.6M" in a rank colour. `--skflow=N` starts with FLOW. The default demo: a PERFECT lip pop + 360 (X RANK), then a BOOST.
 
+## Study: jump arcs (2026-12-06, no code change yet)
+T (2026-12-06): "Also study the jump arcs"
+
+What the Riders TE decompilation shows (`src/handlers/player/SetPlayerState.cpp`, the Fall state; `asm/_Main/text.s` `PlayerCtrl_JumpAndTrick`; `src/mechanics/fastfall.cpp`). Shapes only:
+1. **One gravity per jump, set at take-off by speed.** g = g0 x (1 - 0.825 x speed / top speed); at or over top speed a floor of 0.175 x g0. Fast = flat and long; slow = a short drop. No apex hang band.
+2. **Turbulence exits use a heavier gravity** (base 0.8 instead of 0.4 = about 2x).
+3. **Charge is BANDED.** The charge counts frames to 50 (0.83 s at 60 Hz). Take-off picks 1 of 4 trajectories at 25 / 40 / 45 frames.
+4. **Charging costs speed.** Each charging frame bleeds speed by k x charge², down to a floor: risk vs reward.
+5. **Fast-fall:** hold a button = a constant extra down accel (costs air).
+6. **Rail exits get extra gravity** (per stage): you snap down off a rail.
+
+Our arcs now: G 16, x0.45 while |vy| < 3 m/s (apex hang), x1.2 on the way down; speed does not change the arc. Simulated (matches the tests to 0.3 m):
+| Launch | Now | Speed-set gravity (top 17 m/s) |
+|---|---|---|
+| Flat ollie, 3 m/s | 1.33 s, 1.89 m, 4.0 m long | 1.05 s, 1.84 m, 3.1 m |
+| Kicker, no pop, 8.3 m/s | 1.37 s, 1.58 m, 11.3 m | 1.48 s, 2.11 m, 12.3 m |
+| Kicker, PERFECT lip pop | 2.42 s, 8.01 m, 20.0 m | 3.35 s, 12.90 m, 27.7 m |
+
+Chart: `build/skate_arcs.png` (script: re-run from the numbers above; not committed).
+Read: our apex hang is the "float"; Riders floats by SPEED, not by apex. A straight port makes fast pops far bigger (12.9 m); it needs a lower `LIP_POP_K` or a higher floor than 0.175.
+
 ## The park (`scripts/skate/skate_park.gd`, `SkatePark`)
 CSG shapes with collision; each ramp = a 2D side profile pushed out sideways (`_ramp`, `_kicker`, `_quarter`).
 Start (0, 0, 0) facing north (-Z). Kicker (z -20), small kicker (x 12, z -60), GAP (x -14: launch ramp 1.6 m, 4 m gap, landing deck + down ramp), BANK / funbox (x -35), HALF PIPE (x 30, runs along X), quarter pipes at both ends (z -110, z +20). Quarter pipes: radius 3.4 m, 86 deg at the top.

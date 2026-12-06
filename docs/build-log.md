@@ -829,3 +829,8 @@ T (2026-12-06): "Look at sonic riders speed and jumps" -> "Find a code base" -> 
 - Push in 3 tiers (16 / 10 / 5 m/s²). FLOW meter (ranks + grinds fill it, bail halves it); BOOST (SHIFT / E / phone button) spends 35 = dash to 19 m/s.
 - Tests: skate 70 -> 89. All 10 suites pass. Frames checked: PERFECT POP, X RANK 360 (8.6 m), BOOST, FLOW bar; help line fits.
 
+
+## Skate study: jump arcs (2026-12-06)
+T (2026-12-06): "Also study the jump arcs"
+- Read the Riders TE decomp: one gravity per jump set by take-off speed (fast = floatier), banded charge (4 trajectories), charge bleeds speed, fast-fall, heavy rail-exit gravity.
+- Simulated our arcs vs a speed-set gravity at the same launches (`docs/skate-test.md`, chart `build/skate_arcs.png`). No game code changed.
