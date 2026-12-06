@@ -22,8 +22,16 @@ extends CharacterBody3D
 ##           holding it up the wall does nothing).
 ##   GRACE   COYOTE: release the ollie up to COYOTE s after rolling off a lip = a late pop.
 ##           BUFFER: release up to BUFFER s before a landing = it pops on the landing.
-##   GRADE   a clean land is PERFECT (< PERFECT_DEG: speed x PERFECT_BOOST), CLEAN, or SKETCHY
-##           (> SKETCHY_DEG: speed x SKETCHY_KEEP + a wobble).
+##   GRADE   a clean land is PERFECT (< PERFECT_DEG), CLEAN, or SKETCHY
+##           (> SKETCHY_DEG: speed x SKETCHY_KEEP + a wobble, rank C).
+##   LIP     (pass 4, Riders study) release the ollie AT the lip: on the way up a ramp the release
+##           waits LIP_EARLY s for the lip; after the lip, COYOTE s. Error 0 = pop x (1 + LIP_POP_K).
+##   RANK    (pass 4) every clean air gets a rank C..X from rank points (air, height, spin, lip,
+##           PERFECT). The rank SETS a minimum exit speed (RANK_SPEED) and fills FLOW (RANK_FLOW).
+##           A minimum, not a fixed value: a fast skater never loses speed to a good rank.
+##   PUSH    (pass 4) three tiers: hard push from a stand, a slow creep near PUSH_MAX.
+##   FLOW    (pass 4) a 0..FLOW_MAX meter. Ranks and grinds fill it; a bail halves it.
+##           in_boost spends BOOST_COST = a ground dash to BOOST_SPEED for BOOST_TIME s.
 ##   GRIND   (pass 3) in the air, near a grind line (`rails`, from SkatePark) and moving along it
 ##           = LOCK on (a generous magnet, GRIND_SNAP). Ride the line: gravity along it, low
 ##           friction, kinks and curves carry over. BALANCE: an unstable lean (BAL_K) plus a wobble;
@@ -44,10 +52,12 @@ signal bailed
 signal popped(late: bool)        # late = a coyote pop off a lip
 signal grind_started(kind: String, rail_name: String)
 signal grind_ended(info: Dictionary)    # kind, name, time, dist, bailed
+signal lip_popped(grade: String, q: float)
+signal boosted
 
 # --- KNOBS (exaggerated on purpose) ---
 const G := 16.0                 # gravity (m/s²)
-const PUSH_ACCEL := 9.0         # push on the flat (m/s²)
+const PUSH_TIERS := [Vector2(4.0, 16.0), Vector2(8.0, 10.0), Vector2(12.0, 5.0)]  # (below this m/s, push m/s²)
 const PUSH_MAX := 12.0          # pushing stops adding speed here (m/s)
 const PUMP_ACCEL := 10.0        # push held on the way DOWN a slope = pump (m/s²; pass 3: was 7)
 const PUMP_MIN_VY := -0.3       # pump works only while vy is below this (going down)
@@ -104,7 +114,24 @@ const COYOTE := 0.12            # late ollie window after rolling off a lip (s)
 const BUFFER := 0.12            # early release window before a landing (s)
 const AIR_CARVE := 0.7          # air: the turn input bends the line this much (rad/s)
 const PERFECT_DEG := 12.0       # landing error under this = PERFECT
-const PERFECT_BOOST := 1.08     # PERFECT landing speed bonus
+const LIP_EARLY := 0.15         # pass 4: a release on the way up a ramp waits this long for the lip (s)
+const LIP_POP_K := 0.3          # a dead-on lip pop: pop x (1 + this)
+const LIP_PERFECT := 0.04       # timing error under this = PERFECT POP (s)
+const RANKS := ["C", "B", "A", "A+", "S", "S+", "X"]
+const RANK_AT := [0.0, 1.0, 2.0, 2.6, 3.3, 4.0, 4.8]       # (a flat ollie = B: no speed)     # rank points for each rank
+const RANK_SPEED := [0.0, 0.0, 10.0, 11.5, 13.0, 14.5, 16.5]   # minimum exit speed (m/s)
+const RANK_FLOW := [0.0, 4.0, 8.0, 12.0, 18.0, 26.0, 40.0]   # FLOW gained
+const RP_AIR := 0.5             # rank points per second of air
+const RP_HEIGHT := 0.25         # ... per metre of height
+const RP_SPIN := 0.5            # ... per 180
+const RP_LIP := 1.0             # ... x lip timing quality (0..1)
+const RP_PERFECT := 0.5         # ... for a PERFECT landing
+const FLOW_MAX := 100.0
+const GRIND_FLOW := 8.0         # FLOW per second of grind
+const BOOST_COST := 35.0
+const BOOST_SPEED := 19.0       # the dash pushes ground speed up to this (m/s)
+const BOOST_TIME := 0.7
+const BOOST_DASH := 40.0        # dash push (m/s²)
 const SKETCHY_DEG := 32.0       # landing error over this = SKETCHY
 const SKETCHY_KEEP := 0.7       # SKETCHY landing keeps this share of the speed
 const POP_NO_SNAP := 0.15       # no landing / snap for this long after a take-off (s)
@@ -114,6 +141,14 @@ const BAIL_TIME := 1.4          # bail lock-out (s)
 var in_push := 0.0              # -1 brake .. 1 push
 var in_turn := 0.0              # -1 left .. 1 right
 var in_jump := false            # held = charge, release = ollie
+var in_boost := false           # press = spend FLOW on a dash (pass 4)
+var flow := 0.0                 # 0 .. FLOW_MAX
+var boost_t := 0.0              # > 0 = dashing
+var lip_q := 0.0                # this air's lip pop quality (0 = none, 1 = dead on)
+var lip_grade := ""             # PERFECT / GOOD / EARLY / LATE (last lip pop)
+var last_rank := ""
+var _boost_was := false
+var _lip_wait := 0.0
 var auto_step := true           # false: the owner calls step() itself
 
 # --- state ---
@@ -202,6 +237,9 @@ func place(pos: Vector3, facing: Vector3, speed := 0.0) -> void:
 	_coyote = 0.0
 	_buffer = 0.0
 	_wobble = 0.0
+	_lip_wait = 0.0
+	lip_q = 0.0
+	boost_t = 0.0
 	grinding = false
 	balance = 0.0
 	balance_v = 0.0
@@ -228,6 +266,12 @@ func step(dt: float) -> void:
 	_prev_pos = global_position
 	_vis_prev_basis = _vis_basis
 	_g_cd -= dt
+	boost_t -= dt
+	if in_boost and not _boost_was and bail_t <= 0.0 and flow >= BOOST_COST and (grounded or grinding):
+		flow -= BOOST_COST
+		boost_t = BOOST_TIME
+		boosted.emit()
+	_boost_was = in_boost
 	if bail_t > 0.0:
 		_bail_step(dt)
 	elif grinding:
@@ -279,8 +323,9 @@ func _ground(dt: float) -> void:
 	pumping = false
 	if in_push > 0.0:
 		if n.y > 0.995:                           # flat: push (not while rolling up into a ramp)
-			if spd < PUSH_MAX and absf(v.y) < 0.3:
-				v += roll_dir * PUSH_ACCEL * in_push * dt
+			var pa := push_accel(spd)
+			if pa > 0.0 and absf(v.y) < 0.3:
+				v += roll_dir * pa * in_push * dt
 		elif spd < PUMP_MAX and v.y < PUMP_MIN_VY:   # slope, on the way down: pump
 			v += roll_dir * PUMP_ACCEL * in_push * dt
 			pumping = true
@@ -290,6 +335,8 @@ func _ground(dt: float) -> void:
 	spd = v.length()
 	if spd > 0.0:
 		v = v.normalized() * maxf(0.0, spd - (ROLL_DRAG + AIR_DRAG * spd * spd) * dt)
+	if boost_t > 0.0 and v.dot(roll_dir) < BOOST_SPEED:   # FLOW dash
+		v += roll_dir * BOOST_DASH * dt
 	for pad in pads:                              # boost pads
 		if (pad.aabb as AABB).has_point(global_position):
 			var pd: Vector3 = pad.dir
@@ -298,8 +345,16 @@ func _ground(dt: float) -> void:
 	velocity = v
 	if in_jump:
 		charge = minf(1.0, charge + dt / CHARGE_TIME)
-	if _jump_was and not in_jump:
-		_ollie()
+	if _lip_wait > 0.0:                           # an early lip release: no lip came in time
+		_lip_wait -= dt
+		if _lip_wait <= 0.0 or velocity.y <= 0.0:
+			_lip_wait = 0.0
+			_ollie()
+	elif _jump_was and not in_jump:
+		if n.y < 0.995 and n.y > VERT_NY and velocity.y > 0.5:
+			_lip_wait = LIP_EARLY                 # rolling up a ramp: wait for the lip
+		else:
+			_ollie()
 	elif n.y < 0.0 and velocity.length() < WALL_FALL_SPEED:
 		_take_off()                               # stalled on an overhang: fall off
 	_jump_was = in_jump
@@ -313,14 +368,57 @@ func _ollie(late := false) -> void:
 	squash = 1.35
 	_coyote = 0.0
 	_buffer = 0.0
+	_lip_wait = 0.0
 	_take_off()
 	popped.emit(late)
+
+## Pass 4: a pop AT the lip, already in the air. err = seconds off the lip moment, window = the
+## size of that side's window. Straight up (the lip already set the line), x (1 + LIP_POP_K x q).
+func _lip_pop(err: float, window: float, late: bool) -> void:
+	var q := clampf(1.0 - maxf(0.0, err - LIP_PERFECT) / (window - LIP_PERFECT), 0.0, 1.0)
+	var pop := lerpf(OLLIE_MIN, OLLIE_MAX, charge)
+	velocity.y = maxf(velocity.y, 0.0) + pop * (1.0 + LIP_POP_K * q)
+	lip_q = q
+	if err < LIP_PERFECT:
+		lip_grade = "PERFECT"
+	elif q >= 0.5:
+		lip_grade = "GOOD"
+	else:
+		lip_grade = "LATE" if late else "EARLY"
+	charge = 0.0
+	squash = 1.35
+	_coyote = 0.0
+	_buffer = 0.0
+	_lip_wait = 0.0
+	_no_snap = POP_NO_SNAP
+	popped.emit(late)
+	lip_popped.emit(lip_grade, q)
+
+## Pass 4: the push curve (three tiers). 0 = at or past PUSH_MAX.
+static func push_accel(spd: float) -> float:
+	for t in PUSH_TIERS:
+		if spd < (t as Vector2).x:
+			return (t as Vector2).y
+	return 0.0
+
+## Pass 4: rank index (0 = C .. 6 = X) from the landing info.
+static func rank_of(info: Dictionary) -> int:
+	if info.grade == "SKETCHY":
+		return 0
+	var pts: float = info.air * RP_AIR + maxf(info.height, 0.0) * RP_HEIGHT + int(info.spin / 180) * RP_SPIN \
+		+ info.get("lip", 0.0) * RP_LIP + (RP_PERFECT if info.grade == "PERFECT" else 0.0)
+	var r := 0
+	for i in RANKS.size():
+		if pts >= RANK_AT[i]:
+			r = i
+	return r
 
 func _take_off() -> void:
 	grounded = false
 	_no_snap = POP_NO_SNAP
 	air_time = 0.0
 	air_spin = 0.0
+	lip_q = 0.0
 	_takeoff_y = global_position.y
 	air_peak = _takeoff_y
 	vert_air = n.y < VERT_NY and velocity.y > 0.0
@@ -369,7 +467,7 @@ func _air(dt: float) -> void:
 		charge = minf(1.0, charge + dt / CHARGE_TIME)   # crouch in the air for the next pop
 	elif _jump_was:
 		if _coyote > 0.0:
-			_ollie(true)                          # late pop off a lip
+			_lip_pop(COYOTE - _coyote, COYOTE, true)   # late pop off a lip (pass 4: timed)
 		else:
 			_buffer = BUFFER                      # early release: pop on the landing
 	_jump_was = in_jump
@@ -455,6 +553,7 @@ func _place_on_line() -> void:
 
 func _grind(dt: float) -> void:
 	grind_time += dt
+	flow = minf(FLOW_MAX, flow + GRIND_FLOW * dt)
 	var travel := _line_travel()
 	_g_speed += -G * travel.y * dt - GRIND_FRICTION * dt
 	var hard := 1.0 if grind_kind == "50-50" else BAL_SLIDE_K
@@ -581,6 +680,7 @@ func _move(dt: float) -> void:
 				if not vert_air:
 					_coyote = COYOTE
 					_kick()
+				_lip_release()
 			else:
 				n = fn
 		else:
@@ -588,10 +688,16 @@ func _move(dt: float) -> void:
 			if not vert_air:
 				_coyote = COYOTE
 				_kick()
+			_lip_release()
 	elif is_on_floor() and _no_snap <= 0.0:
 		var fn := get_floor_normal()
 		if pre_v.dot(fn) < 0.0:
 			_land(pre_v, fn)
+
+## Pass 4: the lip came while an early release waited for it = a timed lip pop.
+func _lip_release() -> void:
+	if _lip_wait > 0.0:
+		_lip_pop(LIP_EARLY - _lip_wait, LIP_EARLY, false)
 
 ## A sphere on a mesh ramp can catch a seam between faces: the speed collapses with no change
 ## of direction (seen: 5.6 -> 0.27 m/s in one tick, mid-curve; the same run 400 m away did not).
@@ -639,7 +745,10 @@ func _land(pre_v: Vector3, fn: Vector3) -> void:
 		"impact": -pre_v.dot(fn),
 		"grade": grade,
 		"err": err,
+		"lip": lip_q,
 	}
+	var rk := rank_of(info) if clean else 0
+	info["rank"] = RANKS[rk]
 	last_grade = grade
 	if clean:
 		grounded = true
@@ -651,11 +760,13 @@ func _land(pre_v: Vector3, fn: Vector3) -> void:
 			if (-board.z).dot(face) < 0.0:
 				face = -face
 			board = Basis.looking_at(face, fn)
-		if info.air > 0.3:                         # grades only count on a real air
-			if grade == "PERFECT":                 # bonus, but never past PUMP_MAX (no kicker farming)
-				var sp := velocity.length()
-				velocity = velocity.normalized() * maxf(sp, minf(sp * PERFECT_BOOST, PUMP_MAX))
-			elif grade == "SKETCHY":
+		if info.air > 0.3:                         # grades + ranks only count on a real air
+			last_rank = info.rank
+			var sp := velocity.length()           # the rank sets a MINIMUM exit speed
+			if sp > 0.5 and sp < RANK_SPEED[rk]:
+				velocity = velocity / sp * RANK_SPEED[rk]
+			flow = minf(FLOW_MAX, flow + RANK_FLOW[rk])
+			if grade == "SKETCHY":
 				velocity *= SKETCHY_KEEP
 				_wobble = 1.0
 		squash = clampf(1.0 - info.impact * 0.04, 0.55, 0.9)
@@ -670,6 +781,8 @@ func _land(pre_v: Vector3, fn: Vector3) -> void:
 # ------------------------------------------------------------------ bail
 func _bail(vt: Vector3) -> void:
 	bail_t = BAIL_TIME
+	flow *= 0.5
+	boost_t = 0.0
 	velocity = vt * 0.4
 	grounded = false
 	charge = 0.0

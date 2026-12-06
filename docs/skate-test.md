@@ -10,8 +10,8 @@ A separate test scene. It does not touch the dogfight or the tycoon. Code: `scri
 - Recording: `--skate --skdemo` (push, ollie at the kicker lip + 360, then the north quarter pipe). Start spot: `--skat=x,z --skyaw=DEG` (0 = north).
 
 ## Controls
-- PC: W / UP push (on a slope = PUMP), S / DOWN brake, A D / LEFT RIGHT carve (ground) or spin (air), SPACE hold = crouch, release = ollie (the hold charges it), R reset.
-- Phone: left half = floating thumb stick (x = turn, up = push, down = brake). Right half = OLLIE (the ring fills with the charge). Top right = RESET.
+- PC: W / UP push (on a slope = PUMP), S / DOWN brake, A D / LEFT RIGHT carve (ground) or spin (air), SPACE hold = crouch, release = ollie (the hold charges it; release on the way up a ramp = a timed LIP POP), SHIFT / E boost (spends FLOW), R reset.
+- Phone: left half = floating thumb stick (x = turn, up = push, down = brake). Right half = OLLIE (the ring fills with the charge); BOOST above it (lit when FLOW has a dash). Top right = RESET.
 
 ## The system (shape + knobs)
 All knobs are constants at the top of `scripts/skate/skate_board.gd` (`SkateBoard`).
@@ -71,11 +71,30 @@ T (2026-12-06): "Next pass more items grind rails interesting things. Jumps and 
 
 **Spots:** keys 1-6 (START, RAILS, MEGA RAMP, BIG PIPE (a drop-in on the wall), SPINE, GAP); phone: SPOT (top right, under RESET). `--skspot=N`. Demos: `--skdemo=rails|mega|bigpipe`.
 
+## Pass 4: Riders study: lip timing, ranks, push tiers, FLOW (2026-12-06)
+T (2026-12-06): "Look at sonic riders speed and jumps" -> "Find a code base" -> "Ok apply notes"
+
+Study source: the Sonic Riders Tournament Edition decompilation (`RidersBoulevard/sonicriderste`, GPL-3). We copied NO code and NO values; we copied only the SHAPE of 4 systems. The base-game jump function is still assembly there.
+
+**LIP POP** (`LIP_EARLY` 0.15 s, `COYOTE` 0.12 s, `LIP_POP_K` 0.3, `LIP_PERFECT` 0.04 s): release the ollie AT the lip. A release on the way UP a ramp does not pop at once; it waits up to `LIP_EARLY` for the lip. A release after the lip (coyote) is a late lip pop. Error from the lip moment -> quality q (1 = dead on); pop x (1 + `LIP_POP_K` x q), straight up. Grades: PERFECT / GOOD / EARLY / LATE POP. Too early = the wait times out = a plain ramp ollie.
+
+**RANK** C, B, A, A+, S, S+, X on every clean air over 0.3 s. Rank points = air x `RP_AIR` 0.5 + height x `RP_HEIGHT` 0.25 + 180s x `RP_SPIN` 0.5 + lip q x `RP_LIP` 1 + `RP_PERFECT` 0.5. Thresholds `RANK_AT`. SKETCHY = C.
+- The rank SETS a minimum exit speed (`RANK_SPEED`: C, B none; A 10 .. X 16.5 m/s). A MINIMUM, not a fixed value: a fast skater never loses speed to a good rank (Riders sets a fixed value; on terrain that would fight momentum).
+- Replaces the old PERFECT x1.08 boost. Score: trick points x (1 + 0.15 x rank index) (`SkateScore.RANK_K`).
+- Measured: flat ollie = B, flat 180 = A, kicker no pop = B, PERFECT lip pop off the kicker = X (8.3 m, 2.5 s), mega ramp straight = A.
+
+**PUSH TIERS** (`PUSH_TIERS`): 16 m/s² under 4 m/s, 10 under 8, 5 under 12 (`PUSH_MAX`). Hard from a stand, a creep near the top. 9.1 m/s after 1 s.
+
+**FLOW meter** (0..`FLOW_MAX` 100): ranks fill it (`RANK_FLOW`, X = 40), grinds fill `GRIND_FLOW` 8 / s, a bail halves it. BOOST (SHIFT / E, phone: BOOST button above OLLIE) spends `BOOST_COST` 35 = a ground dash to `BOOST_SPEED` 19 m/s for `BOOST_TIME` 0.7 s. HUD: a chunky 20-cell bar top left, a notch at the cost, cyan while dashing. No passive drain (rolling is free on a board).
+
+HUD: the landing pop-up now reads "S RANK / 360 AIR PERFECT / 2.5S 8.6M" in a rank colour. `--skflow=N` starts with FLOW. The default demo: a PERFECT lip pop + 360 (X RANK), then a BOOST.
+
 ## The park (`scripts/skate/skate_park.gd`, `SkatePark`)
 CSG shapes with collision; each ramp = a 2D side profile pushed out sideways (`_ramp`, `_kicker`, `_quarter`).
 Start (0, 0, 0) facing north (-Z). Kicker (z -20), small kicker (x 12, z -60), GAP (x -14: launch ramp 1.6 m, 4 m gap, landing deck + down ramp), BANK / funbox (x -35), HALF PIPE (x 30, runs along X), quarter pipes at both ends (z -110, z +20). Quarter pipes: radius 3.4 m, 86 deg at the top.
 
-## Tests: `bash tools/run_tests.sh skate` (70 checks, ~10 s, in the CI gate)
+## Tests: `bash tools/run_tests.sh skate` (89 checks, ~10 s, in the CI gate)
+Pass 4 adds: PERFECT lip pop (and higher than a late pop), rank A+ or better + the exit speed floor, FLOW fill, a too-early release = plain ollie, a coyote pop is a timed LATE pop, flat ollie ranks C / B, SKETCHY = C, an X rank sample, push tiers + 9 m/s at 1 s, boost reaches BOOST_SPEED and costs BOOST_COST, no boost under the cost, grinds fill FLOW, a bail halves FLOW.
 Pass 3 adds: 50-50 rides the flat rail and banks a score, no balance = bail, BOARDSLIDE, ollie off mid-grind, combo LOST on a bail, boost pad + kink rail, curve rail (> 150 deg), ledge, kicker onto the high rail, mega ramp (air, gap, clean, height), big pipe (vert airs on both walls, 2.5 m over the lip), spine transfer, kicker 360 score. Lanes now sit round the origin (lanes 2 km out caught more mesh seams).
 Every case runs in its own copy of the park, all at once, on real physics ticks (`tests/skate_test.gd`). Lanes sit on a grid 200 m apart (lanes 4 km out lost float precision in the ramp collision). Pass 2 adds: timed vs wrong pump, late pop, buffered pop, SKETCHY / PERFECT grades, air line control, spin not spoiled by line control, render interpolation, and a twin lane (position independence). Pass 1 cases: flat ollie height (1.1 .. 2.6 m) + clean land, push top speed, kicker air > 0.5 s + clean, the gap is cleared onto the landing ramp, the quarter pipe gives a vert air > 0.5 m over the lip and rides back out fakie, the half pipe swings 3+ times with no input and no bail, a held 180 lands fakie and counts 180, a 90 deg sideways landing bails and stands up, a 1 s carve turns 90-180 deg and keeps the speed.
 

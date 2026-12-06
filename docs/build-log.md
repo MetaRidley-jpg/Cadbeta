@@ -821,3 +821,11 @@ T (2026-12-06): "Next pass more items grind rails interesting things. Jumps and 
 - Fixed: vert landings 30 deg off (deck now matches the wall below), a mesh-seam speed collapse (seam guard), pump leak at the ramp foot (now exactly 0).
 - Tests: skate 41 -> 70. All 10 suites pass. Frames checked: rails demo (50-50, sparks, balance bar), mega demo (4.5 m, 360, combo bank), big pipe demo (vert, PERFECT).
 
+## Skate test pass 4: Riders study (2026-12-06)
+T (2026-12-06): "Look at sonic riders speed and jumps" -> "Find a code base" -> "Ok apply notes"
+- Study: the Sonic Riders TE decompilation (`RidersBoulevard/sonicriderste`, GPL-3). Shapes only; no code or values copied.
+- LIP POP: a release on the way up a ramp waits for the lip (0.15 s); timing quality -> pop x up to 1.3; PERFECT / GOOD / EARLY / LATE POP.
+- RANKS C..X on every clean air: set a MINIMUM exit speed (A 10 .. X 16.5 m/s), fill FLOW, multiply trick points. Replaces PERFECT x1.08.
+- Push in 3 tiers (16 / 10 / 5 m/s²). FLOW meter (ranks + grinds fill it, bail halves it); BOOST (SHIFT / E / phone button) spends 35 = dash to 19 m/s.
+- Tests: skate 70 -> 89. All 10 suites pass. Frames checked: PERFECT POP, X RANK 360 (8.6 m), BOOST, FLOW bar; help line fits.
+

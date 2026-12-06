@@ -13,7 +13,7 @@ const MIN_AIR := 0.35           # shorter airs are not tricks
 const AIR_PTS := 100.0          # per second of air
 const HEIGHT_PTS := 60.0        # per metre of height
 const SPIN_PTS := 150           # per 180
-const PERFECT_K := 1.5          # PERFECT landing multiplier on that trick
+const RANK_K := 0.15            # pass 4: trick points x (1 + RANK_K x rank index); C = x1, X = x1.9
 const GRIND_DIST_PTS := 25.0    # per metre of grind
 const GRIND_TIME_PTS := 50.0    # per second of grind
 const SLIDE_K := 1.5            # any grind but a 50-50
@@ -65,8 +65,7 @@ func _on_landed(clean: bool, info: Dictionary) -> void:
 	if not clean or info.air < MIN_AIR:
 		return
 	var pts: float = info.air * AIR_PTS + maxf(info.height, 0.0) * HEIGHT_PTS + int(info.spin / 180) * SPIN_PTS
-	if info.grade == "PERFECT":
-		pts *= PERFECT_K
+	pts *= 1.0 + RANK_K * SkateBoard.RANKS.find(info.get("rank", "C"))
 	_add(trick_name(info), int(pts))
 	_ground_t = 0.0
 
