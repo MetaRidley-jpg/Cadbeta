@@ -62,7 +62,7 @@ jobs:
         run: bash tools/bake_sprites.sh
 
       - name: Tests (a failure blocks the publish)
-        run: CI=1 bash tools/run_tests.sh || { tail -40 build/test-logs/*.log; exit 1; }
+        run: CI=1 bash tools/run_tests.sh || { tail -n 40 build/test-logs/*.log; exit 1; }
 
       - name: Export Web
         run: |
