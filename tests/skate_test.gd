@@ -184,7 +184,9 @@ func _rail_run(t: float, b: SkateBoard, pop_z: float, bal: bool, spin: float, po
 func _run() -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	await get_tree().create_timer(SIM_TIME, true, true).timeout
+	while cases[0].t < SIM_TIME:              # SIMULATED time, not wall time: a slow CI runner
+		await get_tree().physics_frame        # drops physics ticks under load (a real-time timer
+	await get_tree().physics_frame            # then ended the run early)
 	for c in cases:
 		c.grounded_at_end = c.b.grounded
 	_checks()
