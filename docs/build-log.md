@@ -818,3 +818,10 @@ T (2026-12-06): "Make the map bigger and speed up if necessary" (asked: the WORL
 - Minimap reads the arena size from DfWorld (was a 4600 literal).
 - Measured (desktop, `--dfprof`): scenery 1.0-1.6 ms (was 0.4-1.2).
 - Tests: 6 hard-coded 1x positions in dogfight_test now go through `wk()`. All 9 suites pass.
+
+## World models from Forma: ring, portal plinth, palm + spire variants (2026-12-06)
+T (2026-12-06, "More 3d testing", answer): "Continuing with the low voxel filtered models, rings portals and large environments, trees volcano etc, enhancing the world".
+- 5 Forma models (`tools/forma/examples/world/`). Each was checked against the carved strip through the game baker. IN: the ring (a 4-voxel-deep torus, was 1 voxel thick), a PORTAL PLINTH under each zone gate (the light column now reaches it), a leaning palm (~40 % of palms) and a rock-stack spire (50 % of spires) as variants. OUT: the volcano (the carved one is better).
+- New dev tool: `tests/world_shots.tscn` (fixed-pose full frames per prop, before / after).
+- Removed the unused `art/baked/ring_thin.*`. Tests: dogfight_test 532 -> 534. All 9 suites pass.
+- 1.0: art (item 11, world placeholders). It does NOT move item 6 (final boss), the next open item.

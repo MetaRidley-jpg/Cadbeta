@@ -1151,6 +1151,13 @@ func _ready() -> void:
 		DfPlane.sprites_for(k)
 	DfWeather.rock_sprites()
 	check(DfSprites.stats.baked == 0 and DfSprites.stats.loaded >= 10, "all sprite atlases load from fresh art/baked files (live bakes this run %d, loaded %d)" % [DfSprites.stats.baked, DfSprites.stats.loaded])
+	# 2026-12-06 world models (Forma): the variants, the torus ring and the gate plinth come from strips
+	var wm_ok := true
+	for wm_n in ["palm_lean", "spire_rock", "ring", "portal_plinth"]:
+		wm_ok = wm_ok and DfSprites.has_strip(wm_n) and DfRender.spr.has(wm_n) and DfRender.spr[wm_n].frames.size() > 0
+	check(wm_ok, "world models: palm_lean / spire_rock / ring / portal_plinth bake from their Forma strips")
+	var wm_ext := DfSprites.extent(DfRender._plinth_model()) * DfRender.PLINTH_M_PER_PX
+	check(wm_ext > 60.0 and wm_ext < 100.0, "portal plinth is %.0f m across (wider than the %.0f m gate hex)" % [wm_ext, 2.0 * 34.0])
 	# a baked file is pixel-identical to a live bake (code model + carved strip)
 	for bk_key in ["art_hoop", "art_kamikaze"]:
 		var bk_loaded: DfSprites = DfSprites._cache[bk_key]

@@ -88,10 +88,15 @@ static func bake_all() -> void:
 	var pk := Time.get_ticks_usec()
 	spr["palm"] = DfSprites.bake_art("palm", _palm_model, 16, [4, 20, 45, 75], 2.6)   # beach v2: tall leaning palms (~22 m)
 	spr["spire"] = DfSprites.bake_art("spire", _spire_model, 8, [4, 20, 45, 75], 5.0)
+	# 2026-12-06 (T: "low voxel filtered models, rings portals ... trees volcano etc, enhancing the world"):
+	# Forma low-voxel variants (tools/forma/examples/world/). They MIX with the carved strips for variety.
+	spr["palm_lean"] = DfSprites.bake_art("palm_lean", _palm_model, 16, [4, 20, 45, 75], 2.6)
+	spr["spire_rock"] = DfSprites.bake_art("spire_rock", _spire_model, 8, [4, 20, 45, 75], 5.0)
+	spr["portal_plinth"] = DfSprites.bake_art("portal_plinth", _plinth_model, 16, [4, 20, 45, 75], PLINTH_M_PER_PX)
 	spr["volcano"] = DfSprites.bake_art("volcano", _volcano_model, 1, [2, 12, 25, 45, 75], 6.0)
 	spr["ship"] = DfSprites.bake_art("ship", _ship_model, 16, [8, 25, 50, 80], 2.0)
 	spr["hoop"] = DfSprites.bake_art("hoop", _hoop_model, 16, [-30, 0, 20, 45, 75], 2.0)
-	spr["ring"] = DfSprites.bake("ring_thin", _ring_model, 16, [-60, -30, 0, 20, 45, 75], 2.0)
+	spr["ring"] = DfSprites.bake_art("ring", _ring_model, 16, [-60, -30, 0, 20, 45, 75], 2.0)   # Forma torus: keeps a body edge-on
 	# slice 16v: alien hive placeholders (T redraws later)
 	spr["alien_spire"] = DfSprites.bake_art("alien_spire", _alien_spire_model, 8, [4, 20, 45, 75], 5.0)
 	spr["gatling"] = DfSprites.bake_art("gatling", _gatling_model, 16, [8, 25, 50, 80], 1.2)
@@ -1252,14 +1257,14 @@ func _band(ci: CanvasItem, outer: PackedVector2Array, inner: PackedVector2Array,
 		# and draw_colored_polygon then logs "triangulation failed" every frame)
 		ci.draw_primitive(PackedVector2Array([outer[k], outer[j], inner[j], inner[k]]), PackedColorArray([col, col, col, col]), PackedVector2Array())
 
-func _draw_gate(ci: CanvasItem, c: Vector3, n: Vector3, open: bool, label := "PORTAL", radius := 0.0) -> void:
+func _draw_gate(ci: CanvasItem, c: Vector3, n: Vector3, open: bool, label := "PORTAL", radius := 0.0, base_y := NAN) -> void:
 	var rgt := n.cross(Vector3.UP).normalized()
 	var R: float = radius if radius > 0.0 else game.GATE_R
 	var cp := project(c)
 	var fa := _light_fade(cp.z)
 	# the light column: pool -> gate -> sky (reads from across the zone)
 	if open:
-		var lo := project(c - Vector3.UP * game.GATE_UP)
+		var lo := project(c - Vector3.UP * game.GATE_UP if is_nan(base_y) else Vector3(c.x, base_y + 6.0, c.z))   # down to the plinth
 		var hi := project(c + Vector3.UP * 900.0)
 		if lo.z > 1.0 and hi.z > 1.0:
 			var wcol := maxf(2.0, focal / cp.z * 10.0)
@@ -2192,7 +2197,12 @@ func _draw_units() -> void:
 		for gz in gpts:
 			var gp := project(gpts[gz])
 			if gp.z > 1.0 and gp.z < light_end * 1.5:
-				list.append([gp.z, "gate", gpts[gz], game.gate_normal(gz), game.gate_open(gz), String(DfSegment.THEMES.get(gz, {}).get("name", "PORTAL"))])
+				var gbase := NAN
+				if gz != DfWorld.SKY_ZONE:                           # a stone PLINTH on the ground under the gate
+					var gg: Vector3 = gpts[gz]
+					gbase = maxf(world.ground_y(gg), 0.0)
+					_queue_sprite(list, spr.portal_plinth, Vector3(gg.x, gbase, gg.z), 0.0, 1.0, 0.0, amb)
+				list.append([gp.z, "gate", gpts[gz], game.gate_normal(gz), game.gate_open(gz), String(DfSegment.THEMES.get(gz, {}).get("name", "PORTAL")), 0.0, gbase])
 	if not world.fortress.is_empty() and not game.mill_done:          # THE MILLSTONE: sails + core
 		var sc2: Vector3 = game.mill_sail_center()
 		var nrm: Vector3 = game.mill_normal()
@@ -2282,12 +2292,13 @@ func _draw_units() -> void:
 			for i in cl.spires:
 				var sp: Dictionary = world.spires[i]
 				if sp.alive:
-					_queue_sprite(list, spr.alien_spire if sp.get("alien", false) else spr.spire, sp.pos, float(int(sp.pos.x) % 8), sp.height / (80.0 if sp.get("alien", false) else 70.0), 0.0,
+					var sps: DfSprites = spr.alien_spire if sp.get("alien", false) else (spr.spire_rock if posmod(int(sp.pos.z), 2) == 0 else spr.spire)
+					_queue_sprite(list, sps, sp.pos, float(int(sp.pos.x) % 8), sp.height / (80.0 if sp.get("alien", false) else 70.0), 0.0,
 						Color(amb, _replay_occluder_alpha(sp.pos, sp.height, sp.height * 0.5)))
 			for i in cl.palms:
 				var p: Dictionary = world.palms[i]
 				if p.alive:
-					_queue_sprite(list, spr.palm, p.pos, float(p.get("yaw", float(int(p.pos.z) % 8))), 1.0, 0.0, amb)
+					_queue_sprite(list, spr.palm_lean if posmod(int(p.pos.x * 7.0 + p.pos.z * 13.0), 5) < 2 else spr.palm, p.pos, float(p.get("yaw", float(int(p.pos.z) % 8))), 1.0, 0.0, amb)
 	DfProf.val("n_cells", n_cells)
 	for s in game.ships:
 		if s.alive:
@@ -2498,7 +2509,7 @@ func _draw_units() -> void:
 			"rainbow":
 				_draw_rainbow(ci, it[2], it[3])
 			"gate":
-				_draw_gate(ci, it[2], it[3], it[4], it[5] if it.size() > 5 else "PORTAL", it[6] if it.size() > 6 else 0.0)
+				_draw_gate(ci, it[2], it[3], it[4], it[5] if it.size() > 5 else "PORTAL", it[6] if it.size() > 6 else 0.0, it[7] if it.size() > 7 else NAN)
 			"arch":
 				_draw_arch(ci, it[2], it[3])
 			"stal":
@@ -3442,6 +3453,20 @@ static func _spire_model() -> Dictionary:
 		for z in range(-2, 3):
 			if Vector2(x, z).length() <= 2.2:
 				v[Vector3i(x, 14, z)] = Color("2edf71")   # grass cap
+	return v
+
+## The portal PLINTH fallback (the Forma strip art/stacks/portal_plinth.* replaces it): a 6-sided
+## stone base with a mint pool. Its extent (44 vox) x PLINTH_M_PER_PX sets the world size (~79 m).
+const PLINTH_M_PER_PX := 1.8
+static func _plinth_model() -> Dictionary:
+	var v := {}
+	for y in 4:
+		for x in range(-22, 23):
+			for z in range(-22, 23):
+				var q := Vector2(x, z)
+				var hexd := maxf(absf(q.x), absf(q.x) * 0.5 + absf(q.y) * 0.866)
+				if hexd <= 22.0 - y * 2.0:
+					v[Vector3i(x, y, z)] = Color("7a7c95") if y < 3 or hexd > 9.0 else Color("8ff5e8")
 	return v
 
 static func _volcano_model() -> Dictionary:

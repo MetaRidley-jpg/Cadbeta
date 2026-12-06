@@ -1,0 +1,13 @@
+# WORLD: the PORTAL PLINTH (T 2026-12-06: "rings portals ... enhancing the world"). A stone dais that
+# rises out of the sea under each zone's hex gate: a 6-sided base, a stepped top, 6 short obelisks
+# with mint crystal caps, a mint pool in the middle (the light column rises out of it).
+base = cyl(22, 6, segs=6, z0=0) | mat("stone", color=(0.40, 0.43, 0.52))
+step = cyl(18, 2.4, segs=6, z0=6) | rot(0, 0, 30) | mat("stone_lt", color=(0.52, 0.55, 0.64))
+trim = cyl(22.4, 1.0, segs=6, z0=4.6) | mat("trim", color=(0.26, 0.28, 0.36))
+pool = cyl(9, 0.8, segs=6, z0=8.1) | rot(0, 0, 30) | mat("pool", color=(0.35, 0.95, 0.80), emissive=(0.3, 0.9, 0.8))
+_ob = box(2.6, 2.6, 7, z0=8.4, at=(15, 0, 0))
+obelisks = _ob | add(_ob | rot(0, 0, 60)) | add(_ob | rot(0, 0, 120)) | add(_ob | rot(0, 0, 180)) | add(_ob | rot(0, 0, 240)) | add(_ob | rot(0, 0, 300))
+  | mat("obelisk", color=(0.30, 0.32, 0.42))
+_cr = cone(1.6, 0.2, 3, segs=4) | move(15, 0, 15.4)
+crystals = _cr | add(_cr | rot(0, 0, 60)) | add(_cr | rot(0, 0, 120)) | add(_cr | rot(0, 0, 180)) | add(_cr | rot(0, 0, 240)) | add(_cr | rot(0, 0, 300))
+  | mat("crystal", color=(0.40, 1.0, 0.85), emissive=(0.4, 1.0, 0.85))

@@ -512,3 +512,6 @@ T: "Tutorial has holes is broken and the ui is not aligned for the phone" + "And
 
 ### World 1.5x (2026-12-06)
 T: "Make the map bigger and speed up if necessary" (asked: the WORLD, "1.5x across"). The arena is 1.5x across (`DfWorld.WORLD_K`), islands 1.2x, the jet +8 % (more breaks the loop ring course). `docs/world-4x.md`.
+
+### World models (2026-12-06)
+T: "Continuing with the low voxel filtered models, rings portals and large environments, trees volcano etc, enhancing the world". Forma low-voxel models: the rings have a 3D body, a stone PORTAL PLINTH sits under each zone gate, leaning palms and rock-stack spires mix with the old ones. The Forma volcano lost to the carved one. `docs/forma-experiment.md`.

@@ -93,3 +93,20 @@ NO, for PAINT: the output is flat colour blocks. T's hand-made fighter (panel li
 T (2026-12-05, answers): crash slow-mo "Keep crash slow-mo"; KO replay "Keep every wave"; long chains "Hops speed up"; jet v2 "Yes use new with reduced voxel I like that one".
 - The 1x v2 (`out/player_jet_v2`, px 32) is now `art/stacks/jet_player.*`; `bash tools/bake_sprites.sh` rebaked the atlas. T's hand-carved original: `git show 72161eb:art/stacks/jet_player.png`.
 - Known: at 1x the emblem badge splits into 2 bars (1.5-unit cells on a 1.03-unit grid). Fix in the .forma (2-unit cells) if T sees it.
+
+## WORLD MODELS (2026-12-06)
+T (2026-12-06, "More 3d testing", answer): "Continuing with the low voxel filtered models, rings portals and large environments, trees volcano etc, enhancing the world".
+- 5 new models in `tools/forma/examples/world/`: `palm`, `spire`, `volcano`, `ring`, `portal_plinth`. Strips in `out/` (palm px 22, spire px 18, volcano px 64, ring px 30, plinth px 44).
+- Rule: a Forma model REPLACES a carved strip only if it looks better through the game baker (`tests/stack_preview.tscn`, old and new side by side). Result:
+  - **Ring: IN** (`art/stacks/ring.*`, `DfRender.spr.ring` = `bake_art("ring")`, was the code `ring_thin`). A torus 4 voxels deep: it keeps a body edge-on (the old ring was 1 voxel thick and vanished). Top yellow / under orange + 4 white studs; the course tint (gold next ring) still multiplies it.
+  - **Portal plinth: IN, new** (`art/stacks/portal_plinth.*`): a 6-sided stone base, a mint pool, 6 obelisks with crystals, ~79 m across (`PLINTH_M_PER_PX` 1.8). It sits on the ground / sea under each zone gate (not the sky-isle gate, which has its isle). The gate's light column now runs down to it.
+  - **Palm: IN as a VARIANT** (`palm_lean`). v1 (px 16) was a flat slab; v2 has a taller, thinner 8-drum trunk and 2 frond tiers (4 up, 4 hanging). The carved palm stays; ~40 % of palms are the lean one (by position hash).
+  - **Spire: IN as a VARIANT** (`spire_rock`): a grey rock stack with a grass cap (it matches the code spire model). The mossy carved block stays; 50 % of spires are rock stacks.
+  - **Volcano: OUT.** The carved volcano (tiers + lava streaks) reads better. The .forma stays as an example.
+- Tool: `tests/world_shots.tscn` = one full frame per world prop at fixed poses (portal, plinth, volcano, palms, spire, alien_cliff, sky_isles, rings) for before / after checks. Run: `xvfb-run -a -s "-screen 0 1280x1400x24" godot --path . --rendering-method gl_compatibility --resolution 1280x720 res://tests/world_shots.tscn -- --fresh --dogfight --nosplash --dfgod --shotdir=/abs/dir`.
+- Tests: dogfight_test 532 -> 534 (the 4 sprites bake from their strips; the plinth is 60-100 m across).
+
+### Risks (hostile audit)
+- Style clash: the Forma props are flat bands; the carved palm / spire are dithered. Mixed in one view they read as 2 art sets. T decides: keep the mix, or go all one way.
+- The plinth is a placeholder look for a gameplay landmark; T's art for the portal comes last (1.0 item 11).
+- The palm variant is a position hash, not a hand choice: clumps of only-lean palms can happen.
