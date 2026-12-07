@@ -57,6 +57,8 @@ signal grind_ended(info: Dictionary)    # kind, name, time, dist, bailed
 signal lip_popped(grade: String, q: float)
 signal boosted
 signal dashed(charge: float)
+signal caught                    # a CATCH saved a bad landing
+signal door_hit                  # a hard hit on a revolving door wing (SkateTrack) = a bail
 
 # --- KNOBS (exaggerated on purpose) ---
 const G := 16.0                 # gravity (m/s²)
@@ -82,7 +84,11 @@ const FAST_FALL := 22.0         # brake held in the air = this much extra pull d
 const DASH_TIME := 0.8          # pass 6: hard brake held ON THE GROUND charges a DASH this long (s) ...
 const DASH_MIN := 0.25          # ... a release under this share of the charge = just a brake
 const DASH_LO := 8.0            # release: speed set to at least lerp(LO, HI, charge) (m/s, x sk)
-const DASH_HI := 13.0           # (one button brakes AND launches: braking costs speed, the dash pays it back)
+const DASH_HI := 13.0
+const CATCH_WIN := 0.12         # CATCH (Riders L-cancel SHAPE, our values): an OLLIE tap this close before a
+const CATCH_LOCK := 0.5         # bad landing saves it (SKETCHY). A tap locks the catch out this long (no mashing).
+const CATCH_FLOW := 10.0        # a save costs this much FLOW
+const DOOR_BAIL := 6.0          # x sk: a revolving-door wing hit harder than this (m/s, into it) = bail           # (one button brakes AND launches: braking costs speed, the dash pays it back)
 const FAST_FALL_IN := 0.7       # pass 5: ... only past this much brake (a carve with a little down
                                 # on the phone stick must not cut the air short)
 const KICK_VY_K := 1.35         # off a kicker lip: vertical speed x this (exaggerated)
@@ -168,6 +174,7 @@ var _boost_was := false
 var _lip_wait := 0.0
 var hang_k := HANG_SLOW         # this air's apex gravity multiplier (set at take-off)
 var fast_falling := false
+var trick_k := 1.0              # RUSH (track pass): spin + ollie charge speed; SkateScore sets it
 var dash_charge := 0.0          # pass 6: 0..1 while the hard brake is held on the ground
 var _grind_rp := 0.0             # pass 5: rank points carried from the last grind into the next landing
 var _roll_speed := 0.0            # speed along the ground / rail on the last grounded tick
@@ -197,6 +204,8 @@ var _prev_pos := Vector3.ZERO
 var _cur_pos := Vector3.ZERO
 var _coyote := 0.0
 var _buffer := 0.0
+var _catch_t := 0.0
+var _catch_lock := 0.0
 var _wobble := 0.0
 var _shadow: MeshInstance3D
 var last_grade := ""
@@ -389,7 +398,7 @@ func _ground(dt: float) -> void:
 	velocity = v
 	_roll_speed = v.length()
 	if in_jump:
-		charge = minf(1.0, charge + dt / CHARGE_TIME)
+		charge = minf(1.0, charge + dt * trick_k / CHARGE_TIME)
 	if _lip_wait > 0.0:                           # an early lip release: no lip came in time
 		_lip_wait -= dt
 		if _lip_wait <= 0.0 or velocity.y <= 0.0:
@@ -503,7 +512,7 @@ func _air(dt: float) -> void:
 		velocity.y -= FAST_FALL * dt
 	velocity -= velocity * velocity.length() * AIR_DRAG / wk * dt
 	if in_turn != 0.0:
-		var a := -in_turn * SPIN_RATE * dt
+		var a := -in_turn * SPIN_RATE * trick_k * dt
 		board = board.rotated(Vector3.UP, a).orthonormalized()
 		air_spin += a
 		if not vert_air:                          # a little line control (exaggerated). The board
@@ -519,8 +528,13 @@ func _air(dt: float) -> void:
 	air_peak = maxf(air_peak, global_position.y)
 	_coyote -= dt
 	_buffer -= dt
+	_catch_t -= dt
+	_catch_lock -= dt
+	if in_jump and not _jump_was and _catch_lock <= 0.0:   # CATCH: arm on the tap
+		_catch_t = CATCH_WIN
+		_catch_lock = CATCH_LOCK
 	if in_jump:
-		charge = minf(1.0, charge + dt / CHARGE_TIME)   # crouch in the air for the next pop
+		charge = minf(1.0, charge + dt * trick_k / CHARGE_TIME)   # crouch in the air for the next pop
 	elif _jump_was:
 		if _coyote > 0.0:
 			_lip_pop(COYOTE - _coyote, COYOTE, true)   # late pop off a lip (pass 4: timed)
@@ -628,7 +642,7 @@ func _grind(dt: float) -> void:
 		_ollie()
 		return
 	if in_jump:
-		charge = minf(1.0, charge + dt / CHARGE_TIME)
+		charge = minf(1.0, charge + dt * trick_k / CHARGE_TIME)
 	_jump_was = in_jump
 	if _g_speed < GRIND_MIN_SPEED * sk:
 		_end_grind(false)
@@ -731,6 +745,13 @@ func _move(dt: float) -> void:
 		floor_max_angle = deg_to_rad(89.0)
 	var pre_v := velocity
 	move_and_slide()
+	for i in get_slide_collision_count():         # track: a revolving door slams you
+		var col := get_slide_collision(i)
+		var o := col.get_collider()
+		if o is Node and (o as Node).is_in_group("skate_door") and -pre_v.dot(col.get_normal()) > DOOR_BAIL * sk:
+			door_hit.emit()
+			_bail(pre_v - col.get_normal() * pre_v.dot(col.get_normal()))
+			return
 	if grounded:
 		if is_on_floor():
 			var fn := get_floor_normal()
@@ -793,10 +814,17 @@ func _land(pre_v: Vector3, fn: Vector3) -> void:
 	if vt.length() > 1.5 and nose.length() > 0.01:
 		yaw_cos = absf(nose.normalized().dot(vt.normalized()))
 	var clean := up_ok and yaw_cos > LAND_YAW_COS
+	var saved := false
+	if not clean and _catch_t > 0.0 and board.y.dot(fn) > 0.0:   # CATCH: a bad landing becomes SKETCHY
+		clean = true
+		saved = true
+		_catch_t = 0.0
+		_buffer = 0.0                              # the catch tap is not a buffered pop
+		flow = maxf(0.0, flow - CATCH_FLOW)
 	var err := maxf(rad_to_deg(acos(clampf(board.y.dot(fn), -1.0, 1.0))), rad_to_deg(acos(clampf(yaw_cos, -1.0, 1.0))))
 	var grade := "BAIL"
 	if clean:
-		grade = "PERFECT" if err < PERFECT_DEG else ("SKETCHY" if err > SKETCHY_DEG else "CLEAN")
+		grade = "PERFECT" if err < PERFECT_DEG else ("SKETCHY" if err > SKETCHY_DEG or saved else "CLEAN")
 	var info := {
 		"air": air_time,
 		"height": air_peak - _takeoff_y,
@@ -807,6 +835,7 @@ func _land(pre_v: Vector3, fn: Vector3) -> void:
 		"err": err,
 		"lip": lip_q,
 		"grind": _grind_rp,
+		"caught": saved,
 	}
 	_grind_rp = 0.0
 	var rk := rank_of(info, wk) if clean else 0
@@ -836,6 +865,8 @@ func _land(pre_v: Vector3, fn: Vector3) -> void:
 	else:
 		_bail(vt)
 	vert_air = false
+	if saved:
+		caught.emit()
 	landed.emit(clean, info)
 	if clean and _buffer > 0.0:
 		_ollie()                                   # buffered pop: released just before the land

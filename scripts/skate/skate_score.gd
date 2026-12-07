@@ -4,6 +4,10 @@ extends RefCounted
 ## Every clean air (over MIN_AIR s) and every grind adds a trick to the live combo.
 ## The combo BANKS when you roll on the ground for COMBO_GRACE s: points = sum x tricks.
 ## A bail LOSES the live combo. Knobs: the constants below.
+## RUSH (track pass, T: "the more tricks you do the faster you can do tricks"): every trick adds
+## RUSH_STEP to a multiplier on the board's spin rate + ollie charge speed (SkateBoard.trick_k),
+## up to RUSH_MAX. It holds RUSH_HOLD s after the last trick, then drains. A bail KEEPS RUSH_KEEP of
+## the gain (Riders' impulse SHAPE: a loss drops it to a share, not to zero; our values).
 
 signal banked(points: int, names: Array, mult: int)
 signal lost(names: Array)
@@ -25,14 +29,29 @@ var combo: Array = []           # trick names
 var combo_pts := 0
 var _ground_t := 0.0
 var wk := 1.0                   # pass 6: the park scale (BIG AIR height scales with it)
+const RUSH_STEP := 0.1
+const RUSH_MAX := 2.0
+const RUSH_HOLD := 3.0
+const RUSH_DRAIN := 0.25        # per second, after the hold
+const RUSH_KEEP := 0.5          # a bail keeps this share of the RUSH gain
+signal rush_max
+var rush := 1.0
+var _rush_hold := 0.0
+var _b: SkateBoard
 
 func attach(b: SkateBoard) -> void:
 	wk = b.wk
+	_b = b
 	b.landed.connect(_on_landed)
 	b.grind_ended.connect(_on_grind)
 	b.bailed.connect(_on_bail)
 
 func tick(dt: float, b: SkateBoard) -> void:
+	if _rush_hold > 0.0:
+		_rush_hold -= dt
+	else:
+		rush = maxf(1.0, rush - RUSH_DRAIN * dt)
+	b.trick_k = rush
 	if combo.is_empty():
 		return
 	if b.grounded and not b.grinding and b.bail_t <= 0.0:
@@ -80,6 +99,10 @@ func _on_grind(info: Dictionary) -> void:
 	_add(info.kind, int(pts))
 
 func _on_bail() -> void:
+	rush = 1.0 + (rush - 1.0) * RUSH_KEEP
+	_rush_hold = 0.0
+	if _b:
+		_b.trick_k = rush
 	if not combo.is_empty():
 		lost.emit(combo.duplicate())
 	combo.clear()
@@ -89,6 +112,13 @@ func _on_bail() -> void:
 func _add(name: String, pts: int) -> void:
 	combo.append(name)
 	combo_pts += pts
+	var was := rush
+	rush = minf(RUSH_MAX, rush + RUSH_STEP)
+	if rush >= RUSH_MAX and was < RUSH_MAX:
+		rush_max.emit()
+	_rush_hold = RUSH_HOLD
+	if _b:
+		_b.trick_k = rush
 
 func _bank() -> void:
 	var total := combo_pts * combo.size()

@@ -532,4 +532,5 @@ T (2026-12-05): "Build a skate game physic test with a capsule character for now
 - Arc pass (T: "do not copy code only study and apply"): our own arcs: apex hang set by take-off speed (slow snaps, fast floats), FAST FALL on brake in the air, smaller lip pops.
 - Pass 5 (T: "More work"): grind exits earn a rank, FAST FALL needs a hard brake, sound (existing effects), `--skjitter` margin audit.
 - Pass 6 (T: "I want faster and bigger" + "Kirby air ride speed and scale"): the park is x2 (rider the same, speeds x1.41, airs x2 high), charge DASH (hold brake, let go), speed camera. `--skscale=K`, `--skdemo=dash`.
+- Track: THE BEAN (T: "a test track that's a bean shape with some large revolving door sections multiple levels and paths ..."): an 837 m bean loop, 3 levels, 5 paths, 3 revolving doors, floating cut / merged cubes; RUSH (more tricks = faster tricks), CATCH (Riders L-cancel shape). Web: https://metaridley-jpg.github.io/Cadbeta/skate/track/ , key T, `--sktrack`, demos `--skdemo=track|low|sky`.
 

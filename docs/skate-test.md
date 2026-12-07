@@ -147,12 +147,42 @@ Study only (genre mechanics, no code or values from that game): a big open map, 
 - Board rays now use the board's collision mask (test lanes put each scaled park on its own physics layer).
 - Demo `--skdemo=dash`: roll, charge, MAX DASH, PERFECT POP, 13 m air off the kicker.
 
+## Track: THE BEAN (2026-12-07)
+T (2026-12-07): "Next make a test track that's a bean shape with some large revolving door sections multiple levels and paths, make it so the more tricks you do the faster you can do tricks. Mainly use checkers and stripes and tiles, floating rotating cubes in background with cuts in them and blocks merged together"
+T (mid-slice): "Pssst look at riders"
+
+Open: `--skate --sktrack`, key T (park <-> track), web https://metaridley-jpg.github.io/Cadbeta/skate/track/ (= `?skate&track`). Demos `--skdemo=track|low|sky`. `--skview=top` = a camera high over the track. `--skdbg` logs every take-off and landing.
+Code: `scripts/skate/skate_track.gd` (`SkateTrack`). Built at its final size for the board at world scale `K` 2.
+
+**Shape:** an ellipse 340 x 190 m with a dent in one long side (`BEAN_A/B`, `DENT`). Lap 837 m (about 50 s at top speed). Roads are 16 m slabs swept along a Path3D (CSGPolygon3D, path mode), with red / white kerb strips.
+**Levels + paths (3 levels, 5 paths):**
+- MAIN: the loop, on the ground, except the right lobe = HIGH ROAD at 6 m (climb about 10 deg).
+- LOW ROAD: splits inside the right lobe and stays on the ground. DOOR 2 sits on it.
+- SKY DECK: splits outside the left lobe and climbs to 11 m. A boost pad (24 m/s) sits at its foot: without it you do not crest.
+- The rule that keeps the levels clean: a road changes height only once it is 17 m clear of every other road (prototype check: 0 conflicts). Every slope is 10.3 deg or less, and every curve radius is 31 m or more.
+- Trick kit: 4 kickers (never in a side road's lane), 3 rails (HIGH, LOW, DENT), the pad. The dent kicker lines up with the DENT RAIL.
+**Revolving doors (3):** 2 wings (AnimatableBody3D, +-0.8 rad/s) inside a drum with 2 openings. A wing or hub hit faster than `SkateBoard.DOOR_BAIL` 6 x sqrt(K) m/s = DOOR SLAM bail. RIDE WITH THE SPIN: the lane where the wings move your way passes about half of blind runs; the other lane almost none. Prototype: a 4-wing door passed 0-17 % at skate speed (the quadrant you enter is always shut by the next wing), so 4 wings were dropped.
+**RUSH** (`SkateScore`): every trick adds `RUSH_STEP` 0.1 to a multiplier (x1 .. `RUSH_MAX` x2) on spin rate and ollie charge speed (`SkateBoard.trick_k`). It holds `RUSH_HOLD` 3 s after the last trick, then drains 0.25 / s. MAX RUSH! at the cap. HUD: the pink RUSH bar under FLOW. Measured: six 180s in a row take 0.45 -> 0.42 -> 0.38 -> 0.35 -> 0.33 -> 0.30 s. More spin in the same air = more points, so it feeds itself.
+**Riders study, applied in our own form (T: "look at riders"):** shapes only, from the TE decomp (`magneticimpulse.cpp`, `lcanceling.cpp`, `dash/flyhoopdash.cpp`). No code or values copied.
+- CATCH (the L-cancel shape): tap OLLIE within `CATCH_WIN` 0.12 s before a landing that would bail = a SKETCHY save ("CAUGHT!"), costs `CATCH_FLOW` 10 FLOW. A tap locks the catch out for `CATCH_LOCK` 0.5 s (no mashing). This answers the RUSH risk: faster spins give more bad landings.
+- RUSH loss (the impulse shape): a bail keeps `RUSH_KEEP` half of the RUSH gain (x1.8 -> x1.4), not a reset.
+- Not built: fly hoops (Riders reaches high routes through a launch and a guided hoop line, not a long climb). Parking lot.
+**Look:** checkers (main road, kickers, drums), stripes (sky deck, pillars, hazard wings, kerbs), tiles (floor, low road). 18 floating cubes, 270-460 m out, turning slowly: CUT cubes (a box minus slots, a corner notch) and MERGED blocks (2-4 boxes in one union with a hole through). Fog 0.0016 on the track (the park keeps 0.006).
+**Bugs found and fixed in this slice (each one now has a test):**
+- Godot's axes: riding the bean anticlockwise, the OUTSIDE is the rider's LEFT. A kicker meant to sit clear of the sky road sat in its lane.
+- Straight 2 m path pieces + out-of-step sampling = tiny convex kinks: the FLING rule launched a 22 m/s board. Fix: smooth curve handles, slab sampled every 1 m.
+- A climbing curve twists a 16 m quad (the inside edge is steeper): 1.5 deg triangle kinks. Fix: the slab top in 2 m strips (pitch now rises smoothly, 0 -> 9 deg).
+- A 1 cm step between overlapping roads tilted the contact normal 15 deg (a 30 cm sphere on the edge): hop + bail. Fix: all road collision coplanar; side roads are DRAWN 1 cm off (no z-fight).
+- The autopilot steered in the air (turn in the air = a spin). It now sends no turn while airborne.
+**Cost:** build 42 ms, first frame 439 ms (CSG meshing) on desktop. 63 CSG roots, 63k triangles.
+
 ## The park (`scripts/skate/skate_park.gd`, `SkatePark`)
 The layout below is the 1x layout. The game builds it at K = 2 (pass 6): multiply positions by 2.
 CSG shapes with collision; each ramp = a 2D side profile pushed out sideways (`_ramp`, `_kicker`, `_quarter`).
 Start (0, 0, 0) facing north (-Z). Kicker (z -20), small kicker (x 12, z -60), GAP (x -14: launch ramp 1.6 m, 4 m gap, landing deck + down ramp), BANK / funbox (x -35), HALF PIPE (x 30, runs along X), quarter pipes at both ends (z -110, z +20). Quarter pipes: radius 3.4 m, 86 deg at the top.
 
-## Tests: `bash tools/run_tests.sh skate` (108 checks, ~11 s, in the CI gate)
+## Tests: `bash tools/run_tests.sh skate` (122 checks, ~12 s, in the CI gate)
+Track pass adds (track lanes each on their own physics layer): HIGH ROAD reached + stays on the road; LOW ROAD passes DOOR 2 riding with the spin; the hub = DOOR SLAM; the pad crests the SKY DECK; no hops on any track ride without ollies; RUSH makes later 180s faster; CATCH saves a 90-degree landing, a 0.35 s early tap does not; a bail keeps half the RUSH. Jitter audit: 8 seeds, 121 / 121 each (before the no-hop check).
 Pass 6 adds: a full charge dashes to DASH_HI; a brake tap does not dash; the dash at k=2 is x1.41; SCALE TWINS (flat ollie, kicker, quarter pipe at k=2): height x2 and air x1.41 (+-12 %), clean landing. Jitter audit: 8 seeds, 108 / 108 each.
 Pass 5 adds: a soft brake in the air does not fast fall; a full-rail grind exit lands rank A or better. Margin audit: `godot --headless --path . res://tests/skate_test.tscn -- --fresh --skjitter=SEED`.
 Arc pass adds: hang set by take-off speed, FAST FALL shortens the air and lands clean, the same ollie hangs longer at 12 m/s than at 3 m/s.

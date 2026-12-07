@@ -73,6 +73,8 @@ jobs:
           # the skate test link: .../Cadbeta/skate/ opens the same build with ?skate
           mkdir -p build/web/skate
           cp tools/web/skate/index.html build/web/skate/index.html
+          mkdir -p build/web/skate/track
+          cp tools/web/skate/track/index.html build/web/skate/track/index.html
 
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

@@ -99,6 +99,21 @@ func _ready() -> void:
 			"input": func(t, _b): return Vector3(0, 0, 1.0 if t > 0.3 and t < 0.8 else 0.0)},
 		{"name": "kicker_k2", "k": 2.0, "at": SkatePark.at_k(Vector3(0, 0.35, 0), 2.0), "dir": Vector3.FORWARD, "speed": 0.0,
 			"input": func(t, _b): return Vector3(1.0 if t < 1.8 * sqrt(2.0) else 0.0, 0, 0)},
+		# --- track pass: THE BEAN (SkateTrack, own physics layers) + RUSH ---
+		{"name": "track_high", "track": [["main", -0.95, 0.9]], "speed": 15.0,
+			"input": func(_t, b): return _track_in(b, "none")},
+		{"name": "track_low", "track": [["low", -0.55, 1.25]], "speed": 12.0,
+			"input": func(_t, b): return _track_in(b, "with")},
+		{"name": "track_slam", "track": [["low", -0.55, 1.25]], "speed": 12.0,
+			"input": func(_t, b): return _track_in(b, "none")},
+		{"name": "track_sky", "track": [["sky", SkateTrack.SKY_U[0] + 0.1, SkateTrack.SKY_U[1]]], "speed": 15.0,
+			"input": func(_t, b): return _track_in(b, "none")},
+		{"name": "rush", "at": Vector3(-60, 0.35, 0), "dir": Vector3.FORWARD, "speed": 3.0,
+			"input": func(t, b): return _rush_in(t, b)},
+		{"name": "catch_save", "at": Vector3(-60, 0.35, 0), "dir": Vector3.FORWARD, "speed": 3.0, "flow": 50.0,
+			"input": func(t, b): return _catch_in(t, b, 0.06)},
+		{"name": "catch_late", "at": Vector3(-60, 0.35, 0), "dir": Vector3.FORWARD, "speed": 3.0, "flow": 50.0,
+			"input": func(t, b): return _catch_in(t, b, 0.35)},
 		{"name": "quarter_k2", "k": 2.0, "at": SkatePark.at_k(Vector3(0, 0.35, SkatePark.NORTH_QP_Z + 14.0), 2.0), "dir": Vector3.FORWARD, "speed": 14.0 * sqrt(2.0),
 			"input": func(_t, _b): return Vector3.ZERO},
 	]
@@ -109,9 +124,18 @@ func _ready() -> void:
 		lane.position = Vector3((i % LANE_COLS - LANE_COLS / 2) * LANE, 0, (i / LANE_COLS - rows / 2) * LANE)
 		add_child(lane)
 		var kk: float = sp.get("k", 1.0)
-		var layout := SkatePark.build(lane, kk)
+		var on_track := sp.has("track")
+		if on_track:
+			kk = SkateTrack.K
+		var layout := SkateTrack.build(lane, false) if on_track else SkatePark.build(lane, kk)
 		var b := SkateBoard.new()
 		b.set_world_scale(kk)
+		if on_track:
+			var rt := SkateTrack.route(sp.track)
+			b.set_meta("route", rt)
+			b.set_meta("doors", layout.doors)
+			sp.at = rt[0] + Vector3.UP * 0.35
+			sp.dir = Vector3(rt[1].x - rt[0].x, 0, rt[1].z - rt[0].z).normalized()
 		if kk != 1.0:                             # a scaled park (600 m floor) overlaps its neighbours:
 			_k_layer += 1                         # it gets its own physics layer, so does its board
 			_set_layer(lane, 1 << _k_layer)
@@ -136,10 +160,11 @@ func _ready() -> void:
 		b.flow = sp.get("flow", 0.0)
 		var c := {"name": sp.name, "b": b, "input": sp.input, "t": 0.0, "lands": [], "takeoffs": [],
 			"bails": 0, "peak": -INF, "min_y": INF, "max_speed": 0.0, "xs": [], "zs": [], "start": b.global_position,
-			"lane": lane.position, "grounded_at_end": false, "nose0": -b.board.z, "pops": [], "vel_05": Vector3.ZERO}
+			"lane": lane.position, "grounded_at_end": false, "door_hits": 0, "ys": [], "nose0": -b.board.z, "pops": [], "vel_05": Vector3.ZERO}
 		b.landed.connect(func(clean, info): c.lands.append({"clean": clean, "info": info, "t": c.t, "pos": b.global_position - lane.position}))
 		b.took_off.connect(func(vert): c.takeoffs.append({"vert": vert, "t": c.t, "pos": b.global_position - lane.position, "v": b.velocity, "hang": b.hang_k}))
 		b.bailed.connect(func(): c.bails += 1)
+		b.door_hit.connect(func(): c.door_hits += 1)
 		b.popped.connect(func(late): c.pops.append({"late": late, "t": c.t, "grounded_before": b.grounded, "grinding": b.grinding}))
 		c.lips = []
 		b.lip_popped.connect(func(g, q): c.lips.append({"grade": g, "q": q, "t": c.t}))
@@ -182,6 +207,7 @@ func _physics_process(dt: float) -> void:
 			c["speed_after_land"] = b.speed()
 		c.xs.append(b.global_position.x - c.lane.x)
 		c.zs.append(b.global_position.z - c.lane.z)
+		c.ys.append(b.global_position.y - c.lane.y)
 
 ## Local z of a board in its lane.
 ## --skjitter=SEED: nudge every start by up to JIT_M and its speed by up to JIT_M / 2 as a share (a margin audit:
@@ -198,6 +224,41 @@ func _jit() -> Vector3:
 	if _jrng.seed == 0:
 		return Vector3.ZERO
 	return Vector3(_jrng.randf_range(-JIT_M, JIT_M), 0.0, _jrng.randf_range(-JIT_M, JIT_M))
+
+## Track cases: push, follow the route; door lanes: "with" the spin, "against" it, or "none" (centre).
+func _track_in(b: SkateBoard, lane_mode: String) -> Vector3:
+	var side := 0.0
+	var lp: Vector3 = b.global_position - (b.get_parent() as Node3D).global_position
+	for d in b.get_meta("doors"):
+		if lane_mode != "none" and lp.distance_to(d.pos) < 45.0:
+			side = SkateTrack.with_spin_side(d) * (1.0 if lane_mode == "with" else -1.0)
+	return Vector3(1.0, SkateTrack.steer(b, b.get_meta("route"), (b.get_parent() as Node3D).global_position, false, side), 0)
+
+## RUSH case: ollie every 1.5 s, spin a 180 in each air; log how long each 180 took.
+func _rush_in(t: float, b: SkateBoard) -> Vector3:
+	if b.grounded:
+		b.set_meta("spun", false)
+		return Vector3(0, 0, 1.0 if fmod(t, 1.5) > 0.1 and fmod(t, 1.5) < 0.45 else 0.0)
+	if absf(b.air_spin) < PI:
+		return Vector3(0, 1.0, 0)
+	if not b.get_meta("spun", false):
+		b.set_meta("spun", true)
+		var log: Array = b.get_meta("t180", [])
+		log.append(b.air_time)
+		b.set_meta("t180", log)
+	return Vector3.ZERO
+
+## CATCH cases: an ollie, a 90 (a sure bail), then ONE ollie tap `lead` s before the ground.
+func _catch_in(t: float, b: SkateBoard, lead: float) -> Vector3:
+	var jump := 1.0 if t > 0.3 and t < 0.8 else 0.0
+	if b.grounded or t < 0.8:
+		return Vector3(0, 0, jump)
+	var turn := 1.0 if absf(b.air_spin) < PI * 0.5 else 0.0
+	var tap := 0.0
+	if b.velocity.y < 0.0 and not b.get_meta("tapped", false) and b.global_position.y - 0.35 < -b.velocity.y * lead:
+		b.set_meta("tapped", true)
+		tap = 1.0
+	return Vector3(0, turn, tap)
 
 var _k_layer := 0
 func _set_layer(n: Node, bits: int) -> void:
@@ -553,3 +614,51 @@ func _checks_arcs() -> void:
 		check(h2 / maxf(h1, 0.01) > 1.75 and h2 / maxf(h1, 0.01) < 2.25, "scale twin %s: height x2 (+-12 %%)" % pair[0])
 		check(a2 / maxf(a1, 0.01) > 1.25 and a2 / maxf(a1, 0.01) < 1.58, "scale twin %s: air time x1.41 (+-12 %%)" % pair[0])
 		check(not l2.is_empty() and l2.clean and c2.bails == 0, "scale twin %s: lands clean" % pair[0])
+
+	# --- track pass: THE BEAN ---
+	for nm in ["track_high", "track_low", "track_slam", "track_sky"]:
+		var tc := _case(nm)
+		var rt: PackedVector3Array = tc.b.get_meta("route")
+		var worst := 0.0
+		var top := -INF
+		for i in range(0, tc.xs.size(), 5):
+			worst = maxf(worst, SkateTrack.off_line(Vector3(tc.xs[i], 0, tc.zs[i]), rt))
+			top = maxf(top, tc.ys[i])
+		tc["off"] = worst
+		tc["top"] = top
+		print("%s: top %.2f m, worst off-line %.1f m, bails %d, door hits %d, end speed %.1f" % [nm, top, worst, tc.bails, tc.door_hits, tc.b.speed()])
+	var hops: int = _case("track_high").takeoffs.size() + _case("track_low").takeoffs.size() + _case("track_sky").takeoffs.size()
+	print("track hops (no ollies): high %d low %d sky %d" % [_case("track_high").takeoffs.size(), _case("track_low").takeoffs.size(), _case("track_sky").takeoffs.size()])
+	check(hops == 0, "track: with no ollies the board never leaves the road (no seams, steps or kinks: they once hopped + bailed it)")
+	var th := _case("track_high")
+	check(th.top > SkateTrack.HIGH_H + SkateTrack.ROAD_Y + 0.3 and th.bails == 0, "track: push up onto the HIGH ROAD (6 m), no bail")
+	check(th.off < 6.0, "track: the HIGH ROAD line stays on the 16 m road (under 6 m off the centre)")
+	var tl := _case("track_low")
+	check(tl.bails == 0 and tl.door_hits == 0 and tl.off < 6.0 and tl.top < 1.0, "track: the LOW ROAD stays low, and riding WITH the spin gets through DOOR 2")
+	var past := SkateTrack.off_line(Vector3(tl.xs[-1], 0, tl.zs[-1]), PackedVector3Array([tl.b.get_meta("doors")[1].pos])) > 15.0
+	check(past and tl.zs[-1] > tl.b.get_meta("doors")[1].pos.z, "track: ... and the board ends well past the door")
+	var tsl := _case("track_slam")
+	check(tsl.door_hits >= 1 and tsl.bails >= 1, "track: riding into the door's hub = a DOOR SLAM bail")
+	var tsk := _case("track_sky")
+	check(tsk.top > SkateTrack.SKY_H + SkateTrack.ROAD_Y - 0.3 and tsk.bails == 0 and tsk.off < 6.0, "track: the pad carries you up the SKY DECK (11 m), no bail, on the road")
+	var rc := _case("rush")
+	var t180: Array = rc.b.get_meta("t180", [])
+	var clean_airs: Array = rc.lands.filter(func(x): return x.clean and x.info.air > 0.35)
+	print("rush: 180 times %s, rush %.2f, trick_k %.2f, clean airs %d, bails %d" % [str(t180.map(func(x): return snappedf(x, 0.01))), rc.score.rush, rc.b.trick_k, clean_airs.size(), rc.bails])
+	check(clean_airs.size() >= 4 and rc.bails == 0, "rush: 4+ clean 180s in a row")
+	check(t180.size() >= 4 and t180[-1] < t180[0] * 0.85, "rush: the later 180s spin faster than the first (more tricks = faster tricks)")
+	check(rc.score.rush > 1.25 and is_equal_approx(rc.b.trick_k, rc.score.rush), "rush: the RUSH multiplier climbs and drives the board")
+
+	# --- track pass: CATCH + RUSH loss (Riders shapes, our values) ---
+	var cs := _case("catch_save")
+	var cl1 := _first_land(cs)
+	print("catch_save: land %s, flow %.0f" % [str([cl1.get("clean"), cl1.get("info", {}).get("grade"), cl1.get("info", {}).get("caught")]), cs.b.flow])
+	check(not cl1.is_empty() and cl1.clean and cl1.info.caught and cl1.info.grade == "SKETCHY", "catch: an OLLIE tap just before a 90-degree landing saves it (SKETCHY)")
+	check(cs.bails == 0 and cs.b.flow < 50.0 + 0.1, "catch: ... no bail, and it costs FLOW")
+	var clt := _case("catch_late")
+	var cl2 := _first_land(clt)
+	check(not cl2.is_empty() and not cl2.clean and clt.bails >= 1, "catch: a tap too early (0.35 s) does not save it")
+	var rs := SkateScore.new()
+	rs.rush = 1.8
+	rs._on_bail()
+	check(is_equal_approx(rs.rush, 1.4), "rush: a bail keeps half the RUSH gain (1.8 -> 1.4), not a reset")

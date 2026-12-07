@@ -896,6 +896,13 @@ T (2026-12-07): "You failed last night, continue"
 T (2026-12-07): "MP4 demos"
 - 4 demos, 12 s, 1280x720 30 fps H.264 + AAC: START, RAILS, MEGA, BIG PIPE (`build/mp4/`, not committed). Frames checked at 6 s. Recipe in `docs/skate-test.md`.
 
+## Skate track: THE BEAN (2026-12-07)
+T (2026-12-07): "Next make a test track that's a bean shape with some large revolving door sections multiple levels and paths, make it so the more tricks you do the faster you can do tricks. Mainly use checkers and stripes and tiles, floating rotating cubes in background with cuts in them and blocks merged together" + "Pssst look at riders"
+- `SkateTrack` (`scripts/skate/skate_track.gd`): an 837 m bean loop, 3 levels (0 / 6 / 11 m), 5 paths (MAIN, HIGH ROAD, LOW ROAD, SKY DECK + pad), 3 revolving doors (2 wings: ride with the spin; a slam = bail), kickers + rails, 18 cut / merged floating cubes. Checkers, stripes, tiles. `--sktrack`, key T, `/skate/track/`.
+- RUSH: every trick speeds up spins + ollie charge (x1 .. x2). Riders shapes in our own form: CATCH (an ollie tap just before a bad landing = SKETCHY save, costs FLOW) and RUSH loss (a bail keeps half).
+- Geometry prototyped in Python first (17 m clearance rule, slopes, radii, door pass rates). Five physics bugs found and fixed (see docs/skate-test.md).
+- Tests: skate 108 -> 122. All 10 suites pass. Jitter 8 seeds pass. Frames checked: overview (the bean), door 1 + 2, HIGH ROAD fork, SKY DECK top at 8+ m (S rank), RUSH x1.4 with a 360.
+
 ## Skate pass 6: "Faster and bigger" (2026-12-07)
 T (2026-12-07): "I want faster and bigger" + "Kirby air ride speed and scale"
 - Our own scale law: park x2 (`SkatePark.DEFAULT_K`), rider the same, speeds x1.41, gravity the same. Airs x2 high, x1.41 long. `--skscale=K`.

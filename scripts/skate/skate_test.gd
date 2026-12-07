@@ -43,6 +43,11 @@ var _flow_bar: FlowBar
 var _start_flow := 0.0
 var _demo_lands := 0
 var _demo_land_t := 0.0
+var _track := false                             # THE BEAN track (--sktrack, ?skate&track, key T)
+static var _track_toggle := -1                  # key T: survives the scene reload
+var _route := PackedVector3Array()              # track demos: the line the autopilot follows
+var _rush_bar: RushBar
+var _overview := false                          # --skview=top: a fixed camera high over the track
 var wk := SkatePark.DEFAULT_K                   # pass 6: park scale
 var sk := sqrt(SkatePark.DEFAULT_K)
 
@@ -62,7 +67,14 @@ func _ready() -> void:
 	sv.add_child(world)
 	_read_args()
 	_build_env(world)
-	layout = SkatePark.build(world, wk)
+	if _track:
+		wk = SkateTrack.K
+		sk = sqrt(wk)
+		layout = SkateTrack.build(world)
+		if SkateTrack.ROUTES.has(_demo_kind):
+			_route = SkateTrack.route(SkateTrack.ROUTES[_demo_kind])
+	else:
+		layout = SkatePark.build(world, wk)
 	board = SkateBoard.new()
 	board.auto_step = false
 	board.set_world_scale(wk)
@@ -77,6 +89,8 @@ func _ready() -> void:
 	_build_hud()
 	_build_dust(world)
 	board.landed.connect(_on_landed)
+	if OS.get_cmdline_user_args().has("--skdbg"):
+		board.took_off.connect(func(vert): print("DBG off t %.2f vert %s pos %s v %s n %s walls %d" % [_demo_t, vert, board.global_position.snapped(Vector3.ONE * 0.01), board.velocity.snapped(Vector3.ONE * 0.1), board.n.snapped(Vector3.ONE * 0.01), board.get_slide_collision_count()]))
 	board.landed.connect(func(c, info):
 		if c and info.air > 0.3:
 			_demo_lands += 1
@@ -88,15 +102,29 @@ func _ready() -> void:
 	board.lip_popped.connect(func(g, _q): _popup("%s POP" % g, LIP_COL.get(g, Color.WHITE)))
 	board.boosted.connect(func(): _popup("BOOST!", Color(0.4, 0.9, 1)))
 	board.dashed.connect(func(c): _popup("DASH!" if c < 1.0 else "MAX DASH!", Color(1, 0.8, 0.3)))
+	board.door_hit.connect(func(): _popup("DOOR SLAM!", Color(1, 0.35, 0.3)))
+	board.caught.connect(func(): _popup("CAUGHT!", Color(1, 0.85, 0.3)))
+	score.rush_max.connect(func(): _popup("MAX RUSH!", Color(1, 0.5, 0.8)))
 	board.flow = _start_flow
 	_hook_sound()
 
 func _read_args() -> void:
+	if OS.has_feature("web"):
+		var q: Variant = JavaScriptBridge.eval("window.location.search", true)
+		_track = q is String and String(q).contains("track")
+	if _track_toggle >= 0:
+		_track = _track_toggle == 1
 	for a in OS.get_cmdline_user_args():
-		if a == "--skdemo" or a.begins_with("--skdemo="):
+		if a == "--sktrack":
+			_track = true
+		elif a == "--skview=top":
+			_overview = true
+		elif a == "--skdemo" or a.begins_with("--skdemo="):
 			_demo = true
 			_demo_kind = a.trim_prefix("--skdemo").trim_prefix("=")
-			_spot = {"rails": 1, "mega": 2, "bigpipe": 3}.get(_demo_kind, 0)
+			_spot = {"rails": 1, "mega": 2, "bigpipe": 3, "low": 2, "sky": 4}.get(_demo_kind, 0)
+			if _demo_kind in ["track", "low", "sky"]:
+				_track = true
 		elif a.begins_with("--skscale="):
 			wk = clampf(float(a.trim_prefix("--skscale=")), 0.5, 4.0)
 			sk = sqrt(wk)
@@ -123,7 +151,7 @@ func _build_env(world: Node3D) -> void:
 	env.ambient_light_energy = 0.55
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.55, 0.72, 0.86)
-	env.fog_density = 0.006
+	env.fog_density = 0.0016 if _track else 0.006   # the track: see the floating cubes
 	var we := WorldEnvironment.new()
 	we.environment = env
 	world.add_child(we)
@@ -166,6 +194,10 @@ func _build_hud() -> void:
 	_combo_lbl.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_combo_lbl.position.y -= 150
 	add_child(_combo_lbl)
+	_rush_bar = RushBar.new()
+	_rush_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_rush_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_rush_bar)
 	_flow_bar = FlowBar.new()
 	_flow_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_flow_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -181,7 +213,7 @@ func _build_hud() -> void:
 	add_child(_touch)
 	if not touch_on:
 		var help := Label.new()
-		help.text = "W PUSH  S BRAKE (HOLD = DASH)  A D TURN  SPACE OLLIE  SHIFT BOOST  R RESET  1-6 SPOTS"
+		help.text = "W PUSH  S BRAKE (HOLD = DASH)  A D TURN  SPACE OLLIE  SHIFT BOOST  R RESET  1-6 SPOTS  T %s" % ("PARK" if _track else "TRACK")
 		help.add_theme_font_override("font", DfPix.font())
 		help.add_theme_font_size_override("font_size", DfPix.size(54))
 		help.add_theme_color_override("font_color", Color(1, 1, 1, 0.75))
@@ -242,6 +274,11 @@ func _build_dust(world: Node3D) -> void:
 func _input_to_board(dt: float) -> void:
 	if Input.is_key_pressed(KEY_R) and not _demo:
 		_reset()
+	var tk := Input.is_key_pressed(KEY_T)
+	if tk and not _keys_was.get("t", true) and not _demo:   # T: park <-> track
+		_track_toggle = 0 if _track else 1
+		get_tree().reload_current_scene.call_deferred()
+	_keys_was["t"] = tk
 	for k in 6:                                     # 1-6: spots (on the key press)
 		var down := Input.is_key_pressed(KEY_1 + k)
 		if down and not _keys_was.get(k, false) and not _demo:
@@ -309,6 +346,18 @@ func _demo_inputs(dt: float) -> Vector3:
 		return Vector3(0, mspin, 0)
 	if _demo_kind == "bigpipe":
 		return Vector3(1.0 if board.grounded and board.velocity.y < -0.3 else 0.0, 0, 0)
+	if not _route.is_empty():                       # track demos: follow the route, ollie + spin
+		var turn := SkateTrack.steer(board, _route, Vector3.ZERO, false, _demo_side())
+		var near_door := false
+		for d in layout.doors:
+			if board.global_position.distance_to(d.pos) < 50.0:
+				near_door = true
+		var cyc := fmod(t, 2.6)
+		var jump := 1.0 if board.grounded and not near_door and t > 1.5 and cyc > 0.2 and cyc < 0.5 else 0.0
+		if not board.grounded and board.air_time > 0.12:   # spin: more RUSH = more turns in the same air
+			var want := PI * (1.0 + floorf((board.trick_k - 1.0) * 4.0))
+			turn = 1.0 if absf(board.air_spin) < want - 0.05 else 0.0
+		return Vector3(1.0, turn, jump)
 	if _demo_kind == "dash":                        # pass 6: roll, hold the brake 0.8 s (CHARGE), let go = DASH,
 		var lz := (SkatePark.KICKER.z - SkatePark.KICKER_L) * wk + 0.27 + board.speed() * 0.03
 		var dpush := 1.0 if t < 0.8 else (-1.0 if t < 1.75 else 0.0)   # then a lip pop off the kicker
@@ -325,6 +374,13 @@ func _demo_inputs(dt: float) -> Vector3:
 			turn = clampf(-err * 2.0, -1.0, 1.0)
 	return Vector3(push, turn, jump)
 
+## Track demos: which side of the road (m, + = right) to take through the doors.
+func _demo_side() -> float:
+	for d in layout.doors:
+		if board.global_position.distance_to(d.pos) < 45.0:
+			return SkateTrack.with_spin_side(d)
+	return 0.0
+
 ## Physics tick: which way the camera looks (follows the motion, not the nose).
 func _camera_dir(dt: float) -> void:
 	var v := board.velocity
@@ -339,6 +395,11 @@ func _camera_dir(dt: float) -> void:
 
 ## Render frame: place the camera from the INTERPOLATED skater (smooth on 120 Hz screens).
 func _camera(dt: float) -> void:
+	if _overview:
+		cam.fov = 62.0
+		cam.global_position = Vector3(0, 215, 205)
+		cam.look_at(Vector3(0, 0, 15), Vector3.UP)
+		return
 	var p := board.render_pos()
 	var k := clampf(board.speed() / (SkateBoard.PUMP_MAX * board.sk), 0.0, 1.0)
 	var target := p - _cam_dir * (CAM_BACK + CAM_BACK_FAST * k) + Vector3.UP * CAM_UP
@@ -379,6 +440,7 @@ func _process(dt: float) -> void:
 	_combo_lbl.text = score.live_text(board)
 	_sound_loops()
 	_flow_bar.value = board.flow
+	_rush_bar.value = score.rush
 	_flow_bar.boosting = board.boost_t > 0.0
 	_bal.value = board.balance
 	_bal.visible = board.grinding
@@ -398,6 +460,9 @@ func _hook_sound() -> void:
 				Sfx.play("power_up", -6.0))
 	board.bailed.connect(func(): Sfx.play("impact_rumble", -4.0))
 	board.boosted.connect(func(): Sfx.play("drift_boost", -4.0))
+	board.door_hit.connect(func(): Sfx.play("explosion", -8.0))
+	board.caught.connect(func(): Sfx.play("ui_ok", -4.0))
+	score.rush_max.connect(func(): Sfx.play("power_up", -4.0))
 	board.dashed.connect(func(c): Sfx.play("laser_fire", -8.0 + c * 4.0))
 	board.grind_started.connect(func(_k, _n): Sfx.play("zap", -10.0))
 	score.banked.connect(func(pts, _n, mult): Sfx.play("cheer" if mult >= 3 or pts >= 3000 else "buy", -6.0))
@@ -413,6 +478,8 @@ func _exit_tree() -> void:
 	Sfx.stop_loops()
 
 func _on_landed(clean: bool, info: Dictionary) -> void:
+	if OS.get_cmdline_user_args().has("--skdbg"):
+		print("DBG land t %.2f clean %s %s pos %s n %s" % [_demo_t, clean, str(info), board.global_position.snapped(Vector3.ONE * 0.1), board.n.snapped(Vector3.ONE * 0.01)])
 	if info.impact > 4.0:                           # hard landings jolt the camera + kick dust
 		_shake = clampf(info.impact * 0.06, 0.0, 0.9)
 		_dust.global_position = board.global_position + Vector3.DOWN * (SkateBoard.RADIUS - 0.05)
@@ -553,6 +620,32 @@ class BalanceBar extends Control:
 		var mx := x0 + (clampf(value, -1.0, 1.0) * 0.5 + 0.5) * W
 		draw_rect(Rect2(mx - 9, y0 - 18, 18, H + 36), Color(1, 1, 1))
 		draw_rect(Rect2(mx - 3, y0 - 12, 6, H + 24), Color(0.1, 0.1, 0.15))
+
+## Track pass: the RUSH meter under FLOW. More tricks = faster spins + ollie charge (x1 .. x2).
+class RushBar extends Control:
+	var value := 1.0
+	const CELLS := 20
+	const CW := 21.0
+	const H := 30.0
+
+	func _process(_dt: float) -> void:
+		queue_redraw()
+
+	func _draw() -> void:
+		var x0 := 36.0
+		var y0 := 330.0
+		var f := DfPix.font()
+		var fs := DfPix.size(54)
+		draw_string(f, Vector2(x0, y0 + H - 2), "RUSH", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.85))
+		x0 += 150.0
+		draw_rect(Rect2(x0 - 6, y0 - 6, CELLS * CW + 9, H + 12), Color(0, 0, 0, 0.55))
+		var lit := int((value - 1.0) / (SkateScore.RUSH_MAX - 1.0) * CELLS + 0.001)
+		for i in CELLS:
+			var c := Color(1, 1, 1, 0.12)
+			if i < lit:
+				c = Color(1, 0.35, 0.65) if i < CELLS * 0.75 else Color(1, 0.95, 0.95)
+			draw_rect(Rect2(x0 + i * CW, y0, CW - 4, H), c)
+		draw_string(f, Vector2(x0 + CELLS * CW + 18, y0 + H - 2), "X%.1f" % value, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.5, 0.75))
 
 ## Pass 4: the FLOW meter, top left under the HUD lines. Chunky cells; a notch at BOOST_COST
 ## (a dash is ready past it). Cyan while dashing.
