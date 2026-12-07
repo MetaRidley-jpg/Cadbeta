@@ -1,0 +1,376 @@
+{
+ "title": "The man who doubted the machine",
+ "genre": "political history",
+ "voice": "bm_george",
+ "speed": 1.1,
+ "warm_line": 9,
+ "sources": [
+  "https://en.wikipedia.org/wiki/1983_Soviet_nuclear_false_alarm_incident",
+  "https://en.wikipedia.org/wiki/Stanislav_Petrov",
+  "https://www.britannica.com/biography/Stanislav-Petrov",
+  "https://www.bbc.com/news/world-europe-24280831",
+  "https://time.com/4947879/stanislav-petrov-russia-nuclear-war-obituary",
+  "https://www.history.com/news/nuclear-attack-warning-cold-war-petrov",
+  "https://www.rferl.org/a/soviet-colonel-averted-nuclear-war/25118749.html",
+  "https://en.wikipedia.org/wiki/Korean_Air_Lines_Flight_007"
+ ],
+ "claims": [
+  "26 Sept 1983, just after midnight, Serpukhov-15 near Moscow: Oko reported one ICBM, then up to five (Wikipedia x2, Britannica).",
+  "KAL 007 context dropped from the script for length (kept here: shot down 1 Sept 1983).",
+  "Reasoning: a US first strike would be hundreds of launches; ground radar saw nothing (Wikipedia, BBC, Time).",
+  "He reported a system malfunction, not an attack (Wikipedia, Britannica).",
+  "Cause: sunlight on high-altitude clouds read as launches by the satellite (Wikipedia, Britannica, RFE/RL).",
+  "Reprimand for logbook / paperwork errors, not for the decision (Wikipedia citing BBC, Time).",
+  "Public only in 1998, via General Votintsev's memoir (Wikipedia, RFE/RL).",
+  "He rejected the hero label; told BBC 'they were lucky it was me on shift that night' (BBC 2013, Time).",
+  "Careful wording: 'could start' a war. He could not launch anything himself; his report went up the chain."
+ ],
+ "lines": [
+  {
+   "text": "Five American nukes were on his screen.",
+   "hl": {
+    "Five": "red",
+    "nukes": "red"
+   },
+   "shots": [
+    {
+     "scene": "warmap",
+     "alarm": true,
+     "steps": [
+      [
+       0,
+       5
+      ]
+     ],
+     "punch": false,
+     "sfx": [
+      "alarm"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "But he called it a false alarm.",
+   "hl": {
+    "false": "yellow"
+   },
+   "shots": [
+    {
+     "scene": "duty",
+     "alarm": true,
+     "expr": "stern",
+     "sfx": [
+      "thud"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "September 1983. Stanislav Petrov is on duty in a Soviet bunker. Then, just after midnight, the alarm goes off.",
+   "hl": {
+    "1983.": "yellow",
+    "Petrov": "yellow",
+    "alarm": "red"
+   },
+   "shots": [
+    {
+     "scene": "moscow",
+     "title": "SEPT 1983",
+     "sfx": [
+      "boom"
+     ]
+    },
+    {
+     "at": 2,
+     "scene": "duty",
+     "card": "STANISLAV PETROV",
+     "sfx": [
+      "whoosh"
+     ]
+    },
+    {
+     "at": 11,
+     "scene": "bunker",
+     "alarm": true,
+     "steps": [
+      [
+       0,
+       1
+      ]
+     ],
+     "fx": [
+      "shake"
+     ],
+     "sfx": [
+      "alarm"
+     ]
+    }
+   ],
+   "say": "September nineteen eighty-three. Stanislav Petrov is on duty in a Soviet bunker. Then, just after midnight, the alarm goes off."
+  },
+  {
+   "text": "The system says one missile. Then five.",
+   "hl": {
+    "one": "red",
+    "five.": "red"
+   },
+   "shots": [
+    {
+     "scene": "warmap",
+     "alarm": true,
+     "steps": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "at": 5,
+     "scene": "warmap",
+     "alarm": true,
+     "steps": [
+      [
+       0,
+       5
+      ]
+     ],
+     "fx": [
+      "shake"
+     ],
+     "sfx": [
+      "thud",
+      "alarm"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "He must report it. That could start a nuclear war.",
+   "hl": {
+    "report": "yellow",
+    "war.": "red"
+   },
+   "shots": [
+    {
+     "scene": "duty",
+     "alarm": true,
+     "expr": "stern",
+     "gaze": [
+      0,
+      2
+     ]
+    },
+    {
+     "at": 4,
+     "scene": "bunker",
+     "alarm": true,
+     "steps": [
+      [
+       0,
+       5
+      ]
+     ],
+     "sfx": [
+      "riser"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "But it feels wrong. A real first strike would be hundreds of missiles, not five.",
+   "hl": {
+    "wrong.": "yellow",
+    "hundreds": "red"
+   },
+   "shots": [
+    {
+     "scene": "duty",
+     "alarm": true,
+     "expr": "neutral",
+     "gaze": [
+      3,
+      0
+     ],
+     "punch": false
+    },
+    {
+     "at": 10,
+     "scene": "card",
+     "big": [
+      "HUNDREDS",
+      "NOT FIVE"
+     ],
+     "scale": 3,
+     "col": "#ff5448",
+     "sfx": [
+      "thud"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "And ground radar sees nothing.",
+   "hl": {
+    "nothing.": "green"
+   },
+   "shots": [
+    {
+     "scene": "scope",
+     "delay": 1.0,
+     "sfx": [
+      "tick"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "So he reports a malfunction. Then he waits.",
+   "hl": {
+    "malfunction.": "yellow",
+    "waits.": "cyan"
+   },
+   "shots": [
+    {
+     "scene": "duty",
+     "alarm": true,
+     "phone": true,
+     "expr": "stern",
+     "talk": true,
+     "sfx": [
+      "whoosh"
+     ]
+    },
+    {
+     "at": 5,
+     "scene": "clock",
+     "from": 0,
+     "rate": 30
+    }
+   ]
+  },
+  {
+   "text": "Minutes pass. Nothing hits.",
+   "pause": 0.15,
+   "hl": {
+    "Nothing": "green",
+    "hits.": "green"
+   },
+   "shots": [
+    {
+     "scene": "clock",
+     "from": 300,
+     "rate": 60,
+     "sfx": [
+      "tick"
+     ]
+    },
+    {
+     "at": 2,
+     "scene": "moscow",
+     "sfx": [
+      "ding"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "He was right. The satellite mistook sunlight on clouds for missile launches.",
+   "hl": {
+    "right.": "green",
+    "sunlight": "yellow",
+    "clouds": "cyan"
+   },
+   "shots": [
+    {
+     "scene": "duty",
+     "expr": "smile"
+    },
+    {
+     "at": 3,
+     "scene": "sat",
+     "sfx": [
+      "whoosh"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "But his reward? A reprimand, for errors in his logbook.",
+   "hl": {
+    "reward?": "yellow",
+    "reprimand,": "red"
+   },
+   "shots": [
+    {
+     "scene": "stamp",
+     "head": "LOGBOOK",
+     "text": "REPRIMAND",
+     "delay": 1.0,
+     "sfx": [
+      "thud:1.0"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "Then, in 1998, the world learned his name.",
+   "say": "Then, in nineteen ninety-eight, the world learned his name.",
+   "hl": {
+    "1998,": "yellow",
+    "name.": "green"
+   },
+   "shots": [
+    {
+     "scene": "portrait",
+     "who": "petrov_old",
+     "pal": "dusk",
+     "sfx": [
+      "ding"
+     ],
+     "card": "1998"
+    }
+   ]
+  },
+  {
+   "text": "He said he was no hero. Just the right man on shift that night.",
+   "hl": {
+    "hero.": "yellow",
+    "right": "green"
+   },
+   "shots": [
+    {
+     "scene": "portrait",
+     "who": "petrov_old",
+     "pal": "dusk",
+     "expr": "smile"
+    },
+    {
+     "at": 6,
+     "scene": "card",
+     "big": [
+      "THE MORAL:",
+      "DOUBT THE",
+      "MACHINE."
+     ],
+     "scale": 2,
+     "col": "#f2c94c",
+     "sfx": [
+      "ding"
+     ]
+    }
+   ]
+  }
+ ],
+ "hook": "5 NUKES ON|HIS SCREEN",
+ "yt": {
+  "title": "5 US nukes on his screen. He called it a false alarm.",
+  "description": "26 September 1983. Soviet officer Stanislav Petrov saw an attack warning and bet it was a computer error. He was right.",
+  "hashtags": [
+   "#shorts",
+   "#history",
+   "#coldwar"
+  ],
+  "categoryId": "27"
+ }
+}

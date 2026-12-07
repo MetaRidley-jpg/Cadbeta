@@ -71,3 +71,11 @@ T: "Video about no man sky".
 - Not used (unverified): "Murray went silent", the 2013 office flood. The review bar chart is illustrative, unlabeled.
 - Fixes: stamps now default to scale 2 (auto-fit); phone avatar letter = first letter of `handle`.
 - Trap: the check pipeline filtered lines with `grep -v -i warn`, which also deleted the transcript ("bomb warnings"). Filter `userwarning` instead.
+
+## Fifth short: `petrov.json` (48.4 s, 22 shots, genre: political history)
+T: "Stanislov petrov is another easy one" / "Yes do Petrov".
+Hook "5 NUKES ON|HIS SCREEN" -> "But he called it a false alarm." -> Sept 1983, Soviet bunker -> alarm: one missile, then five -> he must report it; that could start a war -> but a real first strike = hundreds, and ground radar sees nothing -> he reports a malfunction -> minutes pass, nothing hits -> cause: sunlight on clouds -> but his reward: a reprimand for logbook errors -> 1998: the world learns his name -> "no hero, just the right man on shift" -> moral "DOUBT THE MACHINE."
+- Scene kit `scenes_cold.py`: `bunker` (wall map, LAUNCH banner, officer from behind, red alarm wash), `warmap` (close map, missile arcs, `steps` = [[time, count], ...], count box under the caption row), `scope` (ground radar sweep, "NO TARGETS"), `sat` (sun -> cloud glint -> satellite "LAUNCH?"), `duty` (portrait in the bunker, `alarm`, `phone`), `clock` (fast digital timer, `from`, `rate`). People: `petrov`, `petrov_old`.
+- New SFX `alarm` (two-tone klaxon, low-passed) in `audio.py`.
+- Cut for length: the KAL 007 airliner context (kept in `claims`). Wording kept safe: "could start a war" (he could not launch; his report went up the chain), the 50-50 quote not used (wording differs between outlets).
+- Fixes from the stills: "100S" read as "1005" -> "HUNDREDS / NOT FIVE"; the "1998" title covered the eyes -> top card; "His orders: report it up" transcribed as "reported up" -> "He must report it."

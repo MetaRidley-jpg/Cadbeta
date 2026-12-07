@@ -402,3 +402,4 @@ T: "Ask me questions to 4x the map and make this just one quadrant".
 ## Shorts S1: Claude-run pixel shorts (2026-11-30)
 T: "no it needs to be fully claude run".
 - `tools/shorts/`: one story JSON makes a finished vertical short (voice, captions, pixel art, music, SFX). Setup `bash tools/shorts/setup.sh`; run `python3 tools/shorts/make_short.py tools/shorts/stories/higher_call.json`. Detail: `docs/shorts.md`.
+- Shorts so far: `higher_call`, `booth_waiting`, `tetris_zero`, `nms_comeback`, `petrov` (Cold War kit `scenes_cold.py`, 2026-12-07).

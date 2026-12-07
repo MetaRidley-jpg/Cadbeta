@@ -112,7 +112,17 @@ def engine(dur, base=86.0, wub=1.7):
     return norm(y, 1.0)
 
 
-SFX = {"whoosh": whoosh, "boom": boom, "mg": mg, "ding": ding, "riser": riser, "tick": tick, "thud": thud}
+def alarm(dur=1.8, rate=3.0):
+    """Two-tone bunker klaxon: square-ish pulses, low-passed so it sits under the voice."""
+    k = n(dur)
+    t = np.arange(k) / SR
+    f = np.where((t * rate) % 1 < 0.5, 620.0, 830.0)
+    y = np.tanh(3 * np.sin(2 * np.pi * np.cumsum(f) / SR))
+    y = filt(y, hi=2400) * np.minimum(1, (dur - t) / 0.3)
+    return norm(y, 0.55)
+
+
+SFX = {"alarm": alarm, "whoosh": whoosh, "boom": boom, "mg": mg, "ding": ding, "riser": riser, "tick": tick, "thud": thud}
 
 # ---------------------------------------------------------------- music
 TENSE = [(50, [0, 3, 7]), (46, [0, 4, 7]), (43, [0, 3, 7]), (45, [0, 4, 7])]   # Dm Bb Gm A

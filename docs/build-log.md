@@ -498,3 +498,7 @@ T: "do a short about nvidia ceo getting his job back and dennys honoring him".
 ## Shorts S3: gaming kit + Tetris short (2026-11-30)
 T: "Yes do Tetris creator and follow his shares and his story and mention how the movie falsifies some thing".
 - `tools/shorts/scenes_gaming.py` (11 scenes), `stories/tetris_zero.json` (73.4 s). Plan update: four genres framed as fables (`docs/shorts-plan.md`). Detail: `docs/shorts.md`.
+
+## Shorts S5: Stanislav Petrov short + Cold War kit (2026-12-07)
+T: "Yes do Petrov".
+- Facts checked first (Wikipedia x2, Britannica, BBC 2013, Time, History.com, RFE/RL; list + claims in the story JSON). New kit `tools/shorts/scenes_cold.py` (6 scenes), new `alarm` SFX. `stories/petrov.json`: 48.4 s, lint ok, -14.3 LUFS, transcript matches the script. Detail: `docs/shorts.md`.

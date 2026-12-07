@@ -21,7 +21,8 @@ T: "No refine our methods and do more research" / "Improve".
 | nms_comeback | hook 6.4 s, 28 s no turn | 48.0 s, one 13 s stretch |
 | booth_waiting | 64.6 s, hook 7.2 s, 26 s no turn | 52.7 s, one 12 s stretch |
 | higher_call | 67.8 s, 22 s no turn | not rewritten yet (needs a full cut) |
+| petrov (new) | - | ok, 48.4 s |
 
 ## Story queue (T)
-- **Stanislav Petrov** (1983 false missile alarm). Political history. Easy kit: bunker, radar screen, the "LAUNCH" alarm.
+- ✅ **Stanislav Petrov** (1983 false missile alarm): `petrov.json`, 48.4 s, lint ok. Kit `scenes_cold.py`.
 - **Cuban Missile Crisis / failed attempts on Castro.** Political history. Fact trap: the "638 attempts" figure comes from Cuba's own former intelligence chief; the US Senate (Church Committee, 1975) documented far fewer, about eight plots. Say which source says what.
