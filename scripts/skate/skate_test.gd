@@ -84,6 +84,7 @@ func _ready() -> void:
 	board.lip_popped.connect(func(g, _q): _popup("%s POP" % g, LIP_COL.get(g, Color.WHITE)))
 	board.boosted.connect(func(): _popup("BOOST!", Color(0.4, 0.9, 1)))
 	board.flow = _start_flow
+	_hook_sound()
 
 func _read_args() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -362,12 +363,38 @@ func _process(dt: float) -> void:
 	lines += "\nSCORE %d" % score.score
 	_hud.text = lines
 	_combo_lbl.text = score.live_text(board)
+	_sound_loops()
 	_flow_bar.value = board.flow
 	_flow_bar.boosting = board.boost_t > 0.0
 	_bal.value = board.balance
 	_bal.visible = board.grinding
 	_pop_t -= dt
 	_pop.modulate.a = clampf(_pop_t * 2.0, 0.0, 1.0)
+
+## Pass 5: sound, from the game's own effect set (audio/sfx). Loops: the wheels roll (pitch
+## follows speed), the grind scrape. One-shots: pop, land (louder = harder), bail, boost, the lip
+## grade, a high rank, the combo bank / loss.
+func _hook_sound() -> void:
+	board.popped.connect(func(_late): Sfx.play("tap", -6.0))
+	board.lip_popped.connect(func(g, _q): Sfx.play("hoop" if g == "PERFECT" else "ui_ok", -4.0))
+	board.landed.connect(func(clean, info):
+		if clean:
+			Sfx.play("crunch", clampf(-16.0 + info.impact, -14.0, -2.0))
+			if SkateBoard.RANKS.find(info.get("rank", "C")) >= 5:
+				Sfx.play("power_up", -6.0))
+	board.bailed.connect(func(): Sfx.play("impact_rumble", -4.0))
+	board.boosted.connect(func(): Sfx.play("drift_boost", -4.0))
+	board.grind_started.connect(func(_k, _n): Sfx.play("zap", -10.0))
+	score.banked.connect(func(pts, _n, mult): Sfx.play("cheer" if mult >= 3 or pts >= 3000 else "buy", -6.0))
+	score.lost.connect(func(_n): Sfx.play("lose", -8.0))
+
+func _sound_loops() -> void:
+	var sp := board.speed()
+	Sfx.loop("roll", board.grounded and not board.grinding and board.bail_t <= 0.0 and sp > 1.0, clampf(-22.0 + sp, -22.0, -8.0), 0.7 + sp * 0.03)
+	Sfx.loop("boost_loop", board.grinding, -12.0, 0.5 + sp * 0.02)
+
+func _exit_tree() -> void:
+	Sfx.stop_loops()
 
 func _on_landed(clean: bool, info: Dictionary) -> void:
 	if info.impact > 4.0:                           # hard landings jolt the camera + kick dust

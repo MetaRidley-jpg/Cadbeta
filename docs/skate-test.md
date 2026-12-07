@@ -127,11 +127,20 @@ Our own rules, built from the arc study above (no code or values taken):
 
 Measured (tests): flat ollie 1.32 s / 1.9 m -> 1.08 s / 1.8 m; kicker no pop 1.4 -> 1.3 s; PERFECT lip pop 8.3 m / 2.5 s -> 6.2 m / 2.1 s (rank S+; with a 360 = X); same ollie at 12 m/s hangs 1.3 s; fast fall cuts a flat ollie to 0.4 s. Chart: `build/skate_arcs_after.png`.
 
+## Pass 5: "More work" (2026-12-07)
+T (2026-12-07): "More work"
+Closes the open risks from the last reports:
+- **Rails pay:** a grind carries rank points into the next landing (`RP_GRIND` 0.06 per metre, `RP_SLIDE` +0.5 for a slide). A full flat-rail 50-50 exit = A rank (was C), so it sets 10 m/s and fills FLOW.
+- **FAST FALL threshold:** only at `FAST_FALL_IN` 0.7 brake or more (keyboard S = full). A carve with the stick 50 % down no longer cuts the air short.
+- **Sound** (the game's own `audio/sfx`, no new files): wheel roll loop (pitch + volume follow speed), grind scrape loop, pop, land (louder = harder), bail, boost, PERFECT / GOOD POP, S+ / X rank, combo bank / loss. Loops stop when the scene closes. Measured on the start demo: peak -5.7 dB, mean -26 dB (no clipping).
+- **Margin audit:** `--skjitter=SEED` nudges every test start by up to 5 cm and 2.5 % speed (`JIT_M`; the twin pair is never nudged). 8 seeds: 93 / 93 each. No check sits on a knife edge now.
+
 ## The park (`scripts/skate/skate_park.gd`, `SkatePark`)
 CSG shapes with collision; each ramp = a 2D side profile pushed out sideways (`_ramp`, `_kicker`, `_quarter`).
 Start (0, 0, 0) facing north (-Z). Kicker (z -20), small kicker (x 12, z -60), GAP (x -14: launch ramp 1.6 m, 4 m gap, landing deck + down ramp), BANK / funbox (x -35), HALF PIPE (x 30, runs along X), quarter pipes at both ends (z -110, z +20). Quarter pipes: radius 3.4 m, 86 deg at the top.
 
-## Tests: `bash tools/run_tests.sh skate` (93 checks, ~10 s, in the CI gate)
+## Tests: `bash tools/run_tests.sh skate` (95 checks, ~10 s, in the CI gate)
+Pass 5 adds: a soft brake in the air does not fast fall; a full-rail grind exit lands rank A or better. Margin audit: `godot --headless --path . res://tests/skate_test.tscn -- --fresh --skjitter=SEED`.
 Arc pass adds: hang set by take-off speed, FAST FALL shortens the air and lands clean, the same ollie hangs longer at 12 m/s than at 3 m/s.
 Pass 4 adds: PERFECT lip pop (and higher than a late pop), rank A+ or better + the exit speed floor, FLOW fill, a too-early release = plain ollie, a coyote pop is a timed LATE pop, flat ollie ranks C / B, SKETCHY = C, an X rank sample, push tiers + 9 m/s at 1 s, boost reaches BOOST_SPEED and costs BOOST_COST, no boost under the cost, grinds fill FLOW, a bail halves FLOW.
 Pass 3 adds: 50-50 rides the flat rail and banks a score, no balance = bail, BOARDSLIDE, ollie off mid-grind, combo LOST on a bail, boost pad + kink rail, curve rail (> 150 deg), ledge, kicker onto the high rail, mega ramp (air, gap, clean, height), big pipe (vert airs on both walls, 2.5 m over the lip), spine transfer, kicker 360 score. Lanes now sit round the origin (lanes 2 km out caught more mesh seams).

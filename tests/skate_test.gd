@@ -80,6 +80,8 @@ func _ready() -> void:
 			"input": func(t, b): return Vector3(1.0 if t < 1.8 else 0.0, 0, 1.0 if t > 1.0 and _lz(b) > SkatePark.KICKER.z - 0.3 else 0.0)},
 		{"name": "fastfall", "at": Vector3(-60, 0.35, 0), "dir": Vector3.FORWARD, "speed": 3.0,
 			"input": func(t, b): return Vector3(-1.0 if t > 0.8 and not b.grounded else 0.0, 0, 1.0 if t > 0.3 and t < 0.8 else 0.0)},
+		{"name": "fastfall_soft", "at": Vector3(-60, 0.35, 40), "dir": Vector3.FORWARD, "speed": 3.0,
+			"input": func(t, b): return Vector3(-0.5 if t > 0.8 and not b.grounded else 0.0, 0, 1.0 if t > 0.3 and t < 0.8 else 0.0)},
 		{"name": "fast_ollie", "at": Vector3(-60, 0.35, -80), "dir": Vector3.FORWARD, "speed": 12.0,
 			"input": func(t, _b): return Vector3(0, 0, 1.0 if t > 0.3 and t < 0.8 else 0.0)},
 		{"name": "boost", "at": Vector3(-60, 0.35, -40), "dir": Vector3.FORWARD, "speed": 6.0, "flow": 100.0,
@@ -107,7 +109,8 @@ func _ready() -> void:
 			var ws := SkatePark.wall_spot(SkatePark.BIG_HP - Vector3(SkatePark.BIG_HP_FLAT * 0.5, 0, 0), Vector3.LEFT, SkatePark.BIG_HP_R, SkatePark.BIG_HP_DROP_DEG)
 			b.place_on_wall(lane.position + ws.pos, ws.wall_n, ws.dir)
 		else:
-			b.place(lane.position + sp.at, sp.dir, sp.speed)
+			var jv := Vector3.ZERO if sp.name.begins_with("halfpipe") else _jit()   # the twin pair must stay identical
+			b.place(lane.position + sp.at + jv, sp.dir, sp.speed * (1.0 + jv.x * 0.5))
 		if sp.has("vel"):
 			b.velocity = sp.vel
 		b.flow = sp.get("flow", 0.0)
@@ -161,6 +164,21 @@ func _physics_process(dt: float) -> void:
 		c.zs.append(b.global_position.z - c.lane.z)
 
 ## Local z of a board in its lane.
+## --skjitter=SEED: nudge every start by up to JIT_M and its speed by up to JIT_M / 2 as a share (a margin audit:
+## a check that flips under this is on a knife edge). 0 / absent = no jitter.
+var _jrng: RandomNumberGenerator
+const JIT_M := 0.05                    # jitter size (m); speed jitter = half of this as a share
+func _jit() -> Vector3:
+	if _jrng == null:
+		_jrng = RandomNumberGenerator.new()
+		_jrng.seed = 0
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--skjitter="):
+				_jrng.seed = int(a.trim_prefix("--skjitter="))
+	if _jrng.seed == 0:
+		return Vector3.ZERO
+	return Vector3(_jrng.randf_range(-JIT_M, JIT_M), 0.0, _jrng.randf_range(-JIT_M, JIT_M))
+
 func _lz(b: SkateBoard) -> float:
 	return b.global_position.z - b.get_parent().global_position.z
 
@@ -470,4 +488,10 @@ func _checks_arcs() -> void:
 	check(SkateBoard.hang_for(2.0) > SkateBoard.hang_for(12.0) and SkateBoard.hang_for(30.0) == SkateBoard.HANG_FAST, "the apex hang is set by take-off speed (fast = floatier)")
 	check(not ff.is_empty() and not fl.is_empty() and ff.info.air < fl.info.air - 0.2, "brake held in the air = FAST FALL: a shorter air")
 	check(not ff.is_empty() and ff.clean, "a fast fall still lands clean")
+	var fl2 := _first_land(_case("fastfall_soft"))
+	print("fastfall_soft: %s" % str(fl2.get("info", {})))
+	check(not fl2.is_empty() and absf(fl2.info.air - fl.info.air) < 0.05, "a little brake (stick 50 % down, a carve) does NOT fast fall")
+	var rl: Array = _case("grind_flat").lands.filter(func(x): return x.t > 2.0 and x.clean)
+	print("grind exit land: %s" % str(rl.map(func(x): return [x.info.rank, snappedf(x.info.grind, 0.01)])))
+	check(not rl.is_empty() and rl[0].info.grind > 1.0 and SkateBoard.RANKS.find(rl[0].info.rank) >= 2, "a full-rail grind exit carries rank points: rank A or better (rails pay)")
 	check(not fo.is_empty() and not fl.is_empty() and fo.info.air > fl.info.air + 0.1, "the same ollie at 12 m/s hangs longer than at 3 m/s")

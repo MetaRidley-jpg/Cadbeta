@@ -78,6 +78,8 @@ const HANG_SLOW := 0.7          # arc pass: apex hang gravity x this at a stands
 const HANG_FAST := 0.35         # ... down to this at FLOAT_SPEED and over (fast = floaty, slow = snappy)
 const FLOAT_SPEED := 17.0       # take-off speed for the full float (m/s)
 const FAST_FALL := 22.0         # brake held in the air = this much extra pull down (m/s²)
+const FAST_FALL_IN := 0.7       # pass 5: ... only past this much brake (a carve with a little down
+                                # on the phone stick must not cut the air short)
 const KICK_VY_K := 1.35         # off a kicker lip: vertical speed x this (exaggerated)
 const KICK_VY_MIN := 1.5        # ... only when leaving upward faster than this (m/s)
 const VERT_VY_K := 1.3          # vert air: vertical speed x this (exaggerated)
@@ -132,6 +134,8 @@ const RP_HEIGHT := 0.25         # ... per metre of height
 const RP_SPIN := 0.5            # ... per 180
 const RP_LIP := 1.0             # ... x lip timing quality (0..1)
 const RP_PERFECT := 0.5         # ... for a PERFECT landing
+const RP_GRIND := 0.06          # pass 5: ... per metre of the grind this air came off (rails pay too)
+const RP_SLIDE := 0.5           # ... + this if it was a slide (not a 50-50)
 const FLOW_MAX := 100.0
 const GRIND_FLOW := 8.0         # FLOW per second of grind
 const BOOST_COST := 35.0
@@ -157,6 +161,7 @@ var _boost_was := false
 var _lip_wait := 0.0
 var hang_k := HANG_SLOW         # this air's apex gravity multiplier (set at take-off)
 var fast_falling := false
+var _grind_rp := 0.0             # pass 5: rank points carried from the last grind into the next landing
 var _roll_speed := 0.0            # speed along the ground / rail on the last grounded tick
 var auto_step := true           # false: the owner calls step() itself
 
@@ -249,6 +254,7 @@ func place(pos: Vector3, facing: Vector3, speed := 0.0) -> void:
 	_lip_wait = 0.0
 	lip_q = 0.0
 	boost_t = 0.0
+	_grind_rp = 0.0
 	grinding = false
 	balance = 0.0
 	balance_v = 0.0
@@ -421,7 +427,8 @@ static func rank_of(info: Dictionary) -> int:
 	if info.grade == "SKETCHY":
 		return 0
 	var pts: float = info.air * RP_AIR + maxf(info.height, 0.0) * RP_HEIGHT + int(info.spin / 180) * RP_SPIN \
-		+ info.get("lip", 0.0) * RP_LIP + (RP_PERFECT if info.grade == "PERFECT" else 0.0)
+		+ info.get("lip", 0.0) * RP_LIP + (RP_PERFECT if info.grade == "PERFECT" else 0.0) \
+		+ info.get("grind", 0.0)
 	var r := 0
 	for i in RANKS.size():
 		if pts >= RANK_AT[i]:
@@ -462,9 +469,9 @@ func _air(dt: float) -> void:
 	elif vy < 0.0:
 		k = FALL_K
 	velocity.y -= G * k * dt
-	fast_falling = in_push < 0.0 and not vert_air   # brake in the air = fast fall (pick your landing)
+	fast_falling = in_push <= -FAST_FALL_IN and not vert_air   # hard brake in the air = fast fall
 	if fast_falling:
-		velocity.y -= FAST_FALL * -in_push * dt
+		velocity.y -= FAST_FALL * dt
 	velocity -= velocity * velocity.length() * AIR_DRAG * dt
 	if in_turn != 0.0:
 		var a := -in_turn * SPIN_RATE * dt
@@ -631,6 +638,7 @@ func _exit_end(s_clamped: float) -> void:
 
 func _end_grind(fell: bool) -> void:
 	grinding = false
+	_grind_rp = 0.0 if fell else grind_dist * RP_GRIND + (0.0 if grind_kind == "50-50" else RP_SLIDE)
 	_g_cd = GRIND_COOLDOWN
 	grind_ended.emit({"kind": grind_kind, "name": grind_name, "time": grind_time, "dist": grind_dist, "bailed": fell})
 
@@ -767,7 +775,9 @@ func _land(pre_v: Vector3, fn: Vector3) -> void:
 		"grade": grade,
 		"err": err,
 		"lip": lip_q,
+		"grind": _grind_rp,
 	}
+	_grind_rp = 0.0
 	var rk := rank_of(info) if clean else 0
 	info["rank"] = RANKS[rk]
 	last_grade = grade
@@ -802,6 +812,7 @@ func _land(pre_v: Vector3, fn: Vector3) -> void:
 # ------------------------------------------------------------------ bail
 func _bail(vt: Vector3) -> void:
 	bail_t = BAIL_TIME
+	_grind_rp = 0.0
 	flow *= 0.5
 	boost_t = 0.0
 	velocity = vt * 0.4

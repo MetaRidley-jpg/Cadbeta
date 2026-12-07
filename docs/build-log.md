@@ -895,3 +895,8 @@ T (2026-12-07): "You failed last night, continue"
 ## Skate MP4 demos (2026-12-07)
 T (2026-12-07): "MP4 demos"
 - 4 demos, 12 s, 1280x720 30 fps H.264 + AAC: START, RAILS, MEGA, BIG PIPE (`build/mp4/`, not committed). Frames checked at 6 s. Recipe in `docs/skate-test.md`.
+
+## Skate pass 5: "More work" (2026-12-07)
+T (2026-12-07): "More work"
+- Rails pay (grind rank points into the next landing: full rail exit C -> A), FAST FALL only past 70 % brake, sound from the existing sfx set, `--skjitter` margin audit (8 seeds x 5 cm: all pass).
+- Tests: skate 93 -> 95. All 10 suites pass. Frames checked: rails exit "A RANK" at 36 km/h. Sound checked: start demo peak -5.7 dB.
