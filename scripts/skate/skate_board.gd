@@ -58,6 +58,7 @@ signal lip_popped(grade: String, q: float)
 signal boosted
 signal dashed(charge: float)
 signal caught                    # a CATCH saved a bad landing
+signal launched                  # a pop inside a LAUNCH zone (SkateTrack THE SPLIT): the big arc
 signal door_hit                  # a hard hit on a revolving door wing (SkateTrack) = a bail
 
 # --- KNOBS (exaggerated on purpose) ---
@@ -232,6 +233,7 @@ var last_grade := ""
 var pumping := false             # this tick added pump speed (HUD)
 var rails: Array = []           # grind lines, WORLD coords: {"name", "kind", "pts": PackedVector3Array}
 var pads: Array = []            # boost pads, WORLD coords: {"aabb", "dir", "speed"}
+var launchers: Array = []       # LAUNCH zones, WORLD coords: {"aabb", "dir", "vy", "h_min", "h_max"}
 var grinding := false
 var grind_kind := ""
 var grind_name := ""
@@ -457,6 +459,7 @@ func _ollie(late := false) -> void:
 	_buffer = 0.0
 	_lip_wait = 0.0
 	_take_off()
+	_launch()
 	popped.emit(late)
 
 ## Pass 4: a pop AT the lip, already in the air. err = seconds off the lip moment, window = the
@@ -480,6 +483,21 @@ func _lip_pop(err: float, window: float, late: bool) -> void:
 	_no_snap = POP_NO_SNAP
 	popped.emit(late)
 	lip_popped.emit(lip_grade, q)
+	_launch()                                     # after the grade popup: LAUNCH! shows over it
+
+## A pop inside a LAUNCH zone (T 2026-12-07: "Higher and wider more exaggerated", "a big gap"):
+## the zone sets the arc. Up = at least vy, along = the zone's dir at h_min..h_max. The SAME big
+## arc at any speed: a designed gap (an arcade launcher), not a speed-dependent hop. Apex hang =
+## HANG_SLOW: a 4.5 s float (the fast-take-off hang) felt like a wait; this arc is ~3 s.
+func _launch() -> void:
+	for ln in launchers:
+		if (ln.aabb as AABB).has_point(global_position):
+			var d: Vector3 = ln.dir
+			var hs := clampf(Vector2(velocity.x, velocity.z).length(), ln.h_min, ln.h_max)
+			velocity = d * hs + Vector3.UP * maxf(velocity.y, ln.vy)
+			hang_k = HANG_SLOW                    # a launch ARCS (a big snappy arc), it does not float
+			launched.emit()
+			return
 
 ## Arc pass: the apex hang for a take-off speed (our own curve: a straight blend).
 static func hang_for(spd: float, s := 1.0) -> float:

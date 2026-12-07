@@ -80,6 +80,7 @@ func _ready() -> void:
 	board.set_world_scale(wk)
 	board.rails = layout.rails                      # the world sits at the origin: local = world
 	board.pads = layout.pads
+	board.launchers = layout.get("launchers", [])
 	world.add_child(board)
 	cam = Camera3D.new()
 	cam.fov = FOV_SLOW
@@ -103,6 +104,7 @@ func _ready() -> void:
 	board.boosted.connect(func(): _popup("GRIND DASH!" if board.grind_dashed else ("BOOST CHAIN X%d!" % (board.boost_chain + 1) if board.boost_chain > 0 else "BOOST!"), Color(0.4, 0.9, 1)))
 	board.dashed.connect(func(c): _popup("DASH!" if c < 1.0 else "MAX DASH!", Color(1, 0.8, 0.3)))
 	board.door_hit.connect(func(): _popup("DOOR SLAM!", Color(1, 0.35, 0.3)))
+	board.launched.connect(func(): _popup("LAUNCH!", Color(0.75, 0.55, 1)))
 	board.caught.connect(func(): _popup("CAUGHT!", Color(1, 0.85, 0.3)))
 	score.rush_max.connect(func(): _popup("MAX RUSH!", Color(1, 0.5, 0.8)))
 	board.flow = _start_flow
@@ -350,7 +352,7 @@ func _demo_inputs(dt: float) -> Vector3:
 		return Vector3(0, mspin, 0)
 	if _demo_kind == "bigpipe":
 		return Vector3(1.0 if board.grounded and board.velocity.y < -0.3 else 0.0, 0, 0)
-	if _demo_kind == "deck":                        # THE SPLIT: pop off the ramp onto THE DECK, then a late pop
+	if _demo_kind == "deck":                        # THE SPLIT: pop = THE LAUNCH (a double backflip) onto THE DECK, then a late pop
 		var foot := SkateTrack._main(SkateTrack.SPLIT_U)   # off the end ledge + a FRONTFLIP
 		var sdir := SkateTrack.dir_at("main", SkateTrack.SPLIT_U)
 		var along := (board.global_position - foot).dot(sdir)
@@ -368,6 +370,8 @@ func _demo_inputs(dt: float) -> Vector3:
 		var dpush := 1.0 if board.grounded and (along < -2.0 or along > SkateTrack.SPLIT_L + 2.0) else 0.0
 		if not board.grounded and _demo_lands >= 2 and board.air_time > 0.15 and absf(board.air_flip) < TAU - 0.3:
 			dpush = 1.0                               # off the ledge: FRONTFLIP
+		if not board.grounded and _demo_lands == 1 and board.global_position.y > 4.0 and board.air_flip > -2.0 * TAU + 0.15:
+			dpush = -1.0                              # THE LAUNCH (~3 s of air): a DOUBLE BACKFLIP
 		return Vector3(dpush, dturn, djump)
 	if not _route.is_empty():                       # track demos: follow the route, ollie + spin
 		var turn := SkateTrack.steer(board, _route, Vector3.ZERO, false, _demo_side())
@@ -497,6 +501,7 @@ func _hook_sound() -> void:
 				Sfx.play("power_up", -6.0))
 	board.bailed.connect(func(): Sfx.play("impact_rumble", -4.0))
 	board.boosted.connect(func(): Sfx.play("drift_boost", -4.0))
+	board.launched.connect(func(): Sfx.play("power_up", -6.0))
 	board.door_hit.connect(func(): Sfx.play("explosion", -8.0))
 	board.caught.connect(func(): Sfx.play("ui_ok", -4.0))
 	score.rush_max.connect(func(): Sfx.play("power_up", -4.0))

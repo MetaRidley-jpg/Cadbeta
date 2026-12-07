@@ -223,6 +223,14 @@ T (2026-12-07, a sketch): "top down path" / "top path" / "bottom path" / "ramp t
 - The dent kickers: the one at u 2.05 sat under the deck: moved to 2.45. A pillar line or the deck never sits over a kicker's launch.
 - Spot 7 "THE SPLIT" (u 0.55, 22 m/s). Demo `--skdemo=deck`: pop onto the deck (GOOD POP), ride it, late pop off the ledge + FRONTFLIP = PERFECT, 2.75 s air.
 
+### THE LAUNCH: a big gap (2026-12-07, pass 2)
+T (2026-12-07): "Higher and wider more exaggerated" + "It should be a big gap you haven't grasped that yet"
+- **The flaw in pass 1:** a pop only adds about 12 m/s up, and the ramp adds speed x slope. So the arc was set by the rider's speed, and a big gap was not possible: a high deck caught fast riders on its front edge, and slow riders fell short.
+- **The fix = an arcade launcher (our own rule):** a pop inside the ramp's LAUNCH zone (`SkateBoard.launchers`, `layout.launchers`) SETS the arc: up = at least `LAUNCH_VY` 28 m/s, along the deck = speed clamped to `LAUNCH_H` 24..28 m/s, apex hang `HANG_SLOW` (a 4.5 s float felt like a wait; now about 3 s). The same big arc at any speed. Popup "LAUNCH!", sfx power_up.
+- **The numbers:** ramp `SPLIT_L` 5 x K, `SPLIT_H` 0.5 x K, `SPLIT_W` 9 m at `SPLIT_SIDE` -3.5 (-8..+1 m: the LOW ROAD merges on the inside here; a full-width ramp hopped it). Deck `DECK_H` 6 x K = 18 m (was 6.9), `DECK_W` 26 m (was 16), `DECK_GAP` 35 m (was 26), 137 m long. Pillars are 18 m tall.
+- **Measured (tests):** a pop at 15 / 30 / 36 m/s peaks 25.6 m and lands on the deck clean. No pop at 15 / 22 m/s peaks 3.0-3.4 m, under the deck. The 18 m ledge drop at 28 m/s lands clean on the road past the dent (`deck_drop` case).
+- Demo `--skdemo=deck`: LAUNCH! + DOUBLE BACKFLIP = X RANK PERFECT, 2.8 s, 22.6 m; then a late pop off the ledge + FRONTFLIP.
+
 ## Flips (2026-12-07)
 T (2026-12-07): "i cant front or back flip"
 Flips did not exist: the air had only flat spins. Now (our own rules):

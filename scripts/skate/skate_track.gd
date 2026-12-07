@@ -50,17 +50,21 @@ const KICK_L := 3.0 * K                 # kickers (the park's 1x kicker x K)
 const KICK_H := 1.0 * K
 const RAIL_H := 0.55 * K
 # THE SPLIT (T 2026-12-07, a sketch: "ramp to both depending on jump arc" + "top path ... skips the turn
-# back"): a low launch ramp on the outside lane before the dent. A POP off it lands on THE DECK, an open
-# deck on pillars that runs straight across the dent and ends at a ledge over the road (drop back down).
-# No pop = a low arc that passes under the deck and stays on the road round the dent.
+# back"; then "Higher and wider more exaggerated" + "It should be a big gap"): a LAUNCH ramp across the
+# road before the dent. A POP off it = THE LAUNCH (the board's launch zone sets one big arc at any speed)
+# over a big gap up onto THE DECK, a wide deck on tall pillars straight across the dent, ending at a
+# ledge over the road (a big drop back down). No pop = a low hop off the ramp, under the deck, round the dent.
 const SPLIT_U := 0.93                   # the ramp foot (main u): the bean's highest z point = a straight bit
-const SPLIT_L := 4.0 * K                # ramp length + height: a LOW ramp (a no-pop arc stays under the deck)
-const SPLIT_H := 0.3 * K
-const SPLIT_W := 7.0                    # ramp width, on the outside lane only (the inside lane stays clear)
-const SPLIT_SIDE := -4.5                # m right of the road centre (- = outside)
-const DECK_H := 2.3 * K                 # deck top height (a flat ollie at K reaches about 1.7 x K: never)
-const DECK_GAP := 26.0                  # ramp lip -> deck front edge (m, along the road)
+const SPLIT_L := 5.0 * K                # ramp length + height: a no-pop hop stays far under the deck
+const SPLIT_H := 0.5 * K
+const SPLIT_W := 9.0                    # ramp width: the outside 9 m (the LOW ROAD merges on the inside here)
+const SPLIT_SIDE := -3.5                # m right of the road centre (- = outside): -8 .. +1 m
+const DECK_H := 6.0 * K                 # deck top height: far above any ollie (a flat ollie at K: ~1.7 x K)
+const DECK_W := 26.0                    # deck width (the roads are ROAD_W)
+const DECK_GAP := 35.0                  # ramp lip -> deck front edge (m): THE GAP
 const DECK_END_U := 2.1                 # the deck ends (a ledge) over the road here
+const LAUNCH_VY := 28.0                 # THE LAUNCH: up (m/s) ...
+const LAUNCH_H := [24.0, 28.0]          # ... and along the deck (m/s, clamped): the same arc at any speed
 const KICKERS := [[1.38, -4.5], [2.45, 3.5], [-2.45, 3.5], [-1.95, 3.5]]   # the 2.05 kicker moved to 2.45: it sat under the deck   # [u, side]: + = right = INSIDE
 
 var doors: Array = []                   # {body, rate, phase}
@@ -226,7 +230,7 @@ func _build(with_bg: bool) -> Dictionary:
 		"sky": dense("sky", SKY_U[0], SKY_U[1]),
 		"deck": dense("deck", 0.0, 1.0),
 	}
-	var layout := {"rails": [], "pads": [], "spots": [], "paths": paths, "doors": []}
+	var layout := {"rails": [], "pads": [], "launchers": [], "spots": [], "paths": paths, "doors": []}
 	var tiles := _tiles(Color(0.36, 0.38, 0.46), Color(0.31, 0.33, 0.4), Color(0.2, 0.21, 0.27), 0.0625)
 	var floor_box := CSGBox3D.new()
 	floor_box.size = Vector3(720, 1, 520)
@@ -238,16 +242,22 @@ func _build(with_bg: bool) -> Dictionary:
 	_road(paths.main, true, 0.0, SkatePark._checker(Color(0.86, 0.86, 0.9), Color(0.62, 0.64, 0.74), 0.125), kerb)
 	_road(paths.low, false, -0.01, _tiles(Color(0.25, 0.72, 0.6), Color(0.2, 0.62, 0.52), Color(0.1, 0.3, 0.27), 0.125), kerb)
 	_road(paths.sky, false, 0.01, _stripes(Color(0.95, 0.45, 0.75), Color(0.98, 0.86, 0.6), 0.125), kerb)
-	_road(paths.deck, false, 0.0, SkatePark._checker(Color(0.55, 0.4, 0.95), Color(0.4, 0.3, 0.75), 0.125), kerb)
+	_road(paths.deck, false, 0.0, SkatePark._checker(Color(0.55, 0.4, 0.95), Color(0.4, 0.3, 0.75), 0.125), kerb, DECK_W)
 	var orange0 := SkatePark._checker(Color(0.93, 0.55, 0.2), Color(0.85, 0.47, 0.16), 0.25)
 	var sd := dir_at("main", SPLIT_U)
-	SkatePark._ramp(self, SkatePark._kicker(SPLIT_L, SPLIT_H), SPLIT_W, _main(SPLIT_U) + sd.cross(Vector3.UP) * SPLIT_SIDE - Vector3.UP * 0.02, sd, orange0)
+	var sfoot := _main(SPLIT_U) + sd.cross(Vector3.UP) * SPLIT_SIDE
+	SkatePark._ramp(self, SkatePark._kicker(SPLIT_L, SPLIT_H), SPLIT_W, sfoot - Vector3.UP * 0.02, sd, orange0)
+	var lc := sfoot + sd * (SPLIT_L + 1.0)                  # THE LAUNCH zone: the ramp's top half + past the lip
+	var lside := sd.cross(Vector3.UP)
+	var lext := (sd * 8.0).abs() + (lside * (SPLIT_W * 0.5 + 1.0)).abs()
+	layout.launchers.append({"aabb": AABB(Vector3(lc.x - lext.x, lc.y - 0.5, lc.z - lext.z), Vector3(lext.x * 2.0, SPLIT_H + 5.0, lext.z * 2.0)),
+			"dir": (deck_ends()[1] - deck_ends()[0]).normalized(), "vy": LAUNCH_VY, "h_min": LAUNCH_H[0], "h_max": LAUNCH_H[1]})
 	var pillar := _stripes(Color(0.98, 0.8, 0.2), Color(0.15, 0.15, 0.2), 0.5)
 	var dk: PackedVector3Array = paths.deck                 # deck pillars: at both edges, never on a road
 	for i in range(0, dk.size(), 6):
 		var dd := dir_at("deck", 0.5)
 		for sgn in [-1.0, 1.0]:
-			var pp: Vector3 = dk[i] + dd.cross(Vector3.UP) * sgn * (ROAD_W * 0.5 - 1.0)
+			var pp: Vector3 = dk[i] + dd.cross(Vector3.UP) * sgn * (DECK_W * 0.5 - 1.0)
 			if off_line(pp, paths.main) < ROAD_W * 0.5 + 2.0 or off_line(pp, paths.sky) < ROAD_W * 0.5 + 2.0:
 				continue
 			var pc := CSGBox3D.new()
@@ -306,7 +316,7 @@ func _build(with_bg: bool) -> Dictionary:
 ## contact normal 15 deg (a 30 cm sphere on the step's edge) and hopped + bailed a fast board.
 ## `vis_dy` != 0: the collision slab is hidden and a no-collision copy is drawn vis_dy higher
 ## (no z-fight in the overlaps).
-func _road(pts: PackedVector3Array, closed: bool, vis_dy: float, mat: Material, kerb: Material) -> void:
+func _road(pts: PackedVector3Array, closed: bool, vis_dy: float, mat: Material, kerb: Material, w := ROAD_W) -> void:
 	var path := Path3D.new()
 	var c := Curve3D.new()                       # smooth (Catmull-Rom handles): straight 2 m pieces gave
 	var n := pts.size()                          # tiny convex kinks that FLING a fast board (22 m/s)
@@ -318,10 +328,10 @@ func _road(pts: PackedVector3Array, closed: bool, vis_dy: float, mat: Material, 
 		c.add_point(p, -tg, tg)
 	path.curve = c
 	add_child(path)
-	var hw := ROAD_W * 0.5
+	var hw := w * 0.5
 	var top := PackedVector2Array([Vector2(-hw, -ROAD_T)])   # top in 2 m strips: a climbing curve twists
 	for i in 9:                                              # each quad (inside edge steeper); one 16 m quad
-		top.append(Vector2(-hw + ROAD_W * i / 8.0, 0.0))     # gave 1.5 deg triangle kinks = FLING at speed
+		top.append(Vector2(-hw + w * i / 8.0, 0.0))     # gave 1.5 deg triangle kinks = FLING at speed
 	top.append(Vector2(hw, -ROAD_T))
 	var slab := _sweep(path, top, mat, true)
 	slab.path_joined = closed

@@ -130,16 +130,18 @@ func _ready() -> void:
 			"input": func(_t, b): return _track_in(b, "none")},
 		{"name": "track_sky", "track": [["sky", SkateTrack.SKY_U[0] + 0.1, SkateTrack.SKY_U[1]]], "speed": 15.0,
 			"input": func(_t, b): return _track_in(b, "none")},
-		{"name": "split_pop_15", "track": [["main", 0.55, SkateTrack.SPLIT_U], ["deck", 0.0, 1.0], ["main", SkateTrack.DECK_END_U + 0.08, 2.6]], "speed": 15.0,
+		{"name": "split_pop_15", "track": [["main", 0.75, SkateTrack.SPLIT_U], ["deck", 0.0, 1.0], ["main", SkateTrack.DECK_END_U + 0.08, 2.6]], "speed": 15.0,
 			"input": func(_t, b): return _split_in(b, true)},
-		{"name": "split_nopop_15", "track": [["main", 0.55, 2.6]], "speed": 15.0,
+		{"name": "split_nopop_15", "track": [["main", 0.75, 2.6]], "speed": 15.0,
 			"input": func(_t, b): return _split_in(b, false)},
-		{"name": "split_nopop_22", "track": [["main", 0.55, 2.6]], "speed": 22.0,
+		{"name": "split_nopop_22", "track": [["main", 0.75, 2.6]], "speed": 22.0,
 			"input": func(_t, b): return _split_in(b, false)},
-		{"name": "split_pop_30", "track": [["main", 0.55, SkateTrack.SPLIT_U], ["deck", 0.0, 1.0], ["main", SkateTrack.DECK_END_U + 0.08, 2.6]], "speed": 30.0,
+		{"name": "split_pop_30", "track": [["main", 0.75, SkateTrack.SPLIT_U], ["deck", 0.0, 1.0], ["main", SkateTrack.DECK_END_U + 0.08, 2.6]], "speed": 30.0,
 			"input": func(_t, b): return _split_in(b, true)},
-		{"name": "split_pop_36", "track": [["main", 0.55, SkateTrack.SPLIT_U], ["deck", 0.0, 1.0], ["main", SkateTrack.DECK_END_U + 0.08, 2.6]], "speed": 36.0,
+		{"name": "split_pop_36", "track": [["main", 0.75, SkateTrack.SPLIT_U], ["deck", 0.0, 1.0], ["main", SkateTrack.DECK_END_U + 0.08, 2.6]], "speed": 36.0,
 			"input": func(_t, b): return _split_in(b, true)},
+		{"name": "deck_drop", "track": [["deck", 0.75, 1.0], ["main", SkateTrack.DECK_END_U + 0.08, 2.6]], "speed": 28.0,
+			"input": func(_t, b): return Vector3(1.0 if b.grounded else 0.0, SkateTrack.steer(b, b.get_meta("route"), (b.get_parent() as Node3D).global_position, false, 0.0), 0)},
 		{"name": "rush", "at": Vector3(-60, 0.35, 0), "dir": Vector3.FORWARD, "speed": 3.0,
 			"input": func(t, b): return _rush_in(t, b)},
 		{"name": "catch_save", "at": Vector3(-60, 0.35, 0), "dir": Vector3.FORWARD, "speed": 3.0, "flow": 50.0,
@@ -181,6 +183,8 @@ func _ready() -> void:
 			b.rails.append({"name": r.name, "kind": r.kind, "pts": wpts})
 		for pd in layout.pads:
 			b.pads.append({"aabb": AABB(pd.aabb.position + lane.position, pd.aabb.size), "dir": pd.dir, "speed": pd.speed})
+		for ln in layout.get("launchers", []):
+			b.launchers.append({"aabb": AABB(ln.aabb.position + lane.position, ln.aabb.size), "dir": ln.dir, "vy": ln.vy, "h_min": ln.h_min, "h_max": ln.h_max})
 		if sp.get("wall", false):
 			var ws := SkatePark.wall_spot(SkatePark.BIG_HP - Vector3(SkatePark.BIG_HP_FLAT * 0.5, 0, 0), Vector3.LEFT, SkatePark.BIG_HP_R, SkatePark.BIG_HP_DROP_DEG)
 			b.place_on_wall(lane.position + ws.pos, ws.wall_n, ws.dir)
@@ -674,12 +678,13 @@ func _checks_arcs() -> void:
 		print("%s: lands %s bails %d peak %.1f end %s" % [nm, str(sc.lands.map(func(x): return [snappedf(x.t, 0.01), snappedf(x.pos.y, 0.1), x.clean])), sc.bails, sc.peak, str(_lz3(sc.b))])
 		var high: Array = sc.lands.filter(func(x): return x.t > 1.0 and x.pos.y > SkateTrack.DECK_H - 1.0)
 		if nm.begins_with("split_pop"):
-			check(not high.is_empty() and high[0].clean and sc.bails == 0, "THE SPLIT: a pop off the split ramp lands on THE DECK, clean (%s)" % nm)
+			check(not high.is_empty() and high[0].clean and sc.bails == 0 and sc.peak > SkateTrack.DECK_H + 4.0, "THE SPLIT: a pop = THE LAUNCH, a big arc over the gap onto THE DECK, clean (%s)" % nm)
 		else:
 			check(high.is_empty() and sc.peak < SkateTrack.DECK_H - 2.0 and sc.bails == 0, "THE SPLIT: no pop = a low arc under the deck, stays on the road (%s)" % nm)
-	var s36 := _case("split_pop_36")
-	var drop: Array = s36.lands.filter(func(x): return x.t > 5.0 and x.pos.y < 1.0)
-	check(not drop.is_empty() and drop[0].clean and _lz3(s36.b).x < SkateTrack._main(SkateTrack.DECK_END_U).x - 10.0, "THE DECK: off the end ledge, a clean drop onto the road past the dent (the shortcut)")
+	var ddc := _case("deck_drop")             # the launch arc is ~3 s and the deck is 137 m: its own case
+	print("deck_drop: lands %s bails %d end %s" % [str(ddc.lands.map(func(x): return [snappedf(x.t, 0.01), snappedf(x.pos.y, 0.1), x.clean])), ddc.bails, str(_lz3(ddc.b))])
+	var drop: Array = ddc.lands.filter(func(x): return x.t > 0.5 and x.pos.y < 1.0)
+	check(not drop.is_empty() and drop[0].clean and ddc.bails == 0 and _lz3(ddc.b).x < SkateTrack._main(SkateTrack.DECK_END_U).x - 10.0, "THE DECK: off the end ledge, a clean drop onto the road past the dent (the shortcut)")
 	var sd := _case("spawn_drop")
 	print("spawn_drop: lands %s end z %.1f" % [str(sd.lands.map(func(x): return x.info.get("flip", 0))), _lz(sd.b)])
 	check(sd.lands.all(func(x): return x.info.get("flip", 0) == 0) and _lz(sd.b) < -40.0 - 3.0, "a spawn in the air with push held: no flip, it pushes FORWARD (CI bug 2026-12-07)")

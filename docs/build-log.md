@@ -896,6 +896,11 @@ T (2026-12-07): "You failed last night, continue"
 T (2026-12-07): "MP4 demos"
 - 4 demos, 12 s, 1280x720 30 fps H.264 + AAC: START, RAILS, MEGA, BIG PIPE (`build/mp4/`, not committed). Frames checked at 6 s. Recipe in `docs/skate-test.md`.
 
+## Skate: THE LAUNCH, a big gap onto THE DECK (2026-12-07)
+T (2026-12-07): "Higher and wider more exaggerated" + "It should be a big gap you haven't grasped that yet"
+- A pop at the split ramp's lip = THE LAUNCH: a launch zone sets one big arc at any speed (28 m/s up, 24..28 m/s along). Deck 6.9 -> 18 m high, 16 -> 26 m wide, gap 26 -> 35 m. Peak 25.6 m, about 3 s of air. Ramp 7 -> 9 m wide (outside: the LOW ROAD merges inside).
+- New case `deck_drop` (the 18 m ledge drop); split cases start nearer the ramp (a 3 s arc + a 137 m deck do not fit the 9 s run). Tests: skate 143 (the pop check now also asks for a peak over DECK_H + 4). All 10 suites pass. Frames checked: LAUNCH! at the lip, 12 m up over the gap, 22 m over the deck, DOUBLE BACKFLIP X RANK PERFECT 2.8 s 22.6 m.
+
 ## Skate: THE SPLIT + THE DECK on the bean (2026-12-07)
 T (2026-12-07, a sketch): "ramp to both depending on jump arc" + "top path pops out of the ceiling and skips the turn back"; "Add it to THE BEAN", "No, open deck".
 - A low split ramp (outside lane) before the dent; a pop lands on THE DECK (6.9 m, on pillars, straight across the dent); no pop stays under it on the road. The deck ends at a ledge over the road past the dent (the shortcut + a free big air). Spot 7, demo `--skdemo=deck`.
