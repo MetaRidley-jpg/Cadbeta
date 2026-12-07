@@ -88,6 +88,19 @@ func _ready() -> void:
 			"input": func(_t, _b): return Vector3.ZERO, "boost": func(t, _b): return t > 0.5 and t < 0.6},
 		{"name": "boost_empty", "at": Vector3(-60, 0.35, -40), "dir": Vector3.FORWARD, "speed": 6.0, "flow": 20.0,
 			"input": func(_t, _b): return Vector3.ZERO, "boost": func(t, _b): return t > 0.5 and t < 0.6},
+		# --- pass 6: the charge DASH (hold the hard brake, let go) + the SCALE TWINS (k = 2) ---
+		{"name": "dash", "at": Vector3(-60, 0.35, -40), "dir": Vector3.FORWARD, "speed": 4.0,
+			"input": func(t, _b): return Vector3(-1.0 if t > 0.2 and t < 1.05 else 0.0, 0, 0)},
+		{"name": "dash_tap", "at": Vector3(-60, 0.35, -40), "dir": Vector3.FORWARD, "speed": 4.0,
+			"input": func(t, _b): return Vector3(-1.0 if t > 0.2 and t < 0.3 else 0.0, 0, 0)},
+		{"name": "dash_k2", "k": 2.0, "at": SkatePark.at_k(Vector3(-60, 0.35, -40), 2.0), "dir": Vector3.FORWARD, "speed": 4.0 * sqrt(2.0),
+			"input": func(t, _b): return Vector3(-1.0 if t > 0.2 and t < 1.05 else 0.0, 0, 0)},
+		{"name": "flat_ollie_k2", "k": 2.0, "at": SkatePark.at_k(Vector3(-60, 0.35, 0), 2.0), "dir": Vector3.FORWARD, "speed": 3.0 * sqrt(2.0),
+			"input": func(t, _b): return Vector3(0, 0, 1.0 if t > 0.3 and t < 0.8 else 0.0)},
+		{"name": "kicker_k2", "k": 2.0, "at": SkatePark.at_k(Vector3(0, 0.35, 0), 2.0), "dir": Vector3.FORWARD, "speed": 0.0,
+			"input": func(t, _b): return Vector3(1.0 if t < 1.8 * sqrt(2.0) else 0.0, 0, 0)},
+		{"name": "quarter_k2", "k": 2.0, "at": SkatePark.at_k(Vector3(0, 0.35, SkatePark.NORTH_QP_Z + 14.0), 2.0), "dir": Vector3.FORWARD, "speed": 14.0 * sqrt(2.0),
+			"input": func(_t, _b): return Vector3.ZERO},
 	]
 	for i in specs.size():
 		var sp: Dictionary = specs[i]
@@ -95,8 +108,15 @@ func _ready() -> void:
 		var rows := (specs.size() + LANE_COLS - 1) / LANE_COLS
 		lane.position = Vector3((i % LANE_COLS - LANE_COLS / 2) * LANE, 0, (i / LANE_COLS - rows / 2) * LANE)
 		add_child(lane)
-		var layout := SkatePark.build(lane)
+		var kk: float = sp.get("k", 1.0)
+		var layout := SkatePark.build(lane, kk)
 		var b := SkateBoard.new()
+		b.set_world_scale(kk)
+		if kk != 1.0:                             # a scaled park (600 m floor) overlaps its neighbours:
+			_k_layer += 1                         # it gets its own physics layer, so does its board
+			_set_layer(lane, 1 << _k_layer)
+			b.collision_layer = 1 << _k_layer
+			b.collision_mask = 1 << _k_layer
 		lane.add_child(b)
 		for r in layout.rails:                    # grind lines + pads in WORLD coords
 			var wpts := PackedVector3Array()
@@ -178,6 +198,17 @@ func _jit() -> Vector3:
 	if _jrng.seed == 0:
 		return Vector3.ZERO
 	return Vector3(_jrng.randf_range(-JIT_M, JIT_M), 0.0, _jrng.randf_range(-JIT_M, JIT_M))
+
+var _k_layer := 0
+func _set_layer(n: Node, bits: int) -> void:
+	if n is CSGShape3D:
+		n.collision_layer = bits
+		n.collision_mask = bits
+	elif n is CollisionObject3D:
+		n.collision_layer = bits
+		n.collision_mask = bits
+	for ch in n.get_children():
+		_set_layer(ch, bits)
 
 func _lz(b: SkateBoard) -> float:
 	return b.global_position.z - b.get_parent().global_position.z
@@ -495,3 +526,30 @@ func _checks_arcs() -> void:
 	print("grind exit land: %s" % str(rl.map(func(x): return [x.info.rank, snappedf(x.info.grind, 0.01)])))
 	check(not rl.is_empty() and rl[0].info.grind > 1.0 and SkateBoard.RANKS.find(rl[0].info.rank) >= 2, "a full-rail grind exit carries rank points: rank A or better (rails pay)")
 	check(not fo.is_empty() and not fl.is_empty() and fo.info.air > fl.info.air + 0.1, "the same ollie at 12 m/s hangs longer than at 3 m/s")
+
+	# --- pass 6: the charge DASH ---
+	var dc := _case("dash")
+	print("dash: max speed %.2f (DASH_HI %.1f)" % [dc.max_speed, SkateBoard.DASH_HI])
+	check(dc.max_speed > SkateBoard.DASH_HI - 0.5, "a full charge (brake held 0.8 s) dashes to DASH_HI")
+	check(dc.bails == 0 and dc.grounded_at_end, "the dash rolls on, no bail")
+	var dtc := _case("dash_tap")
+	print("dash_tap: max speed %.2f" % dtc.max_speed)
+	check(dtc.max_speed < 5.0, "a short brake tap is only a brake (no dash under DASH_MIN; a dash gives 8+)")
+	var dk := _case("dash_k2")
+	print("dash_k2: max speed %.2f (want %.2f)" % [dk.max_speed, SkateBoard.DASH_HI * sqrt(2.0)])
+	check(dk.max_speed > (SkateBoard.DASH_HI - 0.5) * sqrt(2.0), "at k = 2 the dash is x1.41 faster")
+
+	# --- pass 6: SCALE TWINS. The park x2, the same rider: heights x2, air time x1.41 ---
+	for pair in [["flat_ollie", "flat_ollie_k2"], ["kicker", "kicker_k2"], ["quarter", "quarter_k2"]]:
+		var c1 := _case(pair[0])
+		var c2 := _case(pair[1])
+		var l1 := _first_land(c1)
+		var l2 := _first_land(c2)
+		var h1: float = c1.peak - c1.start.y
+		var h2: float = c2.peak - c2.start.y
+		var a1: float = l1.info.air if not l1.is_empty() else 0.0
+		var a2: float = l2.info.air if not l2.is_empty() else 0.0
+		print("twin %s: height %.2f -> %.2f (x%.2f)  air %.2f -> %.2f (x%.2f)  clean %s" % [pair[0], h1, h2, h2 / maxf(h1, 0.01), a1, a2, a2 / maxf(a1, 0.01), str(l2.get("clean", false))])
+		check(h2 / maxf(h1, 0.01) > 1.75 and h2 / maxf(h1, 0.01) < 2.25, "scale twin %s: height x2 (+-12 %%)" % pair[0])
+		check(a2 / maxf(a1, 0.01) > 1.25 and a2 / maxf(a1, 0.01) < 1.58, "scale twin %s: air time x1.41 (+-12 %%)" % pair[0])
+		check(not l2.is_empty() and l2.clean and c2.bails == 0, "scale twin %s: lands clean" % pair[0])

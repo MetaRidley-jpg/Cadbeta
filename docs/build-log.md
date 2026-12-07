@@ -896,6 +896,13 @@ T (2026-12-07): "You failed last night, continue"
 T (2026-12-07): "MP4 demos"
 - 4 demos, 12 s, 1280x720 30 fps H.264 + AAC: START, RAILS, MEGA, BIG PIPE (`build/mp4/`, not committed). Frames checked at 6 s. Recipe in `docs/skate-test.md`.
 
+## Skate pass 6: "Faster and bigger" (2026-12-07)
+T (2026-12-07): "I want faster and bigger" + "Kirby air ride speed and scale"
+- Our own scale law: park x2 (`SkatePark.DEFAULT_K`), rider the same, speeds x1.41, gravity the same. Airs x2 high, x1.41 long. `--skscale=K`.
+- Charge DASH: hold the hard brake on the ground 0.8 s, let go = up to 13 m/s x sqrt(K). Speed camera (FOV 96, trails back). Demo `--skdemo=dash`.
+- Tests: skate 95 -> 108 (dash + 3 scale twins at k=2 on their own physics layers). All 10 suites pass. Jitter audit 8 seeds: 108 / 108.
+- Frames checked (k=2): kicker 11 m air with PERFECT POP, rails 50-50, mega 8 m air +1727, big pipe vert 5 m, dash 52 % CHARGE -> MAX DASH 66 km/h -> 13 m air.
+
 ## Skate pass 5: "More work" (2026-12-07)
 T (2026-12-07): "More work"
 - Rails pay (grind rank points into the next landing: full rail exit C -> A), FAST FALL only past 70 % brake, sound from the existing sfx set, `--skjitter` margin audit (8 seeds x 5 cm: all pass).

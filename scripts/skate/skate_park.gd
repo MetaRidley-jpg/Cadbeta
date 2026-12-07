@@ -53,7 +53,47 @@ const SPINE := Vector3(-50, 0, 30)              # spine ridge; quarters face +X 
 const SPINE_R := 3.0
 const SPINE_DEG := 55.0                         # shallow top: you TRANSFER over, not vert
 
-static func build(parent: Node3D) -> Dictionary:
+## Pass 6 (T 2026-12-07: "I want faster and bigger" / "Kirby air ride speed and scale"): the park is
+## built at 1x into a child node scaled by k (DEFAULT_K in the game, 1 in the base tests). The rider
+## does NOT scale: a small rider in a big park. SkateBoard.set_world_scale(k) scales its speeds by
+## sqrt(k) (the scale law: same gravity, every arc and pipe keeps its shape). The returned layout
+## is in parent-local metres AT scale k.
+const DEFAULT_K := 2.0
+
+static func build(parent: Node3D, k := 1.0) -> Dictionary:
+	var root := Node3D.new()
+	root.name = "Park"
+	root.scale = Vector3.ONE * k
+	parent.add_child(root)
+	var l1 := _build_1x(root)
+	var sk := sqrt(k)
+	var out := {"rails": [], "pads": [], "spots": []}
+	for r in l1.rails:
+		var pts := PackedVector3Array()
+		for q in r.pts:
+			pts.append(q * k)
+		out.rails.append({"name": r.name, "kind": r.kind, "pts": pts})
+	for pd in l1.pads:
+		var bb: AABB = pd.aabb
+		out.pads.append({"aabb": AABB(bb.position * k, bb.size * k), "dir": pd.dir, "speed": pd.speed * sk})
+	for sp in l1.spots:
+		var o: Dictionary = sp.duplicate()
+		if sp.has("wall_n"):
+			var w := wall_spot(sp.foot * k, sp.rise, sp.r * k, sp.deg)
+			o.pos = w.pos
+		else:
+			var p: Vector3 = sp.pos
+			o.pos = Vector3(p.x * k, (p.y - 0.35) * k + 0.35, p.z * k)   # the rider radius does not scale
+		if sp.has("speed"):
+			o.speed = sp.speed * sk
+		out.spots.append(o)
+	return out
+
+## Park-local point of a 1x layout point at scale k (tests and demos use the 1x constants).
+static func at_k(p: Vector3, k: float) -> Vector3:
+	return Vector3(p.x * k, (p.y - 0.35) * k + 0.35, p.z * k) if absf(p.y - 0.35) > 0.001 else Vector3(p.x * k, 0.35, p.z * k)
+
+static func _build_1x(parent: Node3D) -> Dictionary:
 	var layout := {"rails": [], "pads": [], "spots": []}
 	var floor_box := CSGBoxWithCollision.make(Vector3(FLOOR_SIZE, 1, FLOOR_SIZE), Vector3(0, -0.5, -45))
 	floor_box.material = _checker(Color(0.42, 0.42, 0.46), Color(0.36, 0.36, 0.4), 0.25)
@@ -131,6 +171,10 @@ static func build(parent: Node3D) -> Dictionary:
 	spots.append({"name": "MEGA RAMP", "pos": Vector3(MEGA_X, MEGA_H + 0.35, 63), "dir": Vector3.FORWARD, "speed": 5.0})
 	var wall := wall_spot(BIG_HP - Vector3(BIG_HP_FLAT * 0.5, 0, 0), Vector3.LEFT, BIG_HP_R, BIG_HP_DROP_DEG)
 	wall.name = "BIG PIPE"
+	wall.foot = BIG_HP - Vector3(BIG_HP_FLAT * 0.5, 0, 0)       # for build() to redo it at scale k
+	wall.rise = Vector3.LEFT
+	wall.r = BIG_HP_R
+	wall.deg = BIG_HP_DROP_DEG
 	spots.append(wall)
 	spots.append({"name": "SPINE", "pos": Vector3(SPINE.x + 14, 0.35, SPINE.z), "dir": Vector3.LEFT})
 	spots.append({"name": "GAP", "pos": Vector3(GAP_X, 0.35, 0), "dir": Vector3.FORWARD})

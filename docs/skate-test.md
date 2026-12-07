@@ -16,7 +16,7 @@ T (2026-12-06): "Can it be a different link on the same thing"
 - How: `tools/web/skate/index.html` redirects to `../?skate`; the web workflow copies it to `build/web/skate/`. Live since 2026-12-07.
 
 ## Controls
-- PC: W / UP push (on a slope = PUMP), S / DOWN brake, A D / LEFT RIGHT carve (ground) or spin (air), SPACE hold = crouch, release = ollie (the hold charges it; release on the way up a ramp = a timed LIP POP), SHIFT / E boost (spends FLOW), S / DOWN in the air = FAST FALL, R reset.
+- PC: W / UP push (on a slope = PUMP), S / DOWN brake, A D / LEFT RIGHT carve (ground) or spin (air), SPACE hold = crouch, release = ollie (the hold charges it; release on the way up a ramp = a timed LIP POP), SHIFT / E boost (spends FLOW), S / DOWN in the air = FAST FALL, S / DOWN held on the ground = CHARGE, let go = DASH, R reset.
 - Phone: left half = floating thumb stick (x = turn, up = push, down = brake). Right half = OLLIE (the ring fills with the charge); BOOST above it (lit when FLOW has a dash). Top right = RESET.
 
 ## The system (shape + knobs)
@@ -135,11 +135,25 @@ Closes the open risks from the last reports:
 - **Sound** (the game's own `audio/sfx`, no new files): wheel roll loop (pitch + volume follow speed), grind scrape loop, pop, land (louder = harder), bail, boost, PERFECT / GOOD POP, S+ / X rank, combo bank / loss. Loops stop when the scene closes. Measured on the start demo: peak -5.7 dB, mean -26 dB (no clipping).
 - **Margin audit:** `--skjitter=SEED` nudges every test start by up to 5 cm and 2.5 % speed (`JIT_M`; the twin pair is never nudged). 8 seeds: 93 / 93 each. No check sits on a knife edge now.
 
+## Pass 6: "Faster and bigger" (2026-12-07)
+T (2026-12-07): "I want faster and bigger" + "Kirby air ride speed and scale"
+Study only (genre mechanics, no code or values from that game): a big open map, auto speed, brake-and-charge. Our own model:
+- **Scale law (ours):** the park is built at 1x into a node scaled K (`SkatePark.DEFAULT_K` 2.0). The rider does NOT scale. Speeds x sqrt(K), distances x K, gravity + accelerations the SAME, human timing (pop windows, spin rate) the SAME. Result: every air is K x higher and sqrt(K) x longer, and the rider looks small in a huge park.
+  - Measured (k=1 -> k=2): flat ollie 1.72 -> 3.51 m, air 1.08 -> 1.55 s; kicker 2.69 -> 5.40 m; quarter pipe 5.84 -> 11.67 m, air 1.58 -> 2.22 s. Exactly x2 height, x1.41 air.
+  - Speeds that scale: push tiers, PUMP_MAX, boost, pads, pops, lip keep, grind min / exit, rank exit floors. Distances: grind snap, assist radius, mega line, rank height points. Air drag / K (so drag deceleration stays the same).
+  - `--skscale=K` (0.5..4) sets it. The test suite runs at k=1 (base physics); scale twins run at k=2.
+- **Charge DASH (ours):** on the ground, hold the hard brake (S, stick 70 % down). It charges over 0.8 s (HUD "CHARGE N %", a charge hum). Let go at 25 % or more: speed jumps to at least 8..13 m/s x sqrt(K) along the nose ("DASH!" / "MAX DASH!"). A short tap = a plain brake. A bail, take-off or reset clears the charge.
+- **Speed camera:** FOV 68 -> 96 with speed; the camera trails up to 2.6 m further at top speed; the vert pull-back scales with sqrt(K). Far plane 400 m x K.
+- Board rays now use the board's collision mask (test lanes put each scaled park on its own physics layer).
+- Demo `--skdemo=dash`: roll, charge, MAX DASH, PERFECT POP, 13 m air off the kicker.
+
 ## The park (`scripts/skate/skate_park.gd`, `SkatePark`)
+The layout below is the 1x layout. The game builds it at K = 2 (pass 6): multiply positions by 2.
 CSG shapes with collision; each ramp = a 2D side profile pushed out sideways (`_ramp`, `_kicker`, `_quarter`).
 Start (0, 0, 0) facing north (-Z). Kicker (z -20), small kicker (x 12, z -60), GAP (x -14: launch ramp 1.6 m, 4 m gap, landing deck + down ramp), BANK / funbox (x -35), HALF PIPE (x 30, runs along X), quarter pipes at both ends (z -110, z +20). Quarter pipes: radius 3.4 m, 86 deg at the top.
 
-## Tests: `bash tools/run_tests.sh skate` (95 checks, ~10 s, in the CI gate)
+## Tests: `bash tools/run_tests.sh skate` (108 checks, ~11 s, in the CI gate)
+Pass 6 adds: a full charge dashes to DASH_HI; a brake tap does not dash; the dash at k=2 is x1.41; SCALE TWINS (flat ollie, kicker, quarter pipe at k=2): height x2 and air x1.41 (+-12 %), clean landing. Jitter audit: 8 seeds, 108 / 108 each.
 Pass 5 adds: a soft brake in the air does not fast fall; a full-rail grind exit lands rank A or better. Margin audit: `godot --headless --path . res://tests/skate_test.tscn -- --fresh --skjitter=SEED`.
 Arc pass adds: hang set by take-off speed, FAST FALL shortens the air and lands clean, the same ollie hangs longer at 12 m/s than at 3 m/s.
 Pass 4 adds: PERFECT lip pop (and higher than a late pop), rank A+ or better + the exit speed floor, FLOW fill, a too-early release = plain ollie, a coyote pop is a timed LATE pop, flat ollie ranks C / B, SKETCHY = C, an X rank sample, push tiers + 9 m/s at 1 s, boost reaches BOOST_SPEED and costs BOOST_COST, no boost under the cost, grinds fill FLOW, a bail halves FLOW.

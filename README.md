@@ -531,4 +531,5 @@ T (2026-12-05): "Build a skate game physic test with a capsule character for now
 - Pass 4 (T: "Look at sonic riders speed and jumps" -> "Ok apply notes"): LIP POP timing (release on the way up = waits for the lip; PERFECT / GOOD / EARLY / LATE), landing RANKS C..X that set a minimum exit speed, 3-tier push, FLOW meter + BOOST (SHIFT / E / phone). `--skflow=N`.
 - Arc pass (T: "do not copy code only study and apply"): our own arcs: apex hang set by take-off speed (slow snaps, fast floats), FAST FALL on brake in the air, smaller lip pops.
 - Pass 5 (T: "More work"): grind exits earn a rank, FAST FALL needs a hard brake, sound (existing effects), `--skjitter` margin audit.
+- Pass 6 (T: "I want faster and bigger" + "Kirby air ride speed and scale"): the park is x2 (rider the same, speeds x1.41, airs x2 high), charge DASH (hold brake, let go), speed camera. `--skscale=K`, `--skdemo=dash`.
 

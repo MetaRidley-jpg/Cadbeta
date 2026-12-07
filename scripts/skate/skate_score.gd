@@ -24,8 +24,10 @@ var best := 0
 var combo: Array = []           # trick names
 var combo_pts := 0
 var _ground_t := 0.0
+var wk := 1.0                   # pass 6: the park scale (BIG AIR height scales with it)
 
 func attach(b: SkateBoard) -> void:
+	wk = b.wk
 	b.landed.connect(_on_landed)
 	b.grind_ended.connect(_on_grind)
 	b.bailed.connect(_on_bail)
@@ -49,13 +51,13 @@ func live_text(b: SkateBoard = null) -> String:
 		return ""
 	return "%s\nX%d  %d" % [" + ".join(names), names.size(), combo_pts]
 
-static func trick_name(info: Dictionary) -> String:
+static func trick_name(info: Dictionary, k := 1.0) -> String:
 	var name := ""
 	if info.spin >= 180:
 		name = "%d " % info.spin
 	if info.vert:
 		name += "VERT AIR"
-	elif info.height >= BIG_AIR_M:
+	elif info.height >= BIG_AIR_M * k:
 		name += "BIG AIR"
 	else:
 		name += "AIR"
@@ -66,7 +68,7 @@ func _on_landed(clean: bool, info: Dictionary) -> void:
 		return
 	var pts: float = info.air * AIR_PTS + maxf(info.height, 0.0) * HEIGHT_PTS + int(info.spin / 180) * SPIN_PTS
 	pts *= 1.0 + RANK_K * SkateBoard.RANKS.find(info.get("rank", "C"))
-	_add(trick_name(info), int(pts))
+	_add(trick_name(info, wk), int(pts))
 	_ground_t = 0.0
 
 func _on_grind(info: Dictionary) -> void:

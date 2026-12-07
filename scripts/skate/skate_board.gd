@@ -56,6 +56,7 @@ signal grind_started(kind: String, rail_name: String)
 signal grind_ended(info: Dictionary)    # kind, name, time, dist, bailed
 signal lip_popped(grade: String, q: float)
 signal boosted
+signal dashed(charge: float)
 
 # --- KNOBS (exaggerated on purpose) ---
 const G := 16.0                 # gravity (m/s²)
@@ -78,6 +79,10 @@ const HANG_SLOW := 0.7          # arc pass: apex hang gravity x this at a stands
 const HANG_FAST := 0.35         # ... down to this at FLOAT_SPEED and over (fast = floaty, slow = snappy)
 const FLOAT_SPEED := 17.0       # take-off speed for the full float (m/s)
 const FAST_FALL := 22.0         # brake held in the air = this much extra pull down (m/s²)
+const DASH_TIME := 0.8          # pass 6: hard brake held ON THE GROUND charges a DASH this long (s) ...
+const DASH_MIN := 0.25          # ... a release under this share of the charge = just a brake
+const DASH_LO := 8.0            # release: speed set to at least lerp(LO, HI, charge) (m/s, x sk)
+const DASH_HI := 13.0           # (one button brakes AND launches: braking costs speed, the dash pays it back)
 const FAST_FALL_IN := 0.7       # pass 5: ... only past this much brake (a carve with a little down
                                 # on the phone stick must not cut the air short)
 const KICK_VY_K := 1.35         # off a kicker lip: vertical speed x this (exaggerated)
@@ -151,6 +156,8 @@ const BAIL_TIME := 1.4          # bail lock-out (s)
 var in_push := 0.0              # -1 brake .. 1 push
 var in_turn := 0.0              # -1 left .. 1 right
 var in_jump := false            # held = charge, release = ollie
+var wk := 1.0                   # pass 6: the park's world scale (SkatePark.build k); speeds x sk
+var sk := 1.0                   # sqrt(wk). Set both with set_world_scale().
 var in_boost := false           # press = spend FLOW on a dash (pass 4)
 var flow := 0.0                 # 0 .. FLOW_MAX
 var boost_t := 0.0              # > 0 = dashing
@@ -161,6 +168,7 @@ var _boost_was := false
 var _lip_wait := 0.0
 var hang_k := HANG_SLOW         # this air's apex gravity multiplier (set at take-off)
 var fast_falling := false
+var dash_charge := 0.0          # pass 6: 0..1 while the hard brake is held on the ground
 var _grind_rp := 0.0             # pass 5: rank points carried from the last grind into the next landing
 var _roll_speed := 0.0            # speed along the ground / rail on the last grounded tick
 var auto_step := true           # false: the owner calls step() itself
@@ -254,6 +262,7 @@ func place(pos: Vector3, facing: Vector3, speed := 0.0) -> void:
 	_lip_wait = 0.0
 	lip_q = 0.0
 	boost_t = 0.0
+	dash_charge = 0.0
 	_grind_rp = 0.0
 	grinding = false
 	balance = 0.0
@@ -273,6 +282,13 @@ func place_on_wall(pos: Vector3, wall_n: Vector3, nose_down: Vector3) -> void:
 	_vis_prev_basis = board
 	n = wall_n
 	grounded = true
+
+## Pass 6: ride a park built at scale k. Speeds (caps, pops, thresholds) x sqrt(k), distances (grind
+## snaps) x k, gravity and accelerations unchanged = every arc keeps its shape, k x bigger.
+## Human timing (coyote, lip window, charge, spin rate) does NOT scale: you get more spin per air.
+func set_world_scale(k: float) -> void:
+	wk = k
+	sk = sqrt(k)
 
 func speed() -> float:
 	return _g_speed if grinding else velocity.length()
@@ -321,11 +337,11 @@ func _ground(dt: float) -> void:
 	var g := Vector3.DOWN * G
 	v += (g - n * g.dot(n)) * dt                 # gravity along the slope
 	var vn := v.dot(n)                            # stay on the surface, but a clear outward
-	if vn < LIP_KEEP:                             # part (rounding a lip: the sphere's contact
+	if vn < LIP_KEEP * sk:                             # part (rounding a lip: the sphere's contact
 		v -= n * (vn + STICK)                     # normal tilts flat) is kept = the launch
 	var spd := v.length()
 	if in_turn != 0.0:
-		var k := TURN_RATE * lerpf(1.0, TURN_FAST_K, clampf(spd / PUMP_MAX, 0.0, 1.0))
+		var k := TURN_RATE * lerpf(1.0, TURN_FAST_K, clampf(spd / (PUMP_MAX * sk), 0.0, 1.0))
 		board = board.rotated(n, -in_turn * k * dt).orthonormalized()
 	board = _align(board, n, 1.0)
 	var nose := -board.z
@@ -339,19 +355,31 @@ func _ground(dt: float) -> void:
 	pumping = false
 	if in_push > 0.0:
 		if n.y > 0.995:                           # flat: push (not while rolling up into a ramp)
-			var pa := push_accel(spd)
+			var pa := push_accel(spd, sk)
 			if pa > 0.0 and absf(v.y) < 0.3:
 				v += roll_dir * pa * in_push * dt
-		elif spd < PUMP_MAX and v.y < PUMP_MIN_VY:   # slope, on the way down: pump
+		elif spd < PUMP_MAX * sk and v.y < PUMP_MIN_VY * sk:   # slope, on the way down: pump
 			v += roll_dir * PUMP_ACCEL * in_push * dt
 			pumping = true
-	elif in_push < 0.0:
+	var hard_brake := in_push <= -FAST_FALL_IN
+	if hard_brake:                                # pass 6: charge the DASH while braking
+		dash_charge = minf(1.0, dash_charge + dt / DASH_TIME)
+	elif dash_charge > 0.0:
+		if dash_charge >= DASH_MIN:
+			var dd := -nose if fakie else nose
+			var want := lerpf(DASH_LO, DASH_HI, dash_charge) * sk
+			if v.dot(dd) < want:
+				v = dd * want
+			squash = 1.25
+			dashed.emit(dash_charge)
+		dash_charge = 0.0
+	if in_push < 0.0:
 		spd = v.length()
 		v = v.normalized() * maxf(0.0, spd - BRAKE * -in_push * dt) if spd > 0.0 else v
 	spd = v.length()
 	if spd > 0.0:
-		v = v.normalized() * maxf(0.0, spd - (ROLL_DRAG + AIR_DRAG * spd * spd) * dt)
-	if boost_t > 0.0 and v.dot(roll_dir) < BOOST_SPEED:   # FLOW dash
+		v = v.normalized() * maxf(0.0, spd - (ROLL_DRAG + AIR_DRAG / wk * spd * spd) * dt)
+	if boost_t > 0.0 and v.dot(roll_dir) < BOOST_SPEED * sk:   # FLOW dash
 		v += roll_dir * BOOST_DASH * dt
 	for pad in pads:                              # boost pads
 		if (pad.aabb as AABB).has_point(global_position):
@@ -372,12 +400,12 @@ func _ground(dt: float) -> void:
 			_lip_wait = LIP_EARLY                 # rolling up a ramp: wait for the lip
 		else:
 			_ollie()
-	elif n.y < 0.0 and velocity.length() < WALL_FALL_SPEED:
+	elif n.y < 0.0 and velocity.length() < WALL_FALL_SPEED * sk:
 		_take_off()                               # stalled on an overhang: fall off
 	_jump_was = in_jump
 
 func _ollie(late := false) -> void:
-	var pop := lerpf(OLLIE_MIN, OLLIE_MAX, charge)
+	var pop := lerpf(OLLIE_MIN, OLLIE_MAX, charge) * sk
 	if late:
 		velocity.y = maxf(velocity.y, 0.0)        # a late pop starts from level, not from the drop
 	velocity += (n + Vector3.UP).normalized() * pop   # pop off the deck, a little toward the sky
@@ -393,7 +421,7 @@ func _ollie(late := false) -> void:
 ## size of that side's window. Straight up (the lip already set the line), x (1 + LIP_POP_K x q).
 func _lip_pop(err: float, window: float, late: bool) -> void:
 	var q := clampf(1.0 - maxf(0.0, err - LIP_PERFECT) / (window - LIP_PERFECT), 0.0, 1.0)
-	var pop := lerpf(OLLIE_MIN, OLLIE_MAX, charge)
+	var pop := lerpf(OLLIE_MIN, OLLIE_MAX, charge) * sk
 	velocity.y = maxf(velocity.y, 0.0) + pop * (LIP_BASE + LIP_POP_K * q)
 	lip_q = q
 	if err < LIP_PERFECT:
@@ -412,21 +440,21 @@ func _lip_pop(err: float, window: float, late: bool) -> void:
 	lip_popped.emit(lip_grade, q)
 
 ## Arc pass: the apex hang for a take-off speed (our own curve: a straight blend).
-static func hang_for(spd: float) -> float:
-	return lerpf(HANG_SLOW, HANG_FAST, clampf(spd / FLOAT_SPEED, 0.0, 1.0))
+static func hang_for(spd: float, s := 1.0) -> float:
+	return lerpf(HANG_SLOW, HANG_FAST, clampf(spd / (FLOAT_SPEED * s), 0.0, 1.0))
 
 ## Pass 4: the push curve (three tiers). 0 = at or past PUSH_MAX.
-static func push_accel(spd: float) -> float:
+static func push_accel(spd: float, s := 1.0) -> float:
 	for t in PUSH_TIERS:
-		if spd < (t as Vector2).x:
+		if spd < (t as Vector2).x * s:
 			return (t as Vector2).y
 	return 0.0
 
 ## Pass 4: rank index (0 = C .. 6 = X) from the landing info.
-static func rank_of(info: Dictionary) -> int:
+static func rank_of(info: Dictionary, kk := 1.0) -> int:
 	if info.grade == "SKETCHY":
 		return 0
-	var pts: float = info.air * RP_AIR + maxf(info.height, 0.0) * RP_HEIGHT + int(info.spin / 180) * RP_SPIN \
+	var pts: float = info.air * RP_AIR / sqrt(kk) + maxf(info.height, 0.0) * RP_HEIGHT / kk + int(info.spin / 180) * RP_SPIN \
 		+ info.get("lip", 0.0) * RP_LIP + (RP_PERFECT if info.grade == "PERFECT" else 0.0) \
 		+ info.get("grind", 0.0)
 	var r := 0
@@ -437,6 +465,7 @@ static func rank_of(info: Dictionary) -> int:
 
 func _take_off() -> void:
 	grounded = false
+	dash_charge = 0.0
 	_no_snap = POP_NO_SNAP
 	air_time = 0.0
 	air_spin = 0.0
@@ -444,19 +473,19 @@ func _take_off() -> void:
 	_takeoff_y = global_position.y
 	air_peak = _takeoff_y
 	vert_air = n.y < VERT_NY and velocity.y > 0.0
-	hang_k = hang_for(_roll_speed)              # the ROLLING speed before take-off (not the pop,
+	hang_k = hang_for(_roll_speed, sk)              # the ROLLING speed before take-off (not the pop,
                                               # not only the horizontal part: steep kickers count)
 	if vert_air:                                  # straight up, so you come back down the wall
 		var nh := Vector3(n.x, 0.0, n.z).normalized()
 		velocity -= nh * velocity.dot(nh)
-		velocity += nh * VERT_DRIFT
+		velocity += nh * VERT_DRIFT * sk
 		velocity.y *= VERT_VY_K
 		_vert_nh = nh
 	took_off.emit(vert_air)
 
 ## Off a lip without an ollie (a kicker, a fling): the exaggerated launch.
 func _kick() -> void:
-	if not vert_air and velocity.y > KICK_VY_MIN:
+	if not vert_air and velocity.y > KICK_VY_MIN * sk:
 		velocity.y *= KICK_VY_K
 
 # ------------------------------------------------------------------ air
@@ -464,7 +493,7 @@ func _air(dt: float) -> void:
 	air_time += dt
 	var vy := velocity.y
 	var k := 1.0
-	if absf(vy) < HANG_BAND:
+	if absf(vy) < HANG_BAND * sk:
 		k = hang_k
 	elif vy < 0.0:
 		k = FALL_K
@@ -472,7 +501,7 @@ func _air(dt: float) -> void:
 	fast_falling = in_push <= -FAST_FALL_IN and not vert_air   # hard brake in the air = fast fall
 	if fast_falling:
 		velocity.y -= FAST_FALL * dt
-	velocity -= velocity * velocity.length() * AIR_DRAG * dt
+	velocity -= velocity * velocity.length() * AIR_DRAG / wk * dt
 	if in_turn != 0.0:
 		var a := -in_turn * SPIN_RATE * dt
 		board = board.rotated(Vector3.UP, a).orthonormalized()
@@ -519,7 +548,7 @@ func _try_lock() -> void:
 			var c := a + ab * t
 			var d := feet - c
 			var side := Vector3(d.x, 0.0, d.z).length()
-			if side > GRIND_SNAP or d.y > GRIND_ABOVE or d.y < -GRIND_BELOW:
+			if side > GRIND_SNAP * wk or d.y > GRIND_ABOVE * wk or d.y < -GRIND_BELOW * wk:
 				continue
 			var dh := Vector3(ab.x, 0.0, ab.z).normalized()
 			if absf(vh.normalized().dot(dh)) < GRIND_ALIGN_COS:
@@ -601,7 +630,7 @@ func _grind(dt: float) -> void:
 	if in_jump:
 		charge = minf(1.0, charge + dt / CHARGE_TIME)
 	_jump_was = in_jump
-	if _g_speed < GRIND_MIN_SPEED:
+	if _g_speed < GRIND_MIN_SPEED * sk:
 		_end_grind(false)
 		_take_off()
 		return
@@ -631,14 +660,14 @@ func _exit_end(s_clamped: float) -> void:
 	_g_s = s_clamped
 	_place_on_line()
 	_end_grind(false)
-	velocity += Vector3.UP * GRIND_EXIT_POP
+	velocity += Vector3.UP * GRIND_EXIT_POP * sk
 	n = Vector3.UP
 	_take_off()
 	_coyote = COYOTE                               # a late ollie off the end is allowed
 
 func _end_grind(fell: bool) -> void:
 	grinding = false
-	_grind_rp = 0.0 if fell else grind_dist * RP_GRIND + (0.0 if grind_kind == "50-50" else RP_SLIDE)
+	_grind_rp = 0.0 if fell else grind_dist * RP_GRIND / wk + (0.0 if grind_kind == "50-50" else RP_SLIDE)
 	_g_cd = GRIND_COOLDOWN
 	grind_ended.emit({"kind": grind_kind, "name": grind_name, "time": grind_time, "dist": grind_dist, "bailed": fell})
 
@@ -646,6 +675,7 @@ func _end_grind(fell: bool) -> void:
 func _wall_beside() -> Vector3:
 	var space := get_world_3d().direct_space_state
 	var q := PhysicsRayQueryParameters3D.create(global_position, global_position - _vert_nh * 4.0 + Vector3.DOWN * 0.5)
+	q.collision_mask = collision_mask              # test lanes put scaled parks on their own layers
 	q.exclude = [get_rid()]
 	var hit := space.intersect_ray(q)
 	return hit.normal if hit else board.y
@@ -668,7 +698,7 @@ func _grind_assist(dt: float) -> void:
 			var t := clampf((feet - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
 			var d := feet - (a + ab * t)
 			var side := Vector3(d.x, 0.0, d.z)
-			if side.length() > GRIND_ASSIST_R or d.y < -GRIND_BELOW or d.y > 3.0:
+			if side.length() > GRIND_ASSIST_R * wk or d.y < -GRIND_BELOW * wk or d.y > 3.0 * wk:
 				continue
 			var dh := Vector3(ab.x, 0.0, ab.z).normalized()
 			if absf(vh.normalized().dot(dh)) < GRIND_ALIGN_COS:
@@ -682,7 +712,8 @@ func _grind_assist(dt: float) -> void:
 
 func _ground_below() -> Vector3:
 	var space := get_world_3d().direct_space_state
-	var q := PhysicsRayQueryParameters3D.create(global_position, global_position + Vector3.DOWN * 40.0)
+	var q := PhysicsRayQueryParameters3D.create(global_position, global_position + Vector3.DOWN * 40.0 * wk)
+	q.collision_mask = collision_mask              # test lanes put scaled parks on their own layers
 	q.exclude = [get_rid()]
 	var hit := space.intersect_ray(q)
 	return hit.normal if hit else Vector3.UP
@@ -778,7 +809,7 @@ func _land(pre_v: Vector3, fn: Vector3) -> void:
 		"grind": _grind_rp,
 	}
 	_grind_rp = 0.0
-	var rk := rank_of(info) if clean else 0
+	var rk := rank_of(info, wk) if clean else 0
 	info["rank"] = RANKS[rk]
 	last_grade = grade
 	if clean:
@@ -794,8 +825,8 @@ func _land(pre_v: Vector3, fn: Vector3) -> void:
 		if info.air > 0.3:                         # grades + ranks only count on a real air
 			last_rank = info.rank
 			var sp := velocity.length()           # the rank sets a MINIMUM exit speed
-			if sp > 0.5 and sp < RANK_SPEED[rk]:
-				velocity = velocity / sp * RANK_SPEED[rk]
+			if sp > 0.5 and sp < RANK_SPEED[rk] * sk:
+				velocity = velocity / sp * RANK_SPEED[rk] * sk
 			flow = minf(FLOW_MAX, flow + RANK_FLOW[rk])
 			if grade == "SKETCHY":
 				velocity *= SKETCHY_KEEP
@@ -815,6 +846,7 @@ func _bail(vt: Vector3) -> void:
 	_grind_rp = 0.0
 	flow *= 0.5
 	boost_t = 0.0
+	dash_charge = 0.0
 	velocity = vt * 0.4
 	grounded = false
 	charge = 0.0
@@ -953,6 +985,7 @@ func _tick_visual(dt: float) -> void:
 func _place_shadow(p: Vector3) -> void:
 	var space := get_world_3d().direct_space_state
 	var q := PhysicsRayQueryParameters3D.create(p, p + Vector3.DOWN * 30.0)
+	q.collision_mask = collision_mask              # test lanes put scaled parks on their own layers
 	q.exclude = [get_rid()]
 	var hit := space.intersect_ray(q)
 	_shadow.visible = not hit.is_empty() and bail_t <= 0.0

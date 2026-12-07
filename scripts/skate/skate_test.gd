@@ -8,13 +8,14 @@ extends Control
 ## spine, gap). Grinding: A D = BALANCE. SHIFT / E = BOOST (spends FLOW, pass 4).
 ## Phone: left thumb stick, right OLLIE, BOOST above it, top right RESET / SPOT.
 ## Debug: --skdemo[=rails|mega|bigpipe] (scripted runs for recordings), --skspot=N, --skflow=N,
-## --skat=x,z  --skyaw=DEG (start spot).
+## --skat=x,z  --skyaw=DEG (start spot). --skscale=K (park scale, default SkatePark.DEFAULT_K; pass 6).
 
 const SHRINK := 3
 const CAM_BACK := 5.2
 const CAM_UP := 2.1
 const FOV_SLOW := 68.0
-const FOV_FAST := 84.0                          # FOV kick with speed (exaggerated)
+const FOV_FAST := 96.0                          # FOV kick with speed (pass 6: wider, the speed read)
+const CAM_BACK_FAST := 2.6                      # pass 6: the camera trails further at top speed
 
 var board: SkateBoard
 var cam: Camera3D
@@ -42,6 +43,8 @@ var _flow_bar: FlowBar
 var _start_flow := 0.0
 var _demo_lands := 0
 var _demo_land_t := 0.0
+var wk := SkatePark.DEFAULT_K                   # pass 6: park scale
+var sk := sqrt(SkatePark.DEFAULT_K)
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -57,18 +60,19 @@ func _ready() -> void:
 	svc.add_child(sv)
 	var world := Node3D.new()
 	sv.add_child(world)
+	_read_args()
 	_build_env(world)
-	layout = SkatePark.build(world)
+	layout = SkatePark.build(world, wk)
 	board = SkateBoard.new()
 	board.auto_step = false
+	board.set_world_scale(wk)
 	board.rails = layout.rails                      # the world sits at the origin: local = world
 	board.pads = layout.pads
 	world.add_child(board)
 	cam = Camera3D.new()
 	cam.fov = FOV_SLOW
-	cam.far = 400.0
+	cam.far = 400.0 * wk
 	world.add_child(cam)
-	_read_args()
 	_reset()
 	_build_hud()
 	_build_dust(world)
@@ -83,6 +87,7 @@ func _ready() -> void:
 	score.lost.connect(func(_names): _popup("COMBO LOST", Color(1, 0.35, 0.3)))
 	board.lip_popped.connect(func(g, _q): _popup("%s POP" % g, LIP_COL.get(g, Color.WHITE)))
 	board.boosted.connect(func(): _popup("BOOST!", Color(0.4, 0.9, 1)))
+	board.dashed.connect(func(c): _popup("DASH!" if c < 1.0 else "MAX DASH!", Color(1, 0.8, 0.3)))
 	board.flow = _start_flow
 	_hook_sound()
 
@@ -92,6 +97,9 @@ func _read_args() -> void:
 			_demo = true
 			_demo_kind = a.trim_prefix("--skdemo").trim_prefix("=")
 			_spot = {"rails": 1, "mega": 2, "bigpipe": 3}.get(_demo_kind, 0)
+		elif a.begins_with("--skscale="):
+			wk = clampf(float(a.trim_prefix("--skscale=")), 0.5, 4.0)
+			sk = sqrt(wk)
 		elif a.begins_with("--skflow="):
 			_start_flow = clampf(float(a.trim_prefix("--skflow=")), 0.0, SkateBoard.FLOW_MAX)
 		elif a.begins_with("--skspot="):
@@ -173,7 +181,7 @@ func _build_hud() -> void:
 	add_child(_touch)
 	if not touch_on:
 		var help := Label.new()
-		help.text = "W PUSH  S BRAKE  A D TURN  SPACE OLLIE  SHIFT BOOST  R RESET  1-6 SPOTS"
+		help.text = "W PUSH  S BRAKE (HOLD = DASH)  A D TURN  SPACE OLLIE  SHIFT BOOST  R RESET  1-6 SPOTS"
 		help.add_theme_font_override("font", DfPix.font())
 		help.add_theme_font_size_override("font_size", DfPix.size(54))
 		help.add_theme_color_override("font_color", Color(1, 1, 1, 0.75))
@@ -287,7 +295,7 @@ static func balance_input(b: SkateBoard) -> float:
 
 ## --skdemo: push into the kicker with an ollie at the lip + a 360, then a quarter pipe air.
 ## =rails: ollie onto the flat rail, balance, pop off the end. =mega: the mega ramp.
-## =bigpipe: drop in on the big half pipe and pump.
+## =bigpipe: drop in on the big half pipe and pump. =dash: brake-charge, DASH, kicker (pass 6).
 func _demo_inputs(dt: float) -> Vector3:
 	_demo_t += dt
 	var t := _demo_t
@@ -295,18 +303,22 @@ func _demo_inputs(dt: float) -> Vector3:
 		if board.grinding:
 			return Vector3(0, balance_input(board), 0)
 		var z := board.global_position.z
-		return Vector3(1.0 if t < 1.6 else 0.0, 0, 1.0 if t > 0.4 and z > 2.0 and t < 3.0 else 0.0)
+		return Vector3(1.0 if t < 1.6 * sk else 0.0, 0, 1.0 if t > 0.4 * sk and z > 2.0 * wk and t < 3.0 * sk else 0.0)
 	if _demo_kind == "mega":
-		var mspin := 1.0 if board.air_time > 0.3 and board.air_time < 0.3 + TAU / SkateBoard.SPIN_RATE and not board.grounded and board.global_position.z < SkatePark.MEGA_KICK_Z else 0.0
+		var mspin := 1.0 if board.air_time > 0.3 and board.air_time < 0.3 + TAU / SkateBoard.SPIN_RATE and not board.grounded and board.global_position.z < SkatePark.MEGA_KICK_Z * wk else 0.0
 		return Vector3(0, mspin, 0)
 	if _demo_kind == "bigpipe":
 		return Vector3(1.0 if board.grounded and board.velocity.y < -0.3 else 0.0, 0, 0)
+	if _demo_kind == "dash":                        # pass 6: roll, hold the brake 0.8 s (CHARGE), let go = DASH,
+		var lz := (SkatePark.KICKER.z - SkatePark.KICKER_L) * wk + 0.27 + board.speed() * 0.03
+		var dpush := 1.0 if t < 0.8 else (-1.0 if t < 1.75 else 0.0)   # then a lip pop off the kicker
+		return Vector3(dpush, 0, 1.0 if t > 1.8 and board.global_position.z > lz and _demo_lands == 0 else 0.0)
 	# pass 4: release AT the kicker lip (a PERFECT lip pop), a 360, then a FLOW boost.
-	var lip_z := SkatePark.KICKER.z - SkatePark.KICKER_L + 0.27 + board.speed() * 0.03
-	var push := 1.0 if t < 2.2 or (_demo_lands >= 1 and t < _demo_land_t + 5.0) else 0.0
-	var jump := 1.0 if t > 1.0 and _demo_lands == 0 and board.global_position.z > lip_z else 0.0
+	var lip_z := (SkatePark.KICKER.z - SkatePark.KICKER_L) * wk + 0.27 + board.speed() * 0.03
+	var push := 1.0 if t < 2.2 * sk or (_demo_lands >= 1 and t < _demo_land_t + 5.0 * sk) else 0.0
+	var jump := 1.0 if t > 1.0 * sk and _demo_lands == 0 and board.global_position.z > lip_z else 0.0
 	var turn := 1.0 if not board.grounded and _demo_lands == 0 and board.air_time > 0.15 and absf(board.air_spin) < TAU - 0.1 else 0.0
-	if _demo_lands >= 1 and t < _demo_land_t + 3.0 and board.grounded:   # after the 360: steer back to north (-Z)
+	if _demo_lands >= 1 and t < _demo_land_t + 3.0 * sk and board.grounded:   # after the 360: steer back to north (-Z)
 		var h := Vector3(board.velocity.x, 0, board.velocity.z)
 		if h.length() > 1.0:
 			var err := h.signed_angle_to(Vector3.FORWARD, Vector3.UP)
@@ -328,9 +340,10 @@ func _camera_dir(dt: float) -> void:
 ## Render frame: place the camera from the INTERPOLATED skater (smooth on 120 Hz screens).
 func _camera(dt: float) -> void:
 	var p := board.render_pos()
-	var target := p - _cam_dir * CAM_BACK + Vector3.UP * CAM_UP
+	var k := clampf(board.speed() / (SkateBoard.PUMP_MAX * board.sk), 0.0, 1.0)
+	var target := p - _cam_dir * (CAM_BACK + CAM_BACK_FAST * k) + Vector3.UP * CAM_UP
 	if board.vert_air:                              # vert: pull back and up, see the whole air
-		target += Vector3.UP * 1.5 - _cam_dir * 1.5
+		target += (Vector3.UP * 1.5 - _cam_dir * 1.5) * sk
 	_cam_target = _cam_target.lerp(target, 1.0 - exp(-6.0 * dt))
 	_cam_target.y = maxf(_cam_target.y, 0.6)
 	_shake = maxf(0.0, _shake - dt * 2.5)
@@ -339,7 +352,6 @@ func _camera(dt: float) -> void:
 	var look := p + Vector3.UP * 0.9
 	if cam.global_position.distance_to(look) > 0.5:
 		cam.look_at(look, Vector3.UP)
-	var k := clampf(board.speed() / SkateBoard.PUMP_MAX, 0.0, 1.0)
 	cam.fov = lerpf(cam.fov, lerpf(FOV_SLOW, FOV_FAST, k * k), 1.0 - exp(-3.0 * dt))
 
 func _process(dt: float) -> void:
@@ -353,6 +365,8 @@ func _process(dt: float) -> void:
 		state = board.grind_kind
 	elif not board.grounded:
 		state = "FAST FALL" if board.fast_falling else ("VERT AIR" if board.vert_air else "AIR")
+	elif board.dash_charge > 0.0:
+		state = "CHARGE %d%%" % roundi(board.dash_charge * 100.0)
 	elif board.pumping:
 		state = "PUMP"
 	elif board.fakie:
@@ -384,6 +398,7 @@ func _hook_sound() -> void:
 				Sfx.play("power_up", -6.0))
 	board.bailed.connect(func(): Sfx.play("impact_rumble", -4.0))
 	board.boosted.connect(func(): Sfx.play("drift_boost", -4.0))
+	board.dashed.connect(func(c): Sfx.play("laser_fire", -8.0 + c * 4.0))
 	board.grind_started.connect(func(_k, _n): Sfx.play("zap", -10.0))
 	score.banked.connect(func(pts, _n, mult): Sfx.play("cheer" if mult >= 3 or pts >= 3000 else "buy", -6.0))
 	score.lost.connect(func(_n): Sfx.play("lose", -8.0))
@@ -392,6 +407,7 @@ func _sound_loops() -> void:
 	var sp := board.speed()
 	Sfx.loop("roll", board.grounded and not board.grinding and board.bail_t <= 0.0 and sp > 1.0, clampf(-22.0 + sp, -22.0, -8.0), 0.7 + sp * 0.03)
 	Sfx.loop("boost_loop", board.grinding, -12.0, 0.5 + sp * 0.02)
+	Sfx.loop("laser_charge", board.dash_charge > 0.0, -14.0, 0.6 + board.dash_charge * 0.6)
 
 func _exit_tree() -> void:
 	Sfx.stop_loops()
