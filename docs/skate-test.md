@@ -204,13 +204,20 @@ Source: the Riders TE decompilation (`src/tweaks/player`, `src/tweaks/stage`, `s
 | 12 | Power objects (`typeshortcut_modifications`) | Break objects in a row; each linked object pays LESS. | None. | Parking. |
 | 13 | Fly hoops (`flyhoopspeeds`, `dash/flyhoopdash`) | Launch + a guided hoop line to a high route. | Long climbs. | Parking (as before). |
 
+**Built (T picked 3 of 4, 2026-12-07; ADD-ON PADS not picked):**
+- **BOOST CHAIN** (`CHAIN_WIN` 0.5 s, `CHAIN_K` 1.12, `CHAIN_MAX` 25 x sqrt K): a BOOST pressed during a dash, or up to 0.5 s after it, while at 95 % of boost speed or more, dashes to the current speed x 1.12 (never past `CHAIN_MAX`). Each boost still pays `BOOST_COST`, so 100 FLOW = 1 boost + 1 chain. A press too early (still under boost speed) is a plain boost. Pop-up "BOOST CHAIN X2!". Measured: 22.4 m/s (plain boost 19.0).
+- **GRIND DASH** (`GRIND_DASH_COST` 20): BOOST on a rail pushes the grind speed along the line up to the boost cap. Cheaper than a ground boost (a rail refills FLOW). Pop-up "GRIND DASH!". Before this, a BOOST on a rail spent 35 FLOW and did nothing (a bug). Measured: 19.1 m/s on the flat rail (13.8 without).
+- **MAX RUSH LOCK** (`SkateScore.RUSH_LOCK` 8 s): a trick that lands AT the cap (x2) holds it 8 s, not 3. The RUSH bar flashes yellow and reads "X2.0 LOCK". A bail still cuts it.
+- Demo `--skdemo=riders`: the rails spot, full FLOW: BOOST, BOOST CHAIN, then a GRIND DASH.
+- Test harness: a scale twin (`*_k2`) now reuses its base case's jitter nudge (x k). Independent nudges made the quarter-pipe air ratio drift past +-12 % on one seed.
+
 Read: Riders keeps speed earned. It almost never SETS speed down to a fixed value; it sets a floor and adds on top. Our pads and BOOST still SET to a floor, so at K 3 they go dead for a fast rider. Items 1-4 fix that, each under 1 h.
 
 The layout below is the 1x layout. The game builds it at K = 2 (pass 6): multiply positions by 2.
 CSG shapes with collision; each ramp = a 2D side profile pushed out sideways (`_ramp`, `_kicker`, `_quarter`).
 Start (0, 0, 0) facing north (-Z). Kicker (z -20), small kicker (x 12, z -60), GAP (x -14: launch ramp 1.6 m, 4 m gap, landing deck + down ramp), BANK / funbox (x -35), HALF PIPE (x 30, runs along X), quarter pipes at both ends (z -110, z +20). Quarter pipes: radius 3.4 m, 86 deg at the top.
 
-## Tests: `bash tools/run_tests.sh skate` (122 checks, ~12 s, in the CI gate)
+## Tests: `bash tools/run_tests.sh skate` (130 checks, ~12 s, in the CI gate)
 Track pass adds (track lanes each on their own physics layer): HIGH ROAD reached + stays on the road; LOW ROAD passes DOOR 2 riding with the spin; the hub = DOOR SLAM; the pad crests the SKY DECK; no hops on any track ride without ollies; RUSH makes later 180s faster; CATCH saves a 90-degree landing, a 0.35 s early tap does not; a bail keeps half the RUSH. Jitter audit: 8 seeds, 121 / 121 each (before the no-hop check).
 Pass 6 adds: a full charge dashes to DASH_HI; a brake tap does not dash; the dash at k=2 is x1.41; SCALE TWINS (flat ollie, kicker, quarter pipe at k=2): height x2 and air x1.41 (+-12 %), clean landing. Jitter audit: 8 seeds, 108 / 108 each.
 Pass 5 adds: a soft brake in the air does not fast fall; a full-rail grind exit lands rank A or better. Margin audit: `godot --headless --path . res://tests/skate_test.tscn -- --fresh --skjitter=SEED`.

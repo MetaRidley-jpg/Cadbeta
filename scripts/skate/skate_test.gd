@@ -100,7 +100,7 @@ func _ready() -> void:
 	score.banked.connect(func(pts, _names, mult): _popup("+%d\nX%d COMBO" % [pts, mult], Color(0.45, 1, 0.55)))
 	score.lost.connect(func(_names): _popup("COMBO LOST", Color(1, 0.35, 0.3)))
 	board.lip_popped.connect(func(g, _q): _popup("%s POP" % g, LIP_COL.get(g, Color.WHITE)))
-	board.boosted.connect(func(): _popup("BOOST!", Color(0.4, 0.9, 1)))
+	board.boosted.connect(func(): _popup("GRIND DASH!" if board.grind_dashed else ("BOOST CHAIN X%d!" % (board.boost_chain + 1) if board.boost_chain > 0 else "BOOST!"), Color(0.4, 0.9, 1)))
 	board.dashed.connect(func(c): _popup("DASH!" if c < 1.0 else "MAX DASH!", Color(1, 0.8, 0.3)))
 	board.door_hit.connect(func(): _popup("DOOR SLAM!", Color(1, 0.35, 0.3)))
 	board.caught.connect(func(): _popup("CAUGHT!", Color(1, 0.85, 0.3)))
@@ -122,7 +122,9 @@ func _read_args() -> void:
 		elif a == "--skdemo" or a.begins_with("--skdemo="):
 			_demo = true
 			_demo_kind = a.trim_prefix("--skdemo").trim_prefix("=")
-			_spot = {"rails": 1, "mega": 2, "bigpipe": 3, "low": 2, "sky": 4}.get(_demo_kind, 0)
+			_spot = {"rails": 1, "riders": 1, "mega": 2, "bigpipe": 3, "low": 2, "sky": 4}.get(_demo_kind, 0)
+			if _demo_kind == "riders":
+				_start_flow = SkateBoard.FLOW_MAX
 			if _demo_kind in ["track", "low", "sky"]:
 				_track = true
 		elif a.begins_with("--skscale="):
@@ -302,7 +304,7 @@ func _input_to_board(dt: float) -> void:
 		jump = jump or _touch.jump
 		boost = boost or _touch.boost
 		_touch.charge = board.charge
-		_touch.boost_ready = board.flow >= SkateBoard.BOOST_COST
+		_touch.boost_ready = board.flow >= (SkateBoard.GRIND_DASH_COST if board.grinding else SkateBoard.BOOST_COST)
 		if _touch.reset_hit:
 			_touch.reset_hit = false
 			_reset()
@@ -315,6 +317,8 @@ func _input_to_board(dt: float) -> void:
 		turn = d.y
 		jump = d.z > 0.5
 		boost = _demo_kind == "" and _demo_lands >= 1 and _demo_t > _demo_land_t + 0.6 and _demo_t < _demo_land_t + 0.7   # a FLOW dash
+		if _demo_kind == "riders":
+			boost = (_demo_t > 0.3 and _demo_t < 0.4) or (_demo_t > 1.2 and _demo_t < 1.3) or (board.grinding and board.grind_time > 0.1 and board.grind_time < 0.15)
 	board.in_push = push
 	board.in_boost = boost
 	board.in_turn = turn
@@ -336,7 +340,7 @@ static func balance_input(b: SkateBoard) -> float:
 func _demo_inputs(dt: float) -> Vector3:
 	_demo_t += dt
 	var t := _demo_t
-	if _demo_kind == "rails":
+	if _demo_kind == "rails" or _demo_kind == "riders":   # riders: + BOOST, BOOST CHAIN, GRIND DASH
 		if board.grinding:
 			return Vector3(0, balance_input(board), 0)
 		var z := board.global_position.z
@@ -446,6 +450,7 @@ func _process(dt: float) -> void:
 	_sound_loops()
 	_flow_bar.value = board.flow
 	_rush_bar.value = score.rush
+	_rush_bar.locked = score.rush_locked()
 	_flow_bar.boosting = board.boost_t > 0.0
 	_bal.value = board.balance
 	_bal.visible = board.grinding
@@ -629,6 +634,7 @@ class BalanceBar extends Control:
 ## Track pass: the RUSH meter under FLOW. More tricks = faster spins + ollie charge (x1 .. x2).
 class RushBar extends Control:
 	var value := 1.0
+	var locked := false             # MAX RUSH LOCK: the full bar flashes (2 hard steps, no fade)
 	const CELLS := 20
 	const CW := 21.0
 	const H := 30.0
@@ -649,8 +655,10 @@ class RushBar extends Control:
 			var c := Color(1, 1, 1, 0.12)
 			if i < lit:
 				c = Color(1, 0.35, 0.65) if i < CELLS * 0.75 else Color(1, 0.95, 0.95)
+				if locked and int(Time.get_ticks_msec() / 120) % 2 == 0:
+					c = Color(1, 0.95, 0.4)
 			draw_rect(Rect2(x0 + i * CW, y0, CW - 4, H), c)
-		draw_string(f, Vector2(x0 + CELLS * CW + 18, y0 + H - 2), "X%.1f" % value, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.5, 0.75))
+		draw_string(f, Vector2(x0 + CELLS * CW + 18, y0 + H - 2), ("X%.1f LOCK" if locked else "X%.1f") % value, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.5, 0.75))
 
 ## Pass 4: the FLOW meter, top left under the HUD lines. Chunky cells; a notch at BOOST_COST
 ## (a dash is ready past it). Cyan while dashing.

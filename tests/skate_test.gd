@@ -88,6 +88,14 @@ func _ready() -> void:
 			"input": func(_t, _b): return Vector3.ZERO, "boost": func(t, _b): return t > 0.5 and t < 0.6},
 		{"name": "boost_empty", "at": Vector3(-60, 0.35, -40), "dir": Vector3.FORWARD, "speed": 6.0, "flow": 20.0,
 			"input": func(_t, _b): return Vector3.ZERO, "boost": func(t, _b): return t > 0.5 and t < 0.6},
+		# --- Riders study (2026-12-07): BOOST CHAIN + GRIND DASH ---
+		{"name": "boost_chain", "at": Vector3(-60, 0.35, -40), "dir": Vector3.FORWARD, "speed": 6.0, "flow": 100.0,
+			"input": func(_t, _b): return Vector3.ZERO, "boost": func(t, _b): return (t > 0.5 and t < 0.6) or (t > 1.0 and t < 1.1)},
+		{"name": "boost_late", "at": Vector3(-60, 0.35, -40), "dir": Vector3.FORWARD, "speed": 6.0, "flow": 100.0,
+			"input": func(_t, _b): return Vector3.ZERO, "boost": func(t, _b): return (t > 0.5 and t < 0.6) or (t > 2.5 and t < 2.6)},
+		{"name": "grind_dash", "at": Vector3(SkatePark.RAIL_X, 0.35, 15), "dir": Vector3.FORWARD, "speed": 0.0, "flow": 100.0,
+			"input": func(t, b): return _rail_run(t, b, 2.0, true, 0.0, false),
+			"boost": func(_t, b): return b.grinding and b.grind_time > 0.1 and b.grind_time < 0.15},
 		# --- pass 6: the charge DASH (hold the hard brake, let go) + the SCALE TWINS (k = 2) ---
 		{"name": "dash", "at": Vector3(-60, 0.35, -40), "dir": Vector3.FORWARD, "speed": 4.0,
 			"input": func(t, _b): return Vector3(-1.0 if t > 0.2 and t < 1.05 else 0.0, 0, 0)},
@@ -154,7 +162,10 @@ func _ready() -> void:
 			b.place_on_wall(lane.position + ws.pos, ws.wall_n, ws.dir)
 		else:
 			var jv := Vector3.ZERO if sp.name.begins_with("halfpipe") else _jit()   # the twin pair must stay identical
-			b.place(lane.position + sp.at + jv, sp.dir, sp.speed * (1.0 + jv.x * 0.5))
+			if sp.name.ends_with("_k2") and _jits.has(sp.name.trim_suffix("_k2")):   # a scale twin: its base's nudge, x k
+				jv = _jits[sp.name.trim_suffix("_k2")] * sp.get("k", 1.0)
+			_jits[sp.name] = jv
+			b.place(lane.position + sp.at + jv, sp.dir, sp.speed * (1.0 + jv.x / sp.get("k", 1.0) * 0.5))
 		if sp.has("vel"):
 			b.velocity = sp.vel
 		b.flow = sp.get("flow", 0.0)
@@ -214,6 +225,7 @@ func _physics_process(dt: float) -> void:
 ## a check that flips under this is on a knife edge). 0 / absent = no jitter.
 var _jrng: RandomNumberGenerator
 const JIT_M := 0.05                    # jitter size (m); speed jitter = half of this as a share
+var _jits := {}                        # case name -> its start nudge (scale twins reuse their base's)
 func _jit() -> Vector3:
 	if _jrng == null:
 		_jrng = RandomNumberGenerator.new()
@@ -566,6 +578,17 @@ func _checks_pass4() -> void:
 	c = _case("boost_empty")
 	print("boost_empty: max speed %.2f" % c.max_speed)
 	check(c.max_speed < 6.5 and c.b.flow == 20.0, "under BOOST_COST: no boost")
+	var bc := _case("boost_chain")
+	var bl := _case("boost_late")
+	print("boost_chain: max %.2f chain %d flow %.0f | boost_late: max %.2f chain %d" % [bc.max_speed, bc.b.boost_chain, bc.b.flow, bl.max_speed, bl.b.boost_chain])
+	check(bc.b.boost_chain == 1 and bc.max_speed > SkateBoard.BOOST_SPEED + 1.5, "BOOST CHAIN: a boost during a dash goes past BOOST_SPEED")
+	check(bc.max_speed < SkateBoard.CHAIN_MAX + 0.5 and absf(bc.b.flow - (100.0 - 2.0 * SkateBoard.BOOST_COST)) < 0.01, "BOOST CHAIN: ... under CHAIN_MAX, and each boost pays")
+	check(bl.b.boost_chain == 0 and bl.max_speed < SkateBoard.BOOST_SPEED + 1.0, "BOOST CHAIN: a boost long after the dash is a plain boost")
+	var gd := _case("grind_dash")
+	var gf := _case("grind_flat")
+	print("grind_dash: max %.2f (no dash %.2f) dashed %s" % [gd.max_speed, gf.max_speed, str(gd.b.grind_dashed)])
+	check(gd.b.grind_dashed and gd.max_speed > gf.max_speed + 3.0, "GRIND DASH: BOOST on a rail pushes along the rail")
+	check(gd.bails == 0, "GRIND DASH: ... without a bail")
 
 	check(_case("grind_flat").b.flow > 0.0, "a grind fills FLOW")
 	print("sideways_bail: flow %.1f" % _case("sideways_bail").b.flow)
@@ -663,3 +686,17 @@ func _checks_arcs() -> void:
 	rs.rush = 1.8
 	rs._on_bail()
 	check(is_equal_approx(rs.rush, 1.4), "rush: a bail keeps half the RUSH gain (1.8 -> 1.4), not a reset")
+	var rush_lk := SkateScore.new()
+	rush_lk.rush = SkateScore.RUSH_MAX - 0.05
+	rush_lk._add("180", 100)
+	var rboard := SkateBoard.new()
+	rush_lk.tick(SkateScore.RUSH_HOLD + 1.0, rboard)
+	check(rush_lk.rush_locked() and rush_lk.rush == SkateScore.RUSH_MAX, "MAX RUSH LOCK: a trick at the cap holds it past the normal hold")
+	rush_lk.tick(SkateScore.RUSH_LOCK, rboard)
+	rush_lk.tick(1.0, rboard)
+	check(not rush_lk.rush_locked() and rush_lk.rush < SkateScore.RUSH_MAX, "MAX RUSH LOCK: ... then it drains")
+	rboard.free()
+	var rnorm := SkateScore.new()
+	rnorm.rush = 1.5
+	rnorm._add("180", 100)
+	check(not rnorm.rush_locked(), "MAX RUSH LOCK: under the cap, the normal hold")

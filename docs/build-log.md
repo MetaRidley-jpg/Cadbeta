@@ -901,8 +901,9 @@ T (2026-12-07): "Faster" (chose "Track K 3 (faster + bigger)") + "Look at riders
 - Track world scale 2 -> 3 (`SkateTrack.K`): speeds x1.73, airs x3 high. Kickers, rails, door wings and the sky pad scale with K.
 - Crest fix: the HIGH ROAD descent flung a 28 m/s board on 1 jitter seed of 8. Ramps now span 0.65 rad (crest radius about 107 m). 8 / 8 seeds: 0 hops.
 - Track camera pulls in front of door wings (a ray from the rider).
-- Riders study (13 systems, shapes only): table in docs/skate-test.md. Proposed: ADD-ON PADS, BOOST CHAIN, GRIND DASH, MAX RUSH LOCK. Not built yet.
-- Tests: skate 122 (all pass), all 10 suites pass. Frames checked: track B rank at 81 km/h, low road A rank 5.7 m, sky deck A+ 360 (camera now in front of the wing).
+- Riders study (13 systems, shapes only): table in docs/skate-test.md. T picked 3: BOOST CHAIN (a boost at boost speed goes x1.12, cap 25 x sqrt K), GRIND DASH (BOOST on a rail, 20 FLOW; a rail boost did nothing before), MAX RUSH LOCK (a trick at x2 holds it 8 s). Demo `--skdemo=riders`.
+- Tests: skate 122 -> 130. Jitter 12 / 12 seeds pass (scale twins now share their base nudge).
+- All 10 suites pass. Frames checked: BOOST CHAIN X2 at 110 km/h, GRIND DASH at 100 km/h on the flat rail, track B rank at 81 km/h, low road A rank 5.7 m, sky deck A+ 360 (camera now in front of the wing).
 
 ## Skate track: THE BEAN (2026-12-07)
 T (2026-12-07): "Next make a test track that's a bean shape with some large revolving door sections multiple levels and paths, make it so the more tricks you do the faster you can do tricks. Mainly use checkers and stripes and tiles, floating rotating cubes in background with cuts in them and blocks merged together" + "Pssst look at riders"

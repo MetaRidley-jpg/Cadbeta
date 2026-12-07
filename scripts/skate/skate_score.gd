@@ -34,6 +34,7 @@ const RUSH_MAX := 2.0
 const RUSH_HOLD := 3.0
 const RUSH_DRAIN := 0.25        # per second, after the hold
 const RUSH_KEEP := 0.5          # a bail keeps this share of the RUSH gain
+const RUSH_LOCK := 8.0          # MAX RUSH LOCK (Riders study, impulse shape): a trick AT the cap holds it this long
 signal rush_max
 var rush := 1.0
 var _rush_hold := 0.0
@@ -116,7 +117,7 @@ func _add(name: String, pts: int) -> void:
 	rush = minf(RUSH_MAX, rush + RUSH_STEP)
 	if rush >= RUSH_MAX and was < RUSH_MAX:
 		rush_max.emit()
-	_rush_hold = RUSH_HOLD
+	_rush_hold = RUSH_LOCK if rush >= RUSH_MAX else RUSH_HOLD
 	if _b:
 		_b.trick_k = rush
 
@@ -128,3 +129,7 @@ func _bank() -> void:
 	combo.clear()
 	combo_pts = 0
 	_ground_t = 0.0
+
+## MAX RUSH LOCK on: the cap holds (the HUD bar flashes).
+func rush_locked() -> bool:
+	return rush >= RUSH_MAX and _rush_hold > 0.0

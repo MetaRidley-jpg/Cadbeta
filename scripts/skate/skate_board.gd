@@ -153,6 +153,11 @@ const BOOST_COST := 35.0
 const BOOST_SPEED := 19.0       # the dash pushes ground speed up to this (m/s)
 const BOOST_TIME := 0.7
 const BOOST_DASH := 40.0        # dash push (m/s²)
+# Riders study (T 2026-12-07: "Look at riders thoroughly"), shapes only, our own numbers:
+const CHAIN_WIN := 0.5          # BOOST CHAIN: a boost during a dash or this long after it, at boost speed ...
+const CHAIN_K := 1.12           # ... dashes to the current speed x this (not just back to BOOST_SPEED) ...
+const CHAIN_MAX := 25.0         # ... never past this (m/s, x sk). FLOW pays: 100 FLOW = 2 chains.
+const GRIND_DASH_COST := 20.0   # GRIND DASH: BOOST on a rail pushes along the rail; cheaper (rails refill FLOW)
 const SKETCHY_DEG := 32.0       # landing error over this = SKETCHY
 const SKETCHY_KEEP := 0.7       # SKETCHY landing keeps this share of the speed
 const POP_NO_SNAP := 0.15       # no landing / snap for this long after a take-off (s)
@@ -166,7 +171,10 @@ var wk := 1.0                   # pass 6: the park's world scale (SkatePark.buil
 var sk := 1.0                   # sqrt(wk). Set both with set_world_scale().
 var in_boost := false           # press = spend FLOW on a dash (pass 4)
 var flow := 0.0                 # 0 .. FLOW_MAX
-var boost_t := 0.0              # > 0 = dashing
+var boost_t := -9.0             # > 0 = dashing; < 0 = seconds since the last dash ended
+var boost_cap := 0.0            # this dash pushes speed up to this (m/s)
+var boost_chain := 0            # BOOST CHAIN count (0 = a plain boost)
+var grind_dashed := false       # the last boost was a GRIND DASH
 var lip_q := 0.0                # this air's lip pop quality (0 = none, 1 = dead on)
 var lip_grade := ""             # PERFECT / GOOD / EARLY / LATE (last lip pop)
 var last_rank := ""
@@ -270,7 +278,7 @@ func place(pos: Vector3, facing: Vector3, speed := 0.0) -> void:
 	_wobble = 0.0
 	_lip_wait = 0.0
 	lip_q = 0.0
-	boost_t = 0.0
+	boost_t = -9.0
 	dash_charge = 0.0
 	_grind_rp = 0.0
 	grinding = false
@@ -308,8 +316,17 @@ func step(dt: float) -> void:
 	_g_cd -= dt
 	boost_t -= dt
 	fast_falling = false
-	if in_boost and not _boost_was and bail_t <= 0.0 and flow >= BOOST_COST and (grounded or grinding):
-		flow -= BOOST_COST
+	var cost := GRIND_DASH_COST if grinding else BOOST_COST
+	if in_boost and not _boost_was and bail_t <= 0.0 and flow >= cost and (grounded or grinding):
+		flow -= cost
+		var spd := speed()
+		if boost_t > -CHAIN_WIN and spd >= BOOST_SPEED * sk * 0.95:   # BOOST CHAIN
+			boost_chain += 1
+			boost_cap = clampf(spd * CHAIN_K, BOOST_SPEED * sk, CHAIN_MAX * sk)
+		else:
+			boost_chain = 0
+			boost_cap = BOOST_SPEED * sk
+		grind_dashed = grinding
 		boost_t = BOOST_TIME
 		boosted.emit()
 	_boost_was = in_boost
@@ -388,7 +405,7 @@ func _ground(dt: float) -> void:
 	spd = v.length()
 	if spd > 0.0:
 		v = v.normalized() * maxf(0.0, spd - (ROLL_DRAG + AIR_DRAG / wk * spd * spd) * dt)
-	if boost_t > 0.0 and v.dot(roll_dir) < BOOST_SPEED * sk:   # FLOW dash
+	if boost_t > 0.0 and v.dot(roll_dir) < boost_cap:   # FLOW dash (a chain raises the cap)
 		v += roll_dir * BOOST_DASH * dt
 	for pad in pads:                              # boost pads
 		if (pad.aabb as AABB).has_point(global_position):
@@ -627,6 +644,8 @@ func _grind(dt: float) -> void:
 	flow = minf(FLOW_MAX, flow + GRIND_FLOW * dt)
 	var travel := _line_travel()
 	_g_speed += -G * travel.y * dt - GRIND_FRICTION * dt
+	if boost_t > 0.0 and _g_speed < boost_cap:       # GRIND DASH: along the line only
+		_g_speed += BOOST_DASH * dt
 	var hard := 1.0 if grind_kind == "50-50" else BAL_SLIDE_K
 	var wob := sin(grind_time * 3.1) + 0.6 * sin(grind_time * 7.3 + 1.0)
 	balance_v += (balance * BAL_K * hard + wob * BAL_WOBBLE * hard - in_turn * BAL_CTRL) * dt
@@ -876,7 +895,7 @@ func _bail(vt: Vector3) -> void:
 	bail_t = BAIL_TIME
 	_grind_rp = 0.0
 	flow *= 0.5
-	boost_t = 0.0
+	boost_t = -9.0
 	dash_charge = 0.0
 	velocity = vt * 0.4
 	grounded = false
