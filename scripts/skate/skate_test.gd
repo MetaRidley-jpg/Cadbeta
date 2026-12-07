@@ -215,7 +215,7 @@ func _build_hud() -> void:
 	add_child(_touch)
 	if not touch_on:
 		var help := Label.new()
-		help.text = "W PUSH  S BRAKE (HOLD = DASH)  A D TURN  SPACE OLLIE  SHIFT BOOST  R RESET  1-6 SPOTS  T %s" % ("PARK" if _track else "TRACK")
+		help.text = "W PUSH  S BRAKE/DASH  A D TURN  AIR: W S FLIP  SPACE OLLIE  SHIFT BOOST  R RESET  T %s" % ("PARK" if _track else "TRACK")
 		help.add_theme_font_override("font", DfPix.font())
 		help.add_theme_font_size_override("font_size", DfPix.size(54))
 		help.add_theme_color_override("font_color", Color(1, 1, 1, 0.75))
@@ -366,6 +366,14 @@ func _demo_inputs(dt: float) -> Vector3:
 		var lz := (SkatePark.KICKER.z - SkatePark.KICKER_L) * wk + 0.27 + board.speed() * 0.03
 		var dpush := 1.0 if t < 0.8 else (-1.0 if t < 1.75 else 0.0)   # then a lip pop off the kicker
 		return Vector3(dpush, 0, 1.0 if t > 1.8 and board.global_position.z > lz and _demo_lands == 0 else 0.0)
+	if _demo_kind == "flip":                        # flips: a lip pop + BACKFLIP, then a lip pop + FRONTFLIP
+		var flz := (SkatePark.KICKER.z - SkatePark.KICKER_L) * wk + 0.27 + board.speed() * 0.03
+		if not board.grounded:
+			var fdir := -1.0 if _demo_lands == 0 else 1.0
+			return Vector3(fdir if board.air_time > 0.1 and absf(board.air_flip) < TAU - 0.3 else 0.0, 0, 0)
+		if _demo_lands == 1 and t > _demo_land_t + 1.0:   # come back round to the kicker: hold the dash
+			return Vector3(0, 0, 0)
+		return Vector3(1.0 if t < 2.2 * sk else 0.0, 0, 1.0 if t > 1.0 * sk and _demo_lands == 0 and board.global_position.z > flz else 0.0)
 	# pass 4: release AT the kicker lip (a PERFECT lip pop), a 360, then a FLOW boost.
 	var lip_z := (SkatePark.KICKER.z - SkatePark.KICKER_L) * wk + 0.27 + board.speed() * 0.03
 	var push := 1.0 if t < 2.2 * sk or (_demo_lands >= 1 and t < _demo_land_t + 5.0 * sk) else 0.0
@@ -434,7 +442,7 @@ func _process(dt: float) -> void:
 	elif board.grinding:
 		state = board.grind_kind
 	elif not board.grounded:
-		state = "FAST FALL" if board.fast_falling else ("VERT AIR" if board.vert_air else "AIR")
+		state = "FLIP" if board.flipping else ("FAST FALL" if board.fast_falling else ("VERT AIR" if board.vert_air else "AIR"))
 	elif board.dash_charge > 0.0:
 		state = "CHARGE %d%%" % roundi(board.dash_charge * 100.0)
 	elif board.pumping:
@@ -497,10 +505,7 @@ func _on_landed(clean: bool, info: Dictionary) -> void:
 		_dust.restart()
 	if not clean or info.air < 0.35:
 		return
-	var s := ""
-	if info.spin >= 180:
-		s += "%d " % info.spin
-	s += "VERT AIR" if info.vert else "AIR"
+	var s := SkateScore.trick_name(info, wk)
 	var col: Color = RANK_COL.get(info.rank, Color(1, 0.92, 0.35))
 	_popup("%s RANK\n%s  %s\n%.1fS  %.1fM" % [info.rank, s, info.grade, info.air, info.height], col)
 

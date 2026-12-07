@@ -896,6 +896,11 @@ T (2026-12-07): "You failed last night, continue"
 T (2026-12-07): "MP4 demos"
 - 4 demos, 12 s, 1280x720 30 fps H.264 + AAC: START, RAILS, MEGA, BIG PIPE (`build/mp4/`, not committed). Frames checked at 6 s. Recipe in `docs/skate-test.md`.
 
+## Skate flips (2026-12-07)
+T (2026-12-07): "i cant front or back flip"
+- Flips were never built (spins only). Now: in the air, push = FRONTFLIP, brake while rising = BACKFLIP (brake falling = FAST FALL). A fresh press only: a stick held from the ground never flips. Rank + score pay per flip. Demo `--skdemo=flip`.
+- Tests: skate 130 -> 136. All 10 suites pass. Frames checked: mid-flip (deck over the head, HUD "FLIP"), landing "X RANK BACKFLIP PERFECT 3.1S 13.0M".
+
 ## Skate track K 3 + Riders study (2026-12-07)
 T (2026-12-07): "Faster" (chose "Track K 3 (faster + bigger)") + "Look at riders thoroughly"
 - Track world scale 2 -> 3 (`SkateTrack.K`): speeds x1.73, airs x3 high. Kickers, rails, door wings and the sky pad scale with K.

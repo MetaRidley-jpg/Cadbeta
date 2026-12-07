@@ -213,11 +213,22 @@ Source: the Riders TE decompilation (`src/tweaks/player`, `src/tweaks/stage`, `s
 
 Read: Riders keeps speed earned. It almost never SETS speed down to a fixed value; it sets a floor and adds on top. Our pads and BOOST still SET to a floor, so at K 3 they go dead for a fast rider. Items 1-4 fix that, each under 1 h.
 
+## Flips (2026-12-07)
+T (2026-12-07): "i cant front or back flip"
+Flips did not exist: the air had only flat spins. Now (our own rules):
+- In the air: PUSH (W / stick up) = FRONTFLIP, BRAKE (S / stick down) = BACKFLIP. Hold to turn (`FLIP_RATE` 6 rad/s x RUSH = about 1 s a flip). Let go within `FLIP_SNAP` 0.6 rad of a whole flip and the deck levels out for the landing. Let go upside down = bail.
+- **A fresh press only:** push or brake HELD from the ground into the air does NOT flip (`_flip_block`). Without this, every rider who holds W off a kicker front-flipped by accident.
+- **BACKFLIP vs FAST FALL:** a brake press while rising (vy > -`FLIP_VY` 1 m/s x sqrt K) = back flip; a press on the way down = FAST FALL. Brake held from the ground = FAST FALL (as before). Once a flip starts, that air never fast falls.
+- Score: `RP_FLIP` 1.5 rank points a flip (a 180 = 0.5), `FLIP_PTS` 300. Names: BACKFLIP, FRONTFLIP, DOUBLE / TRIPLE ..., 360 BACKFLIP, VERT BACKFLIP. HUD state FLIP.
+- Demo `--skdemo=flip`: PERFECT lip pop + BACKFLIP = X RANK, 13 m, 3.1 s (park K 2).
+- Measured (k=1 kicker): back flip and front flip land clean (1.33 s air); a half flip bails; push held off the kicker = no flip. A fast fall pressed on the way down now cuts a flat ollie 1.08 -> 0.93 s (held from the ground: 0.40 s).
+
+## The park (`scripts/skate/skate_park.gd`, `SkatePark`)
 The layout below is the 1x layout. The game builds it at K = 2 (pass 6): multiply positions by 2.
 CSG shapes with collision; each ramp = a 2D side profile pushed out sideways (`_ramp`, `_kicker`, `_quarter`).
 Start (0, 0, 0) facing north (-Z). Kicker (z -20), small kicker (x 12, z -60), GAP (x -14: launch ramp 1.6 m, 4 m gap, landing deck + down ramp), BANK / funbox (x -35), HALF PIPE (x 30, runs along X), quarter pipes at both ends (z -110, z +20). Quarter pipes: radius 3.4 m, 86 deg at the top.
 
-## Tests: `bash tools/run_tests.sh skate` (130 checks, ~12 s, in the CI gate)
+## Tests: `bash tools/run_tests.sh skate` (136 checks, ~12 s, in the CI gate)
 Track pass adds (track lanes each on their own physics layer): HIGH ROAD reached + stays on the road; LOW ROAD passes DOOR 2 riding with the spin; the hub = DOOR SLAM; the pad crests the SKY DECK; no hops on any track ride without ollies; RUSH makes later 180s faster; CATCH saves a 90-degree landing, a 0.35 s early tap does not; a bail keeps half the RUSH. Jitter audit: 8 seeds, 121 / 121 each (before the no-hop check).
 Pass 6 adds: a full charge dashes to DASH_HI; a brake tap does not dash; the dash at k=2 is x1.41; SCALE TWINS (flat ollie, kicker, quarter pipe at k=2): height x2 and air x1.41 (+-12 %), clean landing. Jitter audit: 8 seeds, 108 / 108 each.
 Pass 5 adds: a soft brake in the air does not fast fall; a full-rail grind exit lands rank A or better. Margin audit: `godot --headless --path . res://tests/skate_test.tscn -- --fresh --skjitter=SEED`.

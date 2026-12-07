@@ -17,6 +17,7 @@ const MIN_AIR := 0.35           # shorter airs are not tricks
 const AIR_PTS := 100.0          # per second of air
 const HEIGHT_PTS := 60.0        # per metre of height
 const SPIN_PTS := 150           # per 180
+const FLIP_PTS := 300.0         # per whole flip
 const RANK_K := 0.15            # pass 4: trick points x (1 + RANK_K x rank index); C = x1, X = x1.9
 const GRIND_DIST_PTS := 25.0    # per metre of grind
 const GRIND_TIME_PTS := 50.0    # per second of grind
@@ -75,6 +76,10 @@ static func trick_name(info: Dictionary, k := 1.0) -> String:
 	var name := ""
 	if info.spin >= 180:
 		name = "%d " % info.spin
+	var fl: int = info.get("flip", 0)
+	if fl != 0:
+		name += ["", "", "DOUBLE ", "TRIPLE "][mini(absi(fl), 3)] + ("FRONTFLIP" if fl > 0 else "BACKFLIP")
+		return ("VERT " if info.vert else "") + name
 	if info.vert:
 		name += "VERT AIR"
 	elif info.height >= BIG_AIR_M * k:
@@ -86,7 +91,7 @@ static func trick_name(info: Dictionary, k := 1.0) -> String:
 func _on_landed(clean: bool, info: Dictionary) -> void:
 	if not clean or info.air < MIN_AIR:
 		return
-	var pts: float = info.air * AIR_PTS + maxf(info.height, 0.0) * HEIGHT_PTS + int(info.spin / 180) * SPIN_PTS
+	var pts: float = info.air * AIR_PTS + maxf(info.height, 0.0) * HEIGHT_PTS + int(info.spin / 180) * SPIN_PTS + absi(info.get("flip", 0)) * FLIP_PTS
 	pts *= 1.0 + RANK_K * SkateBoard.RANKS.find(info.get("rank", "C"))
 	_add(trick_name(info, wk), int(pts))
 	_ground_t = 0.0

@@ -112,6 +112,13 @@ const BAL_SLIDE_K := 1.4        # BOARDSLIDE / FEEBLE: balance this much harder
 const BOOST_ACCEL := 30.0       # boost pad push (m/s²)
 const FALL_K := 1.2             # gravity multiplier on the way down
 const SPIN_RATE := 7.0          # air spin (rad/s) = 400 deg/s
+# FLIPS (T 2026-12-07: "i cant front or back flip"): in the air, push (W / stick up) = FRONT FLIP,
+# brake (S / stick down) on the way UP = BACK FLIP. Brake on the way DOWN is still FAST FALL.
+const FLIP_RATE := 6.0          # flip pitch rate (rad/s, x trick_k): one flip = 1.05 s
+const FLIP_IN := 0.7            # stick past this = flip input
+const FLIP_VY := 1.0            # a brake press starts a back flip only while vy > -this (x sk); later = FAST FALL
+const FLIP_SNAP := 0.6          # input let go within this of a whole flip (rad): the deck levels out
+const RP_FLIP := 1.5            # rank points per whole flip (a 180 is 0.5)
 const AIR_LEVEL_RATE := 4.0     # how fast the deck levels to the ground below in the air (1/s)
 const VERT_NY := 0.45           # take off from a wall steeper than this (n.y) = vert air
 const VERT_DRIFT := 0.4         # vert air: drift out of the wall (m/s), off the coping
@@ -197,6 +204,10 @@ var charge := 0.0
 var vert_air := false
 var air_time := 0.0
 var air_spin := 0.0             # signed, radians
+var air_flip := 0.0             # signed, radians: + = front flip, - = back flip
+var flipping := false           # a flip started in this air (brake then flips, never fast falls)
+var _flip_dir := 0.0            # the flip the held stick drives (0 = none)
+var _flip_block := false        # push / brake held from the ground: let go first (no flip by accident)
 var air_peak := 0.0
 var bail_t := 0.0
 var squash := 1.0
@@ -270,6 +281,8 @@ func place(pos: Vector3, facing: Vector3, speed := 0.0) -> void:
 	charge = 0.0
 	air_time = 0.0
 	air_spin = 0.0
+	air_flip = 0.0
+	flipping = false
 	_no_snap = 0.0
 	_takeoff_y = pos.y
 	air_peak = pos.y
@@ -482,7 +495,7 @@ static func rank_of(info: Dictionary, kk := 1.0) -> int:
 		return 0
 	var pts: float = info.air * RP_AIR / sqrt(kk) + maxf(info.height, 0.0) * RP_HEIGHT / kk + int(info.spin / 180) * RP_SPIN \
 		+ info.get("lip", 0.0) * RP_LIP + (RP_PERFECT if info.grade == "PERFECT" else 0.0) \
-		+ info.get("grind", 0.0)
+		+ info.get("grind", 0.0) + absi(info.get("flip", 0)) * RP_FLIP
 	var r := 0
 	for i in RANKS.size():
 		if pts >= RANK_AT[i]:
@@ -495,6 +508,10 @@ func _take_off() -> void:
 	_no_snap = POP_NO_SNAP
 	air_time = 0.0
 	air_spin = 0.0
+	air_flip = 0.0
+	flipping = false
+	_flip_dir = 0.0
+	_flip_block = absf(in_push) >= FLIP_IN
 	lip_q = 0.0
 	_takeoff_y = global_position.y
 	air_peak = _takeoff_y
@@ -524,7 +541,23 @@ func _air(dt: float) -> void:
 	elif vy < 0.0:
 		k = FALL_K
 	velocity.y -= G * k * dt
-	fast_falling = in_push <= -FAST_FALL_IN and not vert_air   # hard brake in the air = fast fall
+	var raw := 0.0
+	if in_push >= FLIP_IN:
+		raw = 1.0
+	elif in_push <= -FLIP_IN:
+		raw = -1.0
+	if raw == 0.0:
+		_flip_dir = 0.0
+		_flip_block = false
+	elif _flip_dir == 0.0 and not _flip_block and (raw > 0.0 or flipping or velocity.y > -FLIP_VY * sk):
+		_flip_dir = raw                           # a FRESH press in the air starts (or goes on with) a flip
+	var flip_in := _flip_dir if raw == _flip_dir else 0.0
+	if flip_in != 0.0:
+		flipping = true
+		var fa := flip_in * FLIP_RATE * trick_k * dt
+		board = board.rotated(board.x.normalized(), -fa).orthonormalized()   # -x turn = nose down
+		air_flip += fa
+	fast_falling = in_push <= -FAST_FALL_IN and not vert_air and not flipping   # hard brake on the way down
 	if fast_falling:
 		velocity.y -= FAST_FALL * dt
 	velocity -= velocity * velocity.length() * AIR_DRAG / wk * dt
@@ -537,10 +570,12 @@ func _air(dt: float) -> void:
 			var h := Vector3(velocity.x, 0.0, velocity.z).rotated(Vector3.UP, c)   # against the landing
 			velocity = Vector3(h.x, velocity.y, h.z)
 			board = board.rotated(Vector3.UP, c).orthonormalized()
+	var level := flip_in == 0.0 and absf(air_flip - roundf(air_flip / TAU) * TAU) < FLIP_SNAP   # mid-flip: no levelling
 	if not vert_air:
-		board = _align(board, _ground_below(), minf(1.0, AIR_LEVEL_RATE * dt))
+		if level:
+			board = _align(board, _ground_below(), minf(1.0, AIR_LEVEL_RATE * dt))
 		_grind_assist(dt)
-	else:                                         # match the wall you will land on (lower = less steep)
+	elif level:                                   # match the wall you will land on (lower = less steep)
 		board = _align(board, _wall_beside(), minf(1.0, VERT_ALIGN_RATE * dt))
 	air_peak = maxf(air_peak, global_position.y)
 	_coyote -= dt
@@ -848,6 +883,7 @@ func _land(pre_v: Vector3, fn: Vector3) -> void:
 		"air": air_time,
 		"height": air_peak - _takeoff_y,
 		"spin": int(roundf(absf(rad_to_deg(air_spin)) / 180.0)) * 180,
+		"flip": int(roundf(air_flip / TAU)),
 		"vert": vert_air,
 		"impact": -pre_v.dot(fn),
 		"grade": grade,

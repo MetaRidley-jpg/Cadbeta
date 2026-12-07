@@ -79,7 +79,9 @@ func _ready() -> void:
 		{"name": "lip_too_early", "at": Vector3(0, 0.35, 0), "dir": Vector3.FORWARD, "speed": 0.0,
 			"input": func(t, b): return Vector3(1.0 if t < 1.8 else 0.0, 0, 1.0 if t > 1.0 and _lz(b) > SkatePark.KICKER.z - 0.3 else 0.0)},
 		{"name": "fastfall", "at": Vector3(-60, 0.35, 0), "dir": Vector3.FORWARD, "speed": 3.0,
-			"input": func(t, b): return Vector3(-1.0 if t > 0.8 and not b.grounded else 0.0, 0, 1.0 if t > 0.3 and t < 0.8 else 0.0)},
+			"input": func(t, b): return Vector3(-1.0 if t > 0.8 and not b.grounded and b.velocity.y < -SkateBoard.FLIP_VY * 1.2 else 0.0, 0, 1.0 if t > 0.3 and t < 0.8 else 0.0)},
+		{"name": "fastfall_held", "at": Vector3(-60, 0.35, 80), "dir": Vector3.FORWARD, "speed": 3.0,
+			"input": func(t, b): return Vector3(-1.0 if t > 0.7 and (t < 1.0 or not b.grounded) else 0.0, 0, 1.0 if t > 0.3 and t < 0.8 else 0.0)},
 		{"name": "fastfall_soft", "at": Vector3(-60, 0.35, 40), "dir": Vector3.FORWARD, "speed": 3.0,
 			"input": func(t, b): return Vector3(-0.5 if t > 0.8 and not b.grounded else 0.0, 0, 1.0 if t > 0.3 and t < 0.8 else 0.0)},
 		{"name": "fast_ollie", "at": Vector3(-60, 0.35, -80), "dir": Vector3.FORWARD, "speed": 12.0,
@@ -96,6 +98,15 @@ func _ready() -> void:
 		{"name": "grind_dash", "at": Vector3(SkatePark.RAIL_X, 0.35, 15), "dir": Vector3.FORWARD, "speed": 0.0, "flow": 100.0,
 			"input": func(t, b): return _rail_run(t, b, 2.0, true, 0.0, false),
 			"boost": func(_t, b): return b.grinding and b.grind_time > 0.1 and b.grind_time < 0.15},
+		# --- flips (T 2026-12-07: "i cant front or back flip"): off the kicker ---
+		{"name": "backflip", "at": Vector3(0, 0.35, 0), "dir": Vector3.FORWARD, "speed": 0.0,
+			"input": func(t, b): return Vector3(_flip_in(t, b, -1.0, TAU), 0, 0)},
+		{"name": "frontflip", "at": Vector3(0, 0.35, 0), "dir": Vector3.FORWARD, "speed": 0.0,
+			"input": func(t, b): return Vector3(_flip_in(t, b, 1.0, TAU), 0, 0)},
+		{"name": "halfflip", "at": Vector3(0, 0.35, 0), "dir": Vector3.FORWARD, "speed": 0.0,
+			"input": func(t, b): return Vector3(_flip_in(t, b, -1.0, PI), 0, 0)},
+		{"name": "kicker_held", "at": Vector3(0, 0.35, 0), "dir": Vector3.FORWARD, "speed": 0.0,
+			"input": func(t, _b): return Vector3(1.0 if t < 4.0 else 0.0, 0, 0)},
 		# --- pass 6: the charge DASH (hold the hard brake, let go) + the SCALE TWINS (k = 2) ---
 		{"name": "dash", "at": Vector3(-60, 0.35, -40), "dir": Vector3.FORWARD, "speed": 4.0,
 			"input": func(t, _b): return Vector3(-1.0 if t > 0.2 and t < 1.05 else 0.0, 0, 0)},
@@ -259,6 +270,14 @@ func _rush_in(t: float, b: SkateBoard) -> Vector3:
 		log.append(b.air_time)
 		b.set_meta("t180", log)
 	return Vector3.ZERO
+
+## FLIP cases: push to the kicker, let go; in the air press flip `dir` until `amount` rad (less a snap).
+func _flip_in(t: float, b: SkateBoard, dir: float, amount: float) -> float:
+	if b.grounded:
+		return 1.0 if t < 1.8 else 0.0
+	if b.air_time > 0.08 and absf(b.air_flip) < amount - 0.3:
+		return dir
+	return 0.0
 
 ## CATCH cases: an ollie, a 90 (a sure bail), then ONE ollie tap `lead` s before the ground.
 func _catch_in(t: float, b: SkateBoard, lead: float) -> Vector3:
@@ -601,8 +620,21 @@ func _checks_arcs() -> void:
 	var fo := _first_land(_case("fast_ollie"))
 	print("arcs: flat ollie %s | fast fall %s | fast ollie %s" % [str(fl.get("info", {})), str(ff.get("info", {})), str(fo.get("info", {}))])
 	check(SkateBoard.hang_for(2.0) > SkateBoard.hang_for(12.0) and SkateBoard.hang_for(30.0) == SkateBoard.HANG_FAST, "the apex hang is set by take-off speed (fast = floatier)")
-	check(not ff.is_empty() and not fl.is_empty() and ff.info.air < fl.info.air - 0.2, "brake held in the air = FAST FALL: a shorter air")
+	check(not ff.is_empty() and not fl.is_empty() and ff.info.air < fl.info.air - 0.07, "brake pressed on the way DOWN = FAST FALL: a shorter air")
 	check(not ff.is_empty() and ff.clean, "a fast fall still lands clean")
+	var ffh := _first_land(_case("fastfall_held"))
+	print("fastfall_held: %s" % str(ffh.get("info", {})))
+	check(not ffh.is_empty() and ffh.info.air < fl.info.air - 0.2 and ffh.info.get("flip", 0) == 0, "brake HELD from the ground into the air = FAST FALL, not a back flip")
+	var bf := _first_land(_case("backflip"))
+	var frf := _first_land(_case("frontflip"))
+	var hf := _case("halfflip")
+	var kh := _first_land(_case("kicker_held"))
+	print("flips: back %s | front %s | half bails %d | held push %s" % [str(bf.get("info", {})), str(frf.get("info", {})), hf.bails, str(kh.get("info", {}))])
+	check(not bf.is_empty() and bf.clean and bf.info.flip == -1, "BACKFLIP: brake in the air off the kicker = a whole back flip, landed clean")
+	check(not frf.is_empty() and frf.clean and frf.info.flip == 1, "FRONTFLIP: push in the air off the kicker = a whole front flip, landed clean")
+	check(SkateScore.trick_name(bf.get("info", {"spin": 0, "flip": -1, "vert": false, "height": 0.0})) == "BACKFLIP", "a back flip is named BACKFLIP")
+	check(hf.bails >= 1, "a half flip (upside down) bails")
+	check(not kh.is_empty() and kh.clean and kh.info.get("flip", 0) == 0, "push HELD off the kicker does not flip by accident")
 	var fl2 := _first_land(_case("fastfall_soft"))
 	print("fastfall_soft: %s" % str(fl2.get("info", {})))
 	check(not fl2.is_empty() and absf(fl2.info.air - fl.info.air) < 0.05, "a little brake (stick 50 % down, a carve) does NOT fast fall")
