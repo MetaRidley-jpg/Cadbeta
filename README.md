@@ -522,7 +522,7 @@ T: "Can rings be made of the same shape as prisms and same effect but yellow" + 
 ### Arcade montage (2026-12-06)
 T: "More 3d and a title screen demo that shows 2-3 second demos in many scenes like an arcade screen". The title shows the logo over one demo, then 8 fast clips (2-3 s each, a caption per scene), then the board, round and round through 18 scenes. Cuts are fast because the title world's map is cached. `docs/shell.md`.
 ### Cinematic title shots (2026-12-07)
-T: "Use cinematic shots for everything in the video also". Every title clip and the logo demo now fly a film-style camera (side, front, fly-past, low, chase, orbit, overhead, a two-shot with the boss). The logo demo keeps the jet under the logo. The ASTEROID clip now shows the rock hit the island. `docs/shell.md`.
+T: "Use cinematic shots for everything in the video also". Every title clip and the logo demo now fly a film-style camera (side, front, fly-past, low, chase, orbit, overhead, a two-shot with the boss). The logo demo keeps the jet under the logo. The ASTEROID clip now shows the rock hit the island. `docs/shell.md`. T: "A few wider shots it's almost there": 5 clips (volcano, islands, cloud river, immelmann, sky isles) now use a WIDE shot: high, far, the jet small in a big scene.
 
 ## Skate physics test (2026-12-05)
 T (2026-12-05): "Build a skate game physic test with a capsule character for now, ramps jumps, should be slightly exaggerated"

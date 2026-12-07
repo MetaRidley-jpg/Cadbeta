@@ -47,19 +47,19 @@ const MONTAGE := [
 	{"d": "rings_corkscrew", "at": 1.5, "t": 2.2, "cam": "into_frame", "n": "RING COURSE"},
 	{"d": "queen_attack", "at": 4.0, "cam": "two", "side": -1.0, "n": "THE QUEEN"},
 	{"seg": 0, "at": 12.0, "cam": "low", "n": "LAVA TUBES"},
-	{"d": "volcano", "at": 3.0, "cam": "side", "n": "THE VOLCANO WAKES"},
+	{"d": "volcano", "at": 3.0, "cam": "wide", "n": "THE VOLCANO WAKES"},
 	{"d": "lockon", "at": 4.0, "cam": "chase", "n": "LOCK-ON"},
-	{"d": "beach", "at": 2.0, "cam": "orbit", "n": "ISLANDS"},
+	{"d": "beach", "at": 2.0, "cam": "wide", "side": -1.0, "n": "ISLANDS"},
 	{"d": "mill", "at": 10.0, "cam": "two", "n": "THE MILLSTONE"},
 	{"seg": 1, "at": 12.0, "cam": "side", "side": -1.0, "n": "DEEP SPACE"},
 	{"d": "kami", "at": 2.0, "cam": "into_frame", "side": -1.0, "n": "KAMIKAZE"},
 	{"d": "koi", "at": 1.5, "cam": "two", "side": -1.0, "n": "SKY KOI"},   # (later than ~5 s the jet climbs over the 300 m ceiling: a white sky)
-	{"seg": 2, "at": 10.0, "cam": "side", "n": "CLOUD RIVER"},
+	{"seg": 2, "at": 10.0, "cam": "wide", "n": "CLOUD RIVER"},
 	{"d": "asteroid", "at": 5.0, "cam": "two", "side": -1.0, "n": "ASTEROID"},
 	{"d": "boss", "at": 19.0, "cam": "two", "n": "THE GUNSHIP"},
 	{"seg": 3, "at": 12.0, "cam": "front", "side": -1.0, "n": "SKYLINE"},
-	{"d": "immelmann", "at": 1.0, "cam": "side", "n": "IMMELMANN"},
-	{"d": "sky", "at": 2.0, "cam": "into_frame", "n": "SKY ISLES"},
+	{"d": "immelmann", "at": 1.0, "cam": "wide", "n": "IMMELMANN"},
+	{"d": "sky", "at": 2.0, "cam": "wide", "side": -1.0, "n": "SKY ISLES"},
 ]
 ## The LOGO demo flies a slow shot too (T: "cinematic shots for everything in the video").
 const LOGO_SHOTS := ["orbit", "side", "front", "low"]

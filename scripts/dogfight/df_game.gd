@@ -5384,7 +5384,9 @@ const ATTRACT_SEED := 5
 ## (DfReplay._shot_cam: side, front, chase, into_frame, low, overhead, orbit), framed each
 ## tick round the jet. "two" = a two-shot: the jet in front, the boss / dragon / Queen / mill
 ## behind it. The camera's heading follows the jet SMOOTHED (CINE_TURN), so loops do not whip it.
-const CINE_SHOTS := ["side", "front", "into_frame", "low", "chase", "orbit", "overhead", "two"]
+const CINE_SHOTS := ["side", "front", "into_frame", "low", "chase", "orbit", "overhead", "two", "wide"]
+const CINE_WIDE := 110.0                     # m: the WIDE shot (T: "A few wider shots"): the jet small, the scene big
+const CINE_WIDE_RAIL := 64.0
 const CINE_D := 32.0                         # m: framing distance (a 9 m jet ~1/5 of the frame)
 const CINE_D_RAIL := 24.0                    # m: inside a segment (the walls are close)
 const CINE_MIN := 30.0                       # m: no shot comes nearer: < ~28 m the jet sprite hits DfRender's near clip (k > 6) and VANISHES
@@ -5465,6 +5467,17 @@ func _cine_camera(dt: float) -> void:
 			cam = p + Vector3.UP * d * lerpf(2.6, 2.0, u) - flat * d * 0.3
 			up = flat
 			fov = 60.0
+		"wide":        # high and far, a wide lens: the jet low in the frame, the scene (or the boss) round it
+			var dw := CINE_WIDE_RAIL if rail_on else CINE_WIDE
+			cam = p - flat * dw * lerpf(0.5, 0.35, u) + right * dw * 0.8 * sg + Vector3.UP * dw * 0.42
+			look = p + flat * dw * 0.45 if subj == Vector3.INF else p.lerp(subj, 0.5)
+			fov = 70.0
+			var dpw := (p - cam).normalized()    # the jet stays inside 60 % of the half-frame
+			var dlw := (look - cam).normalized()
+			var ang_w := dpw.angle_to(dlw)
+			var max_w := deg_to_rad(fov * 0.5 * 0.6)
+			if ang_w > max_w:
+				look = cam + dpw.slerp(dlw, max_w / ang_w) * cam.distance_to(p)
 		"two":         # the jet in front, the boss behind it (no boss: a high side shot)
 			if subj != Vector3.INF:
 				var dir := subj - p

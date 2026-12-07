@@ -121,6 +121,11 @@ T (2026-12-07): "Use cinematic shots for everything in the video also".
 - Tests: shell_test 155 -> 159 (every clip is a cine shot with the jet on screen and not near-clipped, every demo clip skips to its `at`, the ASTEROID clip has the rock, `attract_run` clears the shot). Each check was run once against the old code: it fails there.
 - Video: `build/cine_montage.mp4` (52 s: 8 clips, the board, the logo demo, 8 more clips).
 
+### Wide shots (2026-12-07)
+T (2026-12-07): "A few wider shots it's almost there".
+- New shot `wide`: high and far (`CINE_WIDE` 110 m, `CINE_WIDE_RAIL` 64 m in a segment), a 70 deg lens, looking ahead of the jet (or between the jet and the boss). The jet sits small and low; the scene fills the frame. The jet stays inside 60 % of the half-frame.
+- 5 of 18 clips are wide: THE VOLCANO WAKES, ISLANDS, CLOUD RIVER, IMMELMANN (the whole loop trail reads), SKY ISLES. Video `build/cine_montage_wide.mp4`.
+
 ### Risks (hostile audit)
 - The near clip is a renderer rule, the cine distance is a camera rule. Change `m_per_px` of the jet (new art) and 30 m may again be too near. The test catches it (it calls `near_clipped`), but only at 1 s into each clip.
 - Shots are checked at ONE moment per clip. A shot can still pass through a cloud or a wall later in the clip. The frame sheet is the real check: re-run it after demo or shot changes.

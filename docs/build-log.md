@@ -891,3 +891,9 @@ T (2026-12-07): "Use cinematic shots for everything in the video also"
 - Fixed on frames: the jet vanished in segment shots (sprite near clip at < 28 m: `CINE_MIN` 30 m, `DfRender.near_clipped()`), the `at` skip never ran for ASTEROID + SKY KOI, the ASTEROID clip had no asteroid (wave 1), SKY KOI was a white sky (over the ceiling).
 - Tests: shell_test 155 -> 159; each new check fails on the old code. All 10 suites pass. Video `build/cine_montage.mp4`, frames checked per clip.
 - 1.0: item 10 (title + attract demos). Not pushed (T: "Continue work no push").
+
+## Wide shots in the title video (2026-12-07)
+T (2026-12-07): "A few wider shots it's almost there"
+- New cine shot `wide` (110 m, high, 70 deg lens; 64 m in a segment) on 5 clips: volcano, islands, cloud river, immelmann, sky isles. `docs/shell.md`.
+- All 10 suites pass (the shell checks cover the new shot: jet on screen, not near-clipped). Frames checked per wide clip + the 52 s video.
+- 1.0: item 10. Not pushed (T: "Continue work no push").
