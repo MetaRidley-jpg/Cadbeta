@@ -231,6 +231,15 @@ T (2026-12-07): "Higher and wider more exaggerated" + "It should be a big gap yo
 - **Measured (tests):** a pop at 15 / 30 / 36 m/s peaks 25.6 m and lands on the deck clean. No pop at 15 / 22 m/s peaks 3.0-3.4 m, under the deck. The 18 m ledge drop at 28 m/s lands clean on the road past the dent (`deck_drop` case).
 - Demo `--skdemo=deck`: LAUNCH! + DOUBLE BACKFLIP = X RANK PERFECT, 2.8 s, 22.6 m; then a late pop off the ledge + FRONTFLIP.
 
+## The camera: close in, FOV out with speed (2026-12-07)
+T (2026-12-07): "More stylized close in camera with fov coming out when you speed up"
+- **Close and over the head:** `CAM_BACK` 3.6 m (was 5.2), `CAM_UP` 2.0 m. It looks `CAM_LEAD` 2.5 m (+3 m at speed) AHEAD of the rider, so the rider sits in the lower third and the road ahead stays open. In the air the lead drops to 1 m (big airs and flips stay in frame).
+- **The FOV opens with speed:** `FOV_SLOW` 56 -> `FOV_FAST` 100 (vertical; about 127 deg across at 16:9) over `CAM_SPEED_LO` 6 .. `CAM_SPEED_HI` 25 m/s (x sqrt K; 25 = the top of a boost chain). It opens fast and closes slow.
+- **Half a dolly zoom:** at speed the camera comes 0.9 m CLOSER while the FOV widens. The rider keeps its size and the world stretches.
+- **The punch:** BOOST, LAUNCH (and a DASH, x its charge) kick the FOV +12 deg, easing out.
+- **No lag at speed:** the camera carries along with the rider before it smooths (the old lerp trailed v / 6 m: 6 m at 36 m/s, the opposite of close). The door pull-in ray now runs from the rider, not the look point.
+- Tests: the FOV rises with speed (56 / 83 / 100 at stand / pump max / chain max); the camera is under 4 m and closer at speed. Skate 143 -> 145.
+
 ## Flips (2026-12-07)
 T (2026-12-07): "i cant front or back flip"
 Flips did not exist: the air had only flat spins. Now (our own rules):

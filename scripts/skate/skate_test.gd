@@ -11,11 +11,22 @@ extends Control
 ## --skat=x,z  --skyaw=DEG (start spot). --skscale=K (park scale, default SkatePark.DEFAULT_K; pass 6).
 
 const SHRINK := 3
-const CAM_BACK := 5.2
-const CAM_UP := 2.1
-const FOV_SLOW := 68.0
-const FOV_FAST := 96.0                          # FOV kick with speed (pass 6: wider, the speed read)
-const CAM_BACK_FAST := 2.6                      # pass 6: the camera trails further at top speed
+# THE CAMERA (T 2026-12-07: "More stylized close in camera with fov coming out when you speed up"):
+# close and low behind the rider, looking a little AHEAD (the rider sits low in the frame). Speed opens
+# the FOV wide and pulls the camera IN a little (half a dolly zoom: the rider keeps its size, the world
+# stretches). BOOST / DASH / LAUNCH punch the FOV. The camera carries along with the rider before it
+# smooths: no lag at speed (a lagging camera trails v / rate m: 6 m at 36 m/s, the opposite of close).
+const CAM_BACK := 3.6                           # m behind at a stand ...
+const CAM_BACK_FAST := -0.9                     # ... this much closer at top speed
+const CAM_UP := 2.0                             # over the rider's head: it looks OVER, the rider sits low in frame
+const CAM_LOOK_UP := 1.1                        # look point over the rider
+const CAM_LEAD := 2.5                           # look point ahead of the rider (m) ...
+const CAM_LEAD_FAST := 3.0                      # ... + this at top speed
+const FOV_SLOW := 56.0
+const FOV_FAST := 100.0                         # the FOV opens with speed (VERTICAL: about 127 deg across at 16:9)
+const FOV_KICK := 12.0                          # BOOST / DASH / LAUNCH: a punch, eases out
+const CAM_SPEED_LO := 6.0                       # speed band (m/s, x sk) for the camera: under = calm ...
+const CAM_SPEED_HI := 25.0                      # ... over = full (SkateBoard.CHAIN_MAX: the top of a boost chain)
 
 var board: SkateBoard
 var cam: Camera3D
@@ -31,6 +42,9 @@ var _start_dir := Vector3.FORWARD
 var _shake := 0.0
 var _dust: CPUParticles3D
 var _cam_target := Vector3.ZERO
+var _cam_prev_p := Vector3.ZERO                  # the rider last frame: the camera carries along first
+var _fov_kick := 0.0
+var _cam_lead := CAM_LEAD
 var _demo_kind := ""
 var layout: Dictionary
 var score := SkateScore.new()
@@ -105,6 +119,9 @@ func _ready() -> void:
 	board.dashed.connect(func(c): _popup("DASH!" if c < 1.0 else "MAX DASH!", Color(1, 0.8, 0.3)))
 	board.door_hit.connect(func(): _popup("DOOR SLAM!", Color(1, 0.35, 0.3)))
 	board.launched.connect(func(): _popup("LAUNCH!", Color(0.75, 0.55, 1)))
+	for sg in [board.boosted, board.launched]:
+		sg.connect(func(): _fov_kick = FOV_KICK)
+	board.dashed.connect(func(c): _fov_kick = FOV_KICK * c)
 	board.caught.connect(func(): _popup("CAUGHT!", Color(1, 0.85, 0.3)))
 	score.rush_max.connect(func(): _popup("MAX RUSH!", Color(1, 0.5, 0.8)))
 	board.flow = _start_flow
@@ -238,6 +255,7 @@ func _reset() -> void:
 	_cam_dir = hd.normalized() if hd.length() > 0.1 else Vector3(sp.wall_n.x, 0, sp.wall_n.z).normalized()
 	cam.global_position = pos - _cam_dir * CAM_BACK + Vector3.UP * CAM_UP
 	_cam_target = cam.global_position
+	_cam_prev_p = pos
 	cam.look_at(pos + Vector3.UP, Vector3.UP)
 	_demo_t = 0.0
 	_demo_lands = 0
@@ -436,7 +454,9 @@ func _camera(dt: float) -> void:
 		cam.look_at(Vector3(0, 0, 15), Vector3.UP)
 		return
 	var p := board.render_pos()
-	var k := clampf(board.speed() / (SkateBoard.PUMP_MAX * board.sk), 0.0, 1.0)
+	var k := cam_speed_k(board.speed(), board.sk)
+	_cam_target += p - _cam_prev_p                  # carry along (no lag at speed), then smooth
+	_cam_prev_p = p
 	var target := p - _cam_dir * (CAM_BACK + CAM_BACK_FAST * k) + Vector3.UP * CAM_UP
 	if board.vert_air:                              # vert: pull back and up, see the whole air
 		target += (Vector3.UP * 1.5 - _cam_dir * 1.5) * sk
@@ -445,15 +465,27 @@ func _camera(dt: float) -> void:
 	_shake = maxf(0.0, _shake - dt * 2.5)
 	var jolt := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * _shake * _shake * 0.35
 	cam.global_position = _cam_target + jolt
-	var look := p + Vector3.UP * 0.9
+	var lead_to := CAM_LEAD + CAM_LEAD_FAST * k if (board.grounded or board.grinding) else CAM_LEAD * 0.4
+	_cam_lead = lerpf(_cam_lead, lead_to, 1.0 - exp(-3.0 * dt))   # air: look back at the rider (big airs, flips)
+	var look := p + Vector3.UP * CAM_LOOK_UP + _cam_dir * _cam_lead
 	if _track:                                      # K 3 doors are 7.5 m tall: never film the inside of a wing
-		var q := PhysicsRayQueryParameters3D.create(look, cam.global_position, board.collision_mask, [board.get_rid()])
+		var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * CAM_LOOK_UP, cam.global_position, board.collision_mask, [board.get_rid()])
 		var hit := board.get_world_3d().direct_space_state.intersect_ray(q)
 		if not hit.is_empty():
-			cam.global_position = (hit.position as Vector3).lerp(look, 0.15)
+			cam.global_position = (hit.position as Vector3).lerp(p + Vector3.UP * CAM_LOOK_UP, 0.15)
 	if cam.global_position.distance_to(look) > 0.5:
 		cam.look_at(look, Vector3.UP)
-	cam.fov = lerpf(cam.fov, lerpf(FOV_SLOW, FOV_FAST, k * k), 1.0 - exp(-3.0 * dt))
+	_fov_kick *= exp(-3.0 * dt)
+	var fov_to := cam_fov(k) + _fov_kick
+	cam.fov = lerpf(cam.fov, fov_to, 1.0 - exp(-(5.0 if fov_to > cam.fov else 2.0) * dt))   # opens fast, closes slow
+
+## The camera's speed share 0..1 (smooth): CAM_SPEED_LO .. CAM_SPEED_HI x the world speed scale.
+static func cam_speed_k(spd: float, s: float) -> float:
+	return smoothstep(CAM_SPEED_LO * s, CAM_SPEED_HI * s, spd)
+
+## The FOV for a speed share (before the BOOST / DASH / LAUNCH punch).
+static func cam_fov(k: float) -> float:
+	return lerpf(FOV_SLOW, FOV_FAST, k)
 
 func _process(dt: float) -> void:
 	_camera(dt)

@@ -896,6 +896,12 @@ T (2026-12-07): "You failed last night, continue"
 T (2026-12-07): "MP4 demos"
 - 4 demos, 12 s, 1280x720 30 fps H.264 + AAC: START, RAILS, MEGA, BIG PIPE (`build/mp4/`, not committed). Frames checked at 6 s. Recipe in `docs/skate-test.md`.
 
+## Skate: a close-in camera, FOV out with speed (2026-12-07)
+T (2026-12-07): "More stylized close in camera with fov coming out when you speed up"
+- Camera 5.2 -> 3.6 m back, over the head, looking ahead (rider in the lower third). FOV 56 -> 100 with speed, half a dolly zoom (0.9 m closer at speed), +12 deg punch on BOOST / LAUNCH / DASH, no lag at speed (carry-along). `SkateTestScene.cam_speed_k / cam_fov`.
+- First try (3.0 m back, 1.1 m up) put the capsule in the middle of the frame and hid the road: raised over the head + a look-ahead.
+- Tests: skate 145. All 10 suites pass. Frames checked: track ride, LAUNCH! at 186 km/h (wide), the deck at 22 m, DOUBLE BACKFLIP landing, the riders demo (BOOST CHAIN, GRIND DASH).
+
 ## Skate: THE LAUNCH, a big gap onto THE DECK (2026-12-07)
 T (2026-12-07): "Higher and wider more exaggerated" + "It should be a big gap you haven't grasped that yet"
 - A pop at the split ramp's lip = THE LAUNCH: a launch zone sets one big arc at any speed (28 m/s up, 24..28 m/s along). Deck 6.9 -> 18 m high, 16 -> 26 m wide, gap 26 -> 35 m. Peak 25.6 m, about 3 s of air. Ramp 7 -> 9 m wide (outside: the LOW ROAD merges inside).
