@@ -106,6 +106,8 @@ func _ready() -> void:
 			"input": func(t, b): return Vector3(_flip_in(t, b, 1.0, TAU), 0, 0)},
 		{"name": "halfflip", "at": Vector3(0, 0.35, 0), "dir": Vector3.FORWARD, "speed": 0.0,
 			"input": func(t, b): return Vector3(_flip_in(t, b, -1.0, PI), 0, 0)},
+		{"name": "spawn_drop", "at": Vector3(-60, 0.9, -40), "dir": Vector3.FORWARD, "speed": 0.0,
+			"input": func(t, _b): return Vector3(1.0 if t < 1.0 else 0.0, 0, 0)},
 		{"name": "kicker_held", "at": Vector3(0, 0.35, 0), "dir": Vector3.FORWARD, "speed": 0.0,
 			"input": func(t, _b): return Vector3(1.0 if t < 4.0 else 0.0, 0, 0)},
 		# --- pass 6: the charge DASH (hold the hard brake, let go) + the SCALE TWINS (k = 2) ---
@@ -636,6 +638,9 @@ func _checks_arcs() -> void:
 	check(SkateScore.trick_name(bf.get("info", {"spin": 0, "flip": -1, "vert": false, "height": 0.0})) == "BACKFLIP", "a back flip is named BACKFLIP")
 	check(hf.bails >= 1, "a half flip (upside down) bails")
 	check(not kh.is_empty() and kh.clean and kh.info.get("flip", 0) == 0, "push HELD off the kicker does not flip by accident")
+	var sd := _case("spawn_drop")
+	print("spawn_drop: lands %s end z %.1f" % [str(sd.lands.map(func(x): return x.info.get("flip", 0))), _lz(sd.b)])
+	check(sd.lands.all(func(x): return x.info.get("flip", 0) == 0) and _lz(sd.b) < -40.0 - 3.0, "a spawn in the air with push held: no flip, it pushes FORWARD (CI bug 2026-12-07)")
 	var fl2 := _first_land(_case("fastfall_soft"))
 	print("fastfall_soft: %s" % str(fl2.get("info", {})))
 	check(not fl2.is_empty() and absf(fl2.info.air - fl.info.air) < 0.05, "a little brake (stick 50 % down, a carve) does NOT fast fall")

@@ -117,6 +117,7 @@ const SPIN_RATE := 7.0          # air spin (rad/s) = 400 deg/s
 const FLIP_RATE := 6.0          # flip pitch rate (rad/s, x trick_k): one flip = 1.05 s
 const FLIP_IN := 0.7            # stick past this = flip input
 const FLIP_VY := 1.0            # a brake press starts a back flip only while vy > -this (x sk); later = FAST FALL
+const FLIP_MIN_AIR := 0.12      # no flip in the first ticks of an air (a curb, a 5 cm drop, a fresh spawn)
 const FLIP_SNAP := 0.6          # input let go within this of a whole flip (rad): the deck levels out
 const RP_FLIP := 1.5            # rank points per whole flip (a 180 is 0.5)
 const AIR_LEVEL_RATE := 4.0     # how fast the deck levels to the ground below in the air (1/s)
@@ -283,6 +284,8 @@ func place(pos: Vector3, facing: Vector3, speed := 0.0) -> void:
 	air_spin = 0.0
 	air_flip = 0.0
 	flipping = false
+	_flip_dir = 0.0
+	_flip_block = true                      # a stick held at a spawn never flips
 	_no_snap = 0.0
 	_takeoff_y = pos.y
 	air_peak = pos.y
@@ -549,7 +552,7 @@ func _air(dt: float) -> void:
 	if raw == 0.0:
 		_flip_dir = 0.0
 		_flip_block = false
-	elif _flip_dir == 0.0 and not _flip_block and (raw > 0.0 or flipping or velocity.y > -FLIP_VY * sk):
+	elif _flip_dir == 0.0 and not _flip_block and air_time >= FLIP_MIN_AIR and (raw > 0.0 or flipping or velocity.y > -FLIP_VY * sk):
 		_flip_dir = raw                           # a FRESH press in the air starts (or goes on with) a flip
 	var flip_in := _flip_dir if raw == _flip_dir else 0.0
 	if flip_in != 0.0:
