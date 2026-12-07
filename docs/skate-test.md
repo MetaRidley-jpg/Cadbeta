@@ -7,6 +7,7 @@ A separate test scene. It does not touch the dogfight or the tycoon. Code: `scri
 ## Open it
 - PC: `godot --path . res://scenes/skate_test.tscn`, or the main scene with `-- --skate`.
 - Phone (web): https://metaridley-jpg.github.io/Cadbeta/?skate
+- MP4 (T 2026-12-07: "MP4 demos"): write the movie as `.avi` (`--write-movie /tmp/x/f.avi --fixed-fps 30 --quit-after 360`), then `ffmpeg -i f.avi -c:v libx264 -crf 18 -pix_fmt yuv420p -c:a aac -movflags +faststart out.mp4` (H.264 + AAC: plays on iPhone).
 - Recording: `--skate --skdemo` (push, ollie at the kicker lip + 360, then the north quarter pipe). Start spot: `--skat=x,z --skyaw=DEG` (0 = north).
 
 ## Web link

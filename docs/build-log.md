@@ -891,3 +891,7 @@ T (2026-12-07): "You failed last night, continue"
 - The apex hang now uses the ROLLING speed before take-off (was horizontal speed: a steep kicker got a slow hang).
 - The test ends on simulated time (not a wall-clock timer). The workflow's failure log works again (`tail -n 40`; `tail -40` errored on the runner).
 - Main deploy green; `/Cadbeta/skate/` is live.
+
+## Skate MP4 demos (2026-12-07)
+T (2026-12-07): "MP4 demos"
+- 4 demos, 12 s, 1280x720 30 fps H.264 + AAC: START, RAILS, MEGA, BIG PIPE (`build/mp4/`, not committed). Frames checked at 6 s. Recipe in `docs/skate-test.md`.
