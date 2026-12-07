@@ -14,7 +14,7 @@ extends CharacterBody3D
 ##           v² x curvature beats the gravity holding it down. Real physics, and it does not
 ##           depend on how the sphere's contact steps over the corner.
 ##   AIR     arcade gravity: a hang near the apex (float), FALL_K on the way down (snap).
-##           (arc pass) The hang is set at take-off by speed: HANG_SLOW at a stand .. HANG_FAST at
+##           (arc pass) The hang is set at take-off by the rolling speed: HANG_SLOW at a stand .. HANG_FAST at
 ##           FLOAT_SPEED. Fast airs float, slow airs snap. Brake held in the air = FAST FALL.
 ##           Off a steep wall (VERT_NY) = VERT AIR: the speed out of the wall goes, so you fly
 ##           straight up and come back down onto the same ramp.
@@ -157,6 +157,7 @@ var _boost_was := false
 var _lip_wait := 0.0
 var hang_k := HANG_SLOW         # this air's apex gravity multiplier (set at take-off)
 var fast_falling := false
+var _roll_speed := 0.0            # speed along the ground / rail on the last grounded tick
 var auto_step := true           # false: the owner calls step() itself
 
 # --- state ---
@@ -352,6 +353,7 @@ func _ground(dt: float) -> void:
 			if v.dot(pd) < pad.speed:
 				v += pd * BOOST_ACCEL * dt
 	velocity = v
+	_roll_speed = v.length()
 	if in_jump:
 		charge = minf(1.0, charge + dt / CHARGE_TIME)
 	if _lip_wait > 0.0:                           # an early lip release: no lip came in time
@@ -435,8 +437,8 @@ func _take_off() -> void:
 	_takeoff_y = global_position.y
 	air_peak = _takeoff_y
 	vert_air = n.y < VERT_NY and velocity.y > 0.0
-	var hs := Vector3(velocity.x, 0.0, velocity.z).length()
-	hang_k = hang_for(velocity.length() if vert_air else hs)
+	hang_k = hang_for(_roll_speed)              # the ROLLING speed before take-off (not the pop,
+                                              # not only the horizontal part: steep kickers count)
 	if vert_air:                                  # straight up, so you come back down the wall
 		var nh := Vector3(n.x, 0.0, n.z).normalized()
 		velocity -= nh * velocity.dot(nh)
@@ -571,6 +573,7 @@ func _place_on_line() -> void:
 
 func _grind(dt: float) -> void:
 	grind_time += dt
+	_roll_speed = _g_speed
 	flow = minf(FLOW_MAX, flow + GRIND_FLOW * dt)
 	var travel := _line_travel()
 	_g_speed += -G * travel.y * dt - GRIND_FRICTION * dt
