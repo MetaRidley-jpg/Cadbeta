@@ -899,7 +899,8 @@ T (2026-12-07): "MP4 demos"
 ## Skate flips (2026-12-07)
 T (2026-12-07): "i cant front or back flip"
 - Flips were never built (spins only). Now: in the air, push = FRONTFLIP, brake while rising = BACKFLIP (brake falling = FAST FALL). A fresh press only: a stick held from the ground never flips. Rank + score pay per flip. Demo `--skdemo=flip`.
-- Tests: skate 130 -> 136. All 10 suites pass. Frames checked: mid-flip (deck over the head, HUD "FLIP"), landing "X RANK BACKFLIP PERFECT 3.1S 13.0M".
+- CI failed 32 skate checks after the first push (local: all pass). Cause: spawned test boards drop a few cm with push held; on the CI CPU they front-flipped and rode backwards. Fix: no flip in the first 0.12 s of air, and a stick held at spawn must be let go first. Also: the board never uses a zero floor normal, and the test lane grid is centred (8 columns, within 1.12 km). A temporary branch workflow printed the full CI log; removed after.
+- Tests: skate 130 -> 137. All 10 suites pass; CI 137 / 137. Frames checked: mid-flip (deck over the head, HUD "FLIP"), landing "X RANK BACKFLIP PERFECT 3.1S 13.0M".
 
 ## Skate track K 3 + Riders study (2026-12-07)
 T (2026-12-07): "Faster" (chose "Track K 3 (faster + bigger)") + "Look at riders thoroughly"

@@ -47,7 +47,7 @@ Read this first. Then `docs/build-log.md` (what was built, slice by slice) and `
 **One command: `bash tools/run_tests.sh`** — runs all 10 suites in parallel (~20 s), prints a PASS/FAIL table, exits 1 on any failure. Logs: `build/test-logs/<name>.log`. Pick suites: `bash tools/run_tests.sh rules df`. CI gate only: `CI=1 bash tools/run_tests.sh`. Timings: `SERIAL=1`. A broken suite is killed after 120 s.
 
 Suites (name: scene, about how many checks). A pass prints `N passed, 0 failed` (ui: `ALL PASSED`).
-`rules` test_runner 366 · `df` dogfight_test 535 · `touch` touch_test 27 · `ui` ui_smoke · `cards` cards_test 57 · `pool` pool_test 19 · `chal` challenges_test 116 · `holdem` holdem_test 54 (seeded: the same hands every run) · `shell` shell_test 155 · `skate` skate_test 136 (real-time physics, ~10 s).
+`rules` test_runner 366 · `df` dogfight_test 535 · `touch` touch_test 27 · `ui` ui_smoke · `cards` cards_test 57 · `pool` pool_test 19 · `chal` challenges_test 116 · `holdem` holdem_test 54 (seeded: the same hands every run) · `shell` shell_test 155 · `skate` skate_test 137 (real-time physics, ~10 s).
 - To add a suite: add one line to `SUITES` in `tools/run_tests.sh`.
 - cards_test prints one harmless "Drawing is only allowed inside _draw" error: the test times `_draw_room()` directly.
 - One suite by hand: `godot --headless --path . res://tests/<scene>.tscn --quit-after 30000 -- --fresh`.
@@ -108,7 +108,7 @@ Useful ARGS:
 - **Touch buttons are DRAWN on the pixel HUD (`DfControlsView`) but take taps on `DfControls`:** the view must draw at DfControls' offset (the notch moves DfControls in). Without it every button drew one notch width off its tap area on iPhone ("the buttons are mismapped"). Check taps vs drawn circles with `--safel=120`.
 - **Rings are PRISMS** (`DfRender.RING_GEM`, T 2026-12-06): 12 screen-space prism gems per ring, queued as `rgem` items; the hit test is still the DfRings circle. `RING_GEM` false = the torus sprite.
 - **The title MONTAGE (`DfShell.MONTAGE`, T 2026-12-06):** clips skip in by sim ticks (`DfGame.attract_clip`); their `at` times fit today's demos: change a demo, re-check its clip frames. Attract worlds reuse a cached map (`DfWorld._map_cache`, one entry): never mutate `map_img` outside `carve()` (it marks the cache dirty).
-- **Skate test lanes:** keep test lanes near the origin; lanes 2 km out caught mesh seams the in-game park (at the origin) never sees.
+- **Skate test lanes:** keep test lanes near the origin; lanes 2 km out caught mesh seams the in-game park (at the origin) never sees. Test boards spawn a few cm UP: an input held at spawn must never start a trick (a CI-only front flip once failed 32 checks). The CI log shows only the last 40 lines: for a full log, run the suite in a temporary branch workflow.
 - **Draw call count:** the card room crashed iPhone Safari at ~14k draw calls; batch with `RenderingServer.canvas_item_add_triangle_array`.
 
 ## Open work (see docs/todo.md)
