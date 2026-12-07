@@ -88,3 +88,21 @@ Do not combine `--shell=` with `--title`: the boot runs after `debug_open` and c
 - `VICTORY_AT_HARD` makes the prism the ending. When the final boss is built, move `_win()` there.
 - The board is local only (per device, per browser). No server, no cheating defence, no sync.
 - Attract demos run the full renderer on the title: the same cost as play on a phone.
+
+## ARCADE MONTAGE (2026-12-06)
+T (2026-12-06): "More 3d and a title screen demo that shows 2-3 second demos in many scenes like an arcade screen".
+- The title loop is now: the LOGO demo (`ATTRACT_T` 8 s, was 13) -> the MONTAGE (`MONTAGE_RUN` 8 clips, hard cuts) -> the board (`BOARD_SHOW_T` 7 s) -> a wipe -> the logo demo again. Each pass goes on down the clip list, so all 18 clips show in ~3 passes (~35 s a pass).
+- `DfShell.MONTAGE`: 18 clips, each `{d | seg, at, t, orbit, spin, n}`: the demo (or a segment level 0-4), `at` = s run on to the action, `t` = s on screen (`CLIP_T` 2.5, some 2.2), an orbit camera, the caption. All 5 levels, all 4 bosses, the rings, the volcano, lock-on, kamikaze, asteroid, koi, the sky isles.
+- "More 3d": 3 clips fly an ORBIT camera (islands, koi, sky isles): the sprite stacks turn in 3D.
+- A cut: `DfGame.attract_clip(c)` = `attract_run` + run on `at` s (sim ticks only, no frames drawn; it stops at a crash or a KO replay). A segment clip jumps in as `--dfseg=Z --dfrailat=AT`. The screen is black for `CUT_FLASH` 0.07 s (it hides the run-on frame).
+- Caption: "DEMO" + the scene name, bottom left (gold metal type), "PRESS ANY KEY" / "TAP TO START" blinks bottom centre. No logo during the clips. Any key / tap = the menu (as before).
+- MAP CACHE (`DfWorld._map_cache`): the cut used to cost 360-520 ms (desktop), almost all of it `world.build()`'s 2048 x 2048 ground-map loop, for the SAME attract seed every time. Now the attract world keeps its map bytes + texture (ONE entry); a cut costs 8-107 ms. A real run frees the cached texture (iPhone memory); an asteroid crater marks it dirty (the bytes stay clean).
+- Picked by probe frames: rainbow + allies were dropped (the gate / the wingmen never read in 2.5 s); dragon 8 s in, rings 1.5, mill 10, gunship 19 (ends on BOSS DOWN), koi 7.
+- Debug: `--dogfight --shell=montage` (straight into the clips).
+- Tests: shell_test 131 -> 155 (logo -> clips -> board order, 8 clips then the board, a cut < 350 ms with the map cached, every clip 2-3 s and flies its time, all 5 levels on the rail, a key opens the menu, no records touched).
+
+### Risks (hostile audit)
+- A phone is ~3x slower: a cut may stall 100-300 ms. The black flash hides one frame, not 300 ms. Phone-check the title with `?prof`.
+- Skip-in times are tuned to TODAY's demos. Change a demo's script and its clip can show empty sky. Re-run the probe (frames per clip) after demo changes.
+- 2.5 s cuts with captions are busy over a calm title; arcade attract loops often hold each scene longer (5-8 s). If it reads as noise, raise `CLIP_T`.
+- +16 MB of RAM held for the cached map bytes, all session.

@@ -833,6 +833,13 @@ T (2026-12-06): "Can rings be made of the same shape as prisms and same effect b
 - dogfight_test 534 -> 535. All 9 suites pass.
 - My audit to T: the overlap trigger is not intuitive (it marks the next ring; it flickers). Offered: a STATE rule (next ring solid, later rings checker). Waiting on T.
 - 1.0: none (ring look; art / feel). The next open item is still 6 (final boss).
+
+## Arcade montage on the title + map cache (2026-12-06)
+T (2026-12-06): "More 3d and a title screen demo that shows 2-3 second demos in many scenes like an arcade screen".
+- Title loop: logo demo 8 s -> 8 clips of 2-3 s (hard cuts, a black flash, "DEMO" + scene caption) -> the board -> again. 18 clips over all 5 levels, 4 bosses, rings, volcano, lock-on, asteroid, koi, sky isles; 3 use an orbit camera (3D turnarounds). `docs/shell.md`.
+- Perf: a cut cost 360-520 ms (the world map loop, same seed each time). `DfWorld` now caches the attract world's map (one entry): 8-107 ms.
+- Tests: shell_test 131 -> 155. All 9 suites pass. Frames: wide + phone checked.
+- 1.0: item 10 (title + attract demos).
 ## Skate physics test (2026-12-05)
 T (2026-12-05): "Build a skate game physic test with a capsule character for now, ramps jumps, should be slightly exaggerated"
 - New separate scene `scenes/skate_test.tscn` (`scripts/skate/`: `SkateBoard` physics, `SkatePark` CSG park, `skate_test.gd` scene + camera + HUD + phone stick). Open: `--skate` or `?skate` on web. Detail: `docs/skate-test.md`.

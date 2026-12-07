@@ -81,7 +81,14 @@ var rng := RandomNumberGenerator.new()
 static func wk(p: Vector3) -> Vector3:
 	return Vector3(p.x * WORLD_K, p.y, p.z * WORLD_K)
 
-func build(seed_value := 7) -> void:
+## MAP CACHE (2026-12-06, the arcade montage): the ground map loop costs ~340 ms (desktop), and
+## the title cuts to a new demo world every 2.5 s, always the same seed. With cache = true the
+## finished map bytes (+ its texture) are kept for that seed: a rebuild copies them (~ms). ONE
+## entry only (iPhone memory). A world built without cache (a real run) frees the cached texture;
+## the bytes stay (16 MB), so the title rebuilds its texture once. An asteroid carve marks it dirty.
+static var _map_cache := {}             # {"seed", "data": PackedByteArray, "tex": ImageTexture or null, "dirty"}
+var _cached := false
+func build(seed_value := 7, cache := false) -> void:
 	rng.seed = seed_value
 	islands = [
 		{"pos": wk(Vector3(0, 0, -150)), "radius": 420.0 * LAND_K},
@@ -109,6 +116,26 @@ func build(seed_value := 7) -> void:
 			if ok:
 				placed.append({"pos": p, "radius": r, "zone": z})
 		islands.append_array(placed)
+	var hit: bool = cache and not _map_cache.is_empty() and int(_map_cache.seed) == seed_value
+	if not cache and not _map_cache.is_empty():
+		_map_cache.tex = null                      # a real run: free the title's texture (GPU memory)
+	if hit:
+		map_img = Image.create_from_data(MAP_PX, MAP_PX, false, Image.FORMAT_RGBA8, _map_cache.data)
+		if _map_cache.tex == null:
+			_map_cache.tex = ImageTexture.create_from_image(map_img)
+		elif _map_cache.dirty:
+			(_map_cache.tex as ImageTexture).update(map_img)
+		_map_cache.dirty = false
+		map_tex = _map_cache.tex
+		_cached = true
+	else:
+		_build_map(seed_value)
+		if cache:
+			_map_cache = {"seed": seed_value, "data": map_img.get_data(), "tex": map_tex, "dirty": false}
+			_cached = true
+	_build_obstacles()
+
+func _build_map(seed_value: int) -> void:
 	var noise := FastNoiseLite.new()
 	noise.seed = seed_value
 	noise.frequency = 0.02
@@ -156,6 +183,8 @@ func build(seed_value := 7) -> void:
 			data[i * 4 + 2] = 255                  # alien creep
 	map_img = Image.create_from_data(MAP_PX, MAP_PX, false, Image.FORMAT_RGBA8, data)
 	map_tex = ImageTexture.create_from_image(map_img)
+
+func _build_obstacles() -> void:
 	# obstacles
 	for isl in islands:
 		if isl.pos == volcano.pos:
@@ -384,6 +413,8 @@ func carve(center: Vector3, radius: float, _depth_m := 0.0) -> int:
 			map_img.set_pixel(x, z, Color8(1 if d < 0.55 else maxi(px.r8, 2), g, 0, 0))
 			changed += 1
 	map_tex.update(map_img)
+	if _cached:
+		_map_cache.dirty = true                    # the shared title texture now has a crater
 	for s in spires:
 		if s.alive and Vector2(s.pos.x - center.x, s.pos.z - center.z).length() < radius:
 			s.alive = false

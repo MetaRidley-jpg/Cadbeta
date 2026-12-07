@@ -47,7 +47,7 @@ Read this first. Then `docs/build-log.md` (what was built, slice by slice) and `
 **One command: `bash tools/run_tests.sh`** — runs all 10 suites in parallel (~20 s), prints a PASS/FAIL table, exits 1 on any failure. Logs: `build/test-logs/<name>.log`. Pick suites: `bash tools/run_tests.sh rules df`. CI gate only: `CI=1 bash tools/run_tests.sh`. Timings: `SERIAL=1`. A broken suite is killed after 120 s.
 
 Suites (name: scene, about how many checks). A pass prints `N passed, 0 failed` (ui: `ALL PASSED`).
-`rules` test_runner 366 · `df` dogfight_test 535 · `touch` touch_test 27 · `ui` ui_smoke · `cards` cards_test 57 · `pool` pool_test 19 · `chal` challenges_test 116 · `holdem` holdem_test 54 (seeded: the same hands every run) · `shell` shell_test 131 · `skate` skate_test 93 (real-time physics, ~10 s).
+`rules` test_runner 366 · `df` dogfight_test 535 · `touch` touch_test 27 · `ui` ui_smoke · `cards` cards_test 57 · `pool` pool_test 19 · `chal` challenges_test 116 · `holdem` holdem_test 54 (seeded: the same hands every run) · `shell` shell_test 155 · `skate` skate_test 93 (real-time physics, ~10 s).
 - To add a suite: add one line to `SUITES` in `tools/run_tests.sh`.
 - cards_test prints one harmless "Drawing is only allowed inside _draw" error: the test times `_draw_room()` directly.
 - One suite by hand: `godot --headless --path . res://tests/<scene>.tscn --quit-after 30000 -- --fresh`.
@@ -64,7 +64,7 @@ Useful ARGS:
 - Cards: `--dfcards=lance,flare` (hold cards), `--dfpick[=3]` (the pick screen). Demo `cards`.
 - Run end: `--dfrun` (all bases + portals: the RAINBOW GATE opens, `docs/rainbow-gate.md`). Demo `rainbow`.
 - HUD: `--safel=N` (fake a left notch; markers must stay on targets), `--dfko=N` (T's KO combo badge at count N, `DfKoBadge`, `docs/ko-badge.md`), `--dfhurt=hp,shield` (T's bar states), `--dfhex` (hex panel with some progress). WIDE HUD (PC + phone) = minimap TOP RIGHT (`WIDE_MAP_K` 1.93, `TOP_RIGHT_PAD`), `DfHexPanel` (the quest screen) `HEX_K` 0.75 under it, flush right (T 2026-12-05); bars bottom centre (1/4 width). Tall phone fallback: bars / [map | hex]. Touch buttons `DfControls.ui_scale` 1.3 wide / 0.8 tall, none on PC (`touch_ui()`). Upright real phone = TURN YOUR PHONE cover + pause.
-- SHELL (`docs/shell.md`): `--dogfight --shell=NAME` (menu title board_attract pause training over victory initials board credits settings records controls code), `--dfboard` (sample board), `--nosplash`, `--nofocuspause`, `--title` (boot the shell with `--dogfight`; never with `--shell=`). A plain boot = splash -> title with attract demos.
+- SHELL (`docs/shell.md`): `--dogfight --shell=NAME` (menu title montage board_attract pause training over victory initials board credits settings records controls code), `--dfboard` (sample board), `--nosplash`, `--nofocuspause`, `--title` (boot the shell with `--dogfight`; never with `--shell=`). A plain boot = splash -> title with attract demos.
 - UI: `--tab=N`, `--playopts`, `--fever`, `--marrow=N`, `--memlog` (MEM lines), `--phone`.
 - Cards: `--holdem --hebuy=5 --heauto --fast`, `--cards --bjauto`.
 - Full list: `grep -rhoE 'args\.has\("[a-z_]+"\)' scripts/`.
@@ -107,6 +107,7 @@ Useful ARGS:
 - **Phone frames:** a temporary `override.cfg` with ONLY `window_width_override` / `window_height_override` (1280x592) + `--phone`. Changing `viewport_*` changes the UI base and gives a wrong, 2x-too-big layout. Delete the file after; never commit it.
 - **Touch buttons are DRAWN on the pixel HUD (`DfControlsView`) but take taps on `DfControls`:** the view must draw at DfControls' offset (the notch moves DfControls in). Without it every button drew one notch width off its tap area on iPhone ("the buttons are mismapped"). Check taps vs drawn circles with `--safel=120`.
 - **Rings are PRISMS** (`DfRender.RING_GEM`, T 2026-12-06): 12 screen-space prism gems per ring, queued as `rgem` items; the hit test is still the DfRings circle. `RING_GEM` false = the torus sprite.
+- **The title MONTAGE (`DfShell.MONTAGE`, T 2026-12-06):** clips skip in by sim ticks (`DfGame.attract_clip`); their `at` times fit today's demos: change a demo, re-check its clip frames. Attract worlds reuse a cached map (`DfWorld._map_cache`, one entry): never mutate `map_img` outside `carve()` (it marks the cache dirty).
 - **Skate test lanes:** keep test lanes near the origin; lanes 2 km out caught mesh seams the in-game park (at the origin) never sees.
 - **Draw call count:** the card room crashed iPhone Safari at ~14k draw calls; batch with `RenderingServer.canvas_item_add_triangle_array`.
 

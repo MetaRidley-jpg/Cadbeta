@@ -518,6 +518,9 @@ T: "Continuing with the low voxel filtered models, rings portals and large envir
 
 ### Prism rings (2026-12-06)
 T: "Can rings be made of the same shape as prisms and same effect but yellow" + "No no many small prisms filling out the shape of a ring". Each ring is 12 small spinning yellow prisms. T: "If it's overlapping with the object that makes it blend it has a lightly opaque orange outline and checker pattern over it": a prism that covers a prism of another ring (camera view) gets an orange outline + checker. `docs/rings-and-cyan-laser.md`.
+
+### Arcade montage (2026-12-06)
+T: "More 3d and a title screen demo that shows 2-3 second demos in many scenes like an arcade screen". The title shows the logo over one demo, then 8 fast clips (2-3 s each, a caption per scene), then the board, round and round through 18 scenes. Cuts are fast because the title world's map is cached. `docs/shell.md`.
 ## Skate physics test (2026-12-05)
 T (2026-12-05): "Build a skate game physic test with a capsule character for now, ramps jumps, should be slightly exaggerated"
 - Open: `godot --path . res://scenes/skate_test.tscn`, `-- --skate`, or on the web: https://metaridley-jpg.github.io/Cadbeta/skate/ (= `?skate`). Demo: `--skate --skdemo`.

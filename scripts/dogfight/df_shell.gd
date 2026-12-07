@@ -34,7 +34,36 @@ const RAINBOW := [Color("ff3b4f"), Color("ff9a2e"), Color("ffe14a"), Color("5cff
 ## ATTRACT MODE (T: "High impact Demos should play on title screen"): the scripted demos, one
 ## after another, silent, no records. ATTRACT_T s each; the board shows every ATTRACT_BOARD demos.
 const ATTRACT := ["dragon", "bossko", "warp", "rings", "mill", "queen_attack", "rainbow", "volcano"]
-const ATTRACT_T := 13.0
+const ATTRACT_T := 8.0              # the logo demo (then the montage)
+## ARCADE MONTAGE (T 2026-12-06: "a title screen demo that shows 2-3 second demos in many scenes
+## like an arcade screen"): after the logo demo, MONTAGE_RUN clips with hard cuts and a caption,
+## then the board. Each pass goes on down the list (all clips in ~3 passes).
+## A clip: d = demo, seg = segment level (0-4), at = s run on to the action, t = s on screen,
+## orbit / spin = a turning 3D camera (rad, rad / s), n = the caption. Skip-in times were picked
+## from probe frames (rainbow + allies were dropped: the gate / the wingmen never read in 2.5 s).
+const MONTAGE := [
+	{"d": "dragon", "at": 8.0, "t": 2.2, "n": "THE SNAKE DRAGON"},
+	{"seg": 4, "at": 8.0, "n": "WARP TUNNEL"},
+	{"d": "rings_corkscrew", "at": 1.5, "t": 2.2, "n": "RING COURSE"},
+	{"d": "queen_attack", "at": 4.0, "n": "THE QUEEN"},
+	{"seg": 0, "at": 12.0, "n": "LAVA TUBES"},
+	{"d": "volcano", "at": 3.0, "n": "THE VOLCANO WAKES"},
+	{"d": "lockon", "at": 4.0, "n": "LOCK-ON"},
+	{"d": "beach", "at": 2.0, "orbit": 2.6, "spin": 0.9, "n": "ISLANDS"},
+	{"d": "mill", "at": 10.0, "n": "THE MILLSTONE"},
+	{"seg": 1, "at": 12.0, "n": "DEEP SPACE"},
+	{"d": "kami", "at": 2.0, "n": "KAMIKAZE"},
+	{"d": "koi", "at": 7.0, "orbit": 3.0, "spin": 0.6, "n": "SKY KOI"},
+	{"seg": 2, "at": 10.0, "n": "CLOUD RIVER"},
+	{"d": "asteroid", "at": 3.0, "n": "ASTEROID"},
+	{"d": "boss", "at": 19.0, "n": "THE GUNSHIP"},
+	{"seg": 3, "at": 12.0, "n": "SKYLINE"},
+	{"d": "immelmann", "at": 1.0, "n": "IMMELMANN"},
+	{"d": "sky", "at": 2.0, "orbit": 1.2, "spin": -0.7, "n": "SKY ISLES"},
+]
+const CLIP_T := 2.5                  # s per clip (a clip may set its own "t")
+const MONTAGE_RUN := 8               # clips per pass
+const CUT_FLASH := 0.07              # s of black at a cut (hides the run-on frame)
 const ATTRACT_BOARD := 2
 const BOARD_SHOW_T := 7.0
 const MENU_IDLE_T := 30.0            # the title menu goes back to "press start" after this
@@ -69,6 +98,10 @@ var _dim_a := 0.0
 var _att_i := 0
 var _att_t := 0.0
 var _att_n := 0
+var _clip_i := 0                     # the montage: next clip (goes on across passes)
+var _clip_k := 0                     # clips shown in this pass
+var _clip_t := CLIP_T                # this clip's time on screen
+var _cut_t := 0.0                    # the cut's black flash
 var _idle := 0.0
 # run end
 var end := {}                        # DfGame.last_end
@@ -214,6 +247,16 @@ func _to_title(menu := true) -> void:
 		open_title(menu))
 
 # ---------------------------------------------------------------- attract mode
+func _clip_next() -> void:
+	var c: Dictionary = MONTAGE[_clip_i % MONTAGE.size()]
+	_clip_i += 1
+	_clip_k += 1
+	_att_t = 0.0
+	_clip_t = float(c.get("t", CLIP_T))
+	_cut_t = CUT_FLASH
+	game.attract_clip(c)
+func clip_name() -> String:
+	return String(MONTAGE[(_clip_i - 1 + MONTAGE.size()) % MONTAGE.size()].get("n", ""))
 func _attract_next() -> void:
 	var name: String = ATTRACT[_att_i % ATTRACT.size()]
 	_att_i += 1
@@ -234,7 +277,10 @@ func _on_finished(_txt: String) -> void:
 	if not Game.dogfight_focus:
 		return                               # the old minigame path: main.gd's popup
 	if game.attract:
-		_attract_next()                      # a demo ended (bossko: the KO): the next one
+		if scr == "title" and sub == "clips":
+			_clip_next()                     # a clip's demo ended early: cut to the next clip
+		else:
+			_attract_next()                  # a demo ended (bossko: the KO): the next one
 		return
 	if game.demo != "":
 		return
@@ -323,15 +369,22 @@ func _process(delta: float) -> void:
 				_splash_done()
 		"title":
 			_att_t += d
-			if _att_t > ATTRACT_T and _wipe_t < 0.0:
-				wipe_to(_attract_next)
-				_att_t = -10.0
-			if sub == "press" and _att_n % (ATTRACT_BOARD + 1) == 0 and _att_t >= 0.0:
-				sub = "board"
-				t = 0.0
-			elif sub == "board" and t > BOARD_SHOW_T:
-				sub = "press"
+			_cut_t = maxf(0.0, _cut_t - d)
+			if sub == "press" and _att_t > ATTRACT_T and _wipe_t < 0.0:
+				sub = "clips"                    # the logo demo -> the arcade montage
+				_clip_k = 0
+				_clip_next()
+			elif sub == "clips" and _att_t > _clip_t:
+				if _clip_k >= MONTAGE_RUN:
+					sub = "board"                # the last clip flies on (dimmed) under the board
+					t = 0.0
+				else:
+					_clip_next()                 # a hard cut, arcade style
+			elif sub == "board" and t > BOARD_SHOW_T and _wipe_t < 0.0:
 				_att_n += 1
+				wipe_to(func() -> void:
+					sub = "press"
+					_attract_next())
 			if sub == "menu":
 				_idle += d
 				if _idle > MENU_IDLE_T:
@@ -781,6 +834,11 @@ func debug_open(name: String) -> void:
 			_build()
 		"title":
 			boot(false)
+		"montage":                           # straight into the arcade montage (frames / tests)
+			boot(false)
+			sub = "clips"
+			_clip_k = 0
+			_clip_next()
 		"board_attract":
 			boot(false)
 			sub = "board"
@@ -1207,6 +1265,16 @@ func _draw_title(W: float, H: float) -> void:
 	var blink := fmod(t, 1.0) < 0.62
 	if sub == "board":                       # the attract ranking: full screen
 		_draw_ranking(W, H, -1, H - 90.0)
+		if blink:
+			_t("TAP TO START" if DfControls.touch_ui() else "PRESS ANY KEY", Vector2(W * 0.5, H - 62.0), 27, YEL, 1)
+		return
+	if sub == "clips":                       # the montage: the scene's name + press start, no logo
+		if _cut_t > 0.0:
+			draw_rect(Rect2(Vector2.ZERO, dsize()), INK)
+			return
+		var cx := 60.0 + _safe_l()
+		_metal(clip_name(), Vector2(cx, H - 150.0), 54, GOLD, 0)
+		_t("DEMO", Vector2(cx, H - 190.0), 27, Color(CREAM, 0.8))
 		if blink:
 			_t("TAP TO START" if DfControls.touch_ui() else "PRESS ANY KEY", Vector2(W * 0.5, H - 62.0), 27, YEL, 1)
 		return
