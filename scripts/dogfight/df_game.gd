@@ -79,6 +79,7 @@ const KAMIKAZE_DMG := 34.0
 const LAVA_RADIUS := 26.0
 const LAVA_DMG := 28.0
 const ASTEROID_RADIUS := 300.0
+const ATTRACT_ROCK_T := 7.0          # s: the title's ASTEROID clip drops a faster rock (the clip skips on to ~5 s: 16 s of sim at a cut cost ~0.2 s on desktop, more on a phone)
 const ASTEROID_WARN := 18.0         # countdown (s): the rock is in the sky the whole time (was 10)
 const SHOCK_SPEED := 850.0          # m/s: the impact shockwave racing out over the water
 const SHOCK_MAX := 2800.0           # m: it fades out here
@@ -2867,6 +2868,8 @@ func _start_demo_asteroid() -> void:
 	player.speed = 125.0 * K
 	player.vel = player.forward() * 125.0
 	_cam_up = Vector3.UP
+	if attract and not weather.asteroid_active:  # the title starts at wave 1 (no IMPACT wave): drop the rock here, or the ASTEROID clip has no asteroid
+		weather.start_asteroid(isl + Vector3(-90, 0, 30), ATTRACT_ROCK_T, player.position)
 	_update_camera(0.0)
 
 func _start_demo_volcano() -> void:
@@ -5376,8 +5379,121 @@ func _end_stats(win: bool) -> Dictionary:
 ## The title's ATTRACT demos (DfShell): a silent demo with no HUD, no radio, no records.
 ## bossko must be able to die (the KO replay); the others fly in god mode.
 const ATTRACT_SEED := 5
+## CINEMATIC SHOTS (T 2026-12-06: "Use cinematic shots for everything in the video also"):
+## the title's demos and montage clips fly a LIVE version of the KO replay director's shots
+## (DfReplay._shot_cam: side, front, chase, into_frame, low, overhead, orbit), framed each
+## tick round the jet. "two" = a two-shot: the jet in front, the boss / dragon / Queen / mill
+## behind it. The camera's heading follows the jet SMOOTHED (CINE_TURN), so loops do not whip it.
+const CINE_SHOTS := ["side", "front", "into_frame", "low", "chase", "orbit", "overhead", "two"]
+const CINE_D := 32.0                         # m: framing distance (a 9 m jet ~1/5 of the frame)
+const CINE_D_RAIL := 24.0                    # m: inside a segment (the walls are close)
+const CINE_MIN := 30.0                       # m: no shot comes nearer: < ~28 m the jet sprite hits DfRender's near clip (k > 6) and VANISHES
+const CINE_TURN := 2.5                       # 1 / s: the shot heading follows the jet's
+var cine := ""                               # the shot ("" = the game camera)
+var _cine_t := 0.0
+var _cine_flat := Vector3.ZERO
+var _cine_fix := Vector3.INF
+var _cine_side := 1.0
+var _cine_subj := Vector3.INF                # the two-shot's last subject
+var cine_lift := 0.0                         # the look point rises by this x the shot distance: the jet sits LOWER in the frame (the logo demo: under the logo)
+func cine_shot(kind: String, side := 1.0) -> void:
+	cine = kind
+	cine_lift = 0.0
+	_cine_t = 0.0
+	_cine_flat = Vector3.ZERO
+	_cine_fix = Vector3.INF
+	_cine_subj = Vector3.INF
+	_cine_side = side
+## The scene's big subject (a boss), for two-shots: or Vector3.INF.
+func cine_subject() -> Vector3:
+	if boss != null and boss.alive:
+		return boss.position
+	if queen != null and queen.alive:
+		return queen.position
+	if drg != null:
+		return drg.head
+	if mill != null:
+		return mill_sail_center()
+	if weather.asteroid_active:                  # the falling rock (the ASTEROID clip)
+		return weather.asteroid_position()
+	if demo == "koi" and not render.koi.fish.is_empty():   # the sky koi's head (the SKY KOI clip)
+		return render.koi.spine(render.koi.fish[0], 0.0)[3]
+	return Vector3.INF
+func _cine_camera(dt: float) -> void:
+	_cine_t += dt
+	var p := player.position
+	var fwd := player.forward()
+	var fl := Vector3(fwd.x, 0.0, fwd.z)
+	fl = fl.normalized() if fl.length() > 0.1 else (_cine_flat if _cine_flat != Vector3.ZERO else Vector3.FORWARD)
+	if _cine_flat == Vector3.ZERO:
+		_cine_flat = fl
+	_cine_flat = _cine_flat.lerp(fl, clampf(CINE_TURN * dt, 0.0, 1.0)).normalized()
+	var flat := _cine_flat
+	var right := flat.cross(Vector3.UP).normalized()
+	var d := CINE_D_RAIL if rail_on else CINE_D
+	var sg := _cine_side
+	var u := clampf(_cine_t / 2.5, 0.0, 1.0)
+	var cam: Vector3
+	var look := p
+	var up := Vector3.UP
+	var fov := 58.0
+	var subj := cine_subject()
+	if subj == Vector3.INF:                      # the subject just died / hit: hold on its last spot, no jump mid-shot
+		subj = _cine_subj
+	_cine_subj = subj
+	match cine:
+		"side":        # wing-on, tracking; the jet drifts across the frame
+			cam = p + right * d * sg + Vector3.UP * d * 0.1 - flat * d * lerpf(0.35, -0.2, u)
+		"front":       # head-on, looking back at the jet (and what chases it)
+			cam = p + flat * d * 1.1 + Vector3.UP * d * 0.14 + right * d * 0.16 * sg
+		"into_frame":  # a fixed camera where the jet is about to be: it flies past
+			if _cine_fix == Vector3.INF:
+				_cine_fix = p + player.vel * 1.2 + right * d * 0.8 * sg + Vector3.UP * d * 0.18
+			cam = _cine_fix
+		"low":         # under and to the side, the jet against the sky, pushing in
+			cam = p + right * d * lerpf(0.95, 0.7, u) * sg - flat * d * 0.3 + Vector3.DOWN * d * 0.38
+			look = p + Vector3.UP * 3.0
+			fov = 62.0
+		"chase":       # high over the tail, a long lens
+			cam = p - flat * d * 1.5 + Vector3.UP * d * 0.45 + right * d * 0.2 * sg
+			look = p + flat * d * 0.6
+			fov = 48.0
+		"orbit":       # a slow arc round the jet
+			var ang := _cine_t * 0.55 * sg + 0.8
+			cam = p + (right * cos(ang) + flat * sin(ang)) * d * 1.1 + Vector3.UP * d * 0.22
+		"overhead":    # a crane from above, the jet pointing up the frame
+			cam = p + Vector3.UP * d * lerpf(2.6, 2.0, u) - flat * d * 0.3
+			up = flat
+			fov = 60.0
+		"two":         # the jet in front, the boss behind it (no boss: a high side shot)
+			if subj != Vector3.INF:
+				var dir := subj - p
+				dir.y = 0.0
+				dir = dir.normalized() if dir.length() > 1.0 else flat
+				cam = p - dir * d * 1.3 + Vector3.UP * d * 0.3 + dir.cross(Vector3.UP) * d * 0.35 * sg
+				look = p.lerp(subj, 0.45)
+				fov = 62.0
+				var dp := (p - cam).normalized()     # a far subject (the koi, the rock high up) must not turn the jet out of frame:
+				var dl := (look - cam).normalized()  # the jet stays inside 60 % of the half-frame
+				var ang_l := dp.angle_to(dl)
+				var max_l := deg_to_rad(fov * 0.5 * 0.6)
+				if ang_l > max_l:
+					look = cam + dp.slerp(dl, max_l / ang_l) * cam.distance_to(p)
+			else:
+				cam = p + right * d * 1.2 * sg + Vector3.UP * d * 0.5
+	if cine != "into_frame":                     # (into_frame: the jet flies past the lens on purpose)
+		var off := cam - p
+		if off.length() < CINE_MIN:
+			cam = p + (off.normalized() if off.length() > 0.1 else -flat) * CINE_MIN
+	if not rail_on:
+		cam.y = maxf(cam.y, world.ground_y(cam) + 8.0)
+	if cine_lift != 0.0:
+		look += up * cam.distance_to(p) * cine_lift
+	render.set_camera_frame(cam, look, up, fov)
+
 func attract_run(name: String) -> void:
 	attract = true
+	cine = ""                                    # the clip / the title picks its shot after this
 	debug_orbit = -1.0                           # a montage clip's orbit camera must not stay
 	debug_orbit_spin = 0.0
 	Game.radio_quiet = true
@@ -5406,8 +5522,7 @@ func attract_run(name: String) -> void:
 func attract_clip(c: Dictionary) -> void:
 	var seg_z := int(c.get("seg", -1))
 	attract_run("rail" if seg_z >= 0 else String(c.get("d", "beach")))
-	debug_orbit = float(c.get("orbit", -1.0))
-	debug_orbit_spin = float(c.get("spin", 0.0))
+	cine_shot(String(c.get("cam", "side")), float(c.get("side", 1.0)))
 	var at := float(c.get("at", 0.0))
 	if seg_z >= 0:                               # as --dfseg=Z --dfrailat=AT
 		_enter_rail(seg_z)
@@ -5423,8 +5538,9 @@ func attract_clip(c: Dictionary) -> void:
 	for k in int(at * tick_hz):
 		sim_step(step)
 		_update_camera(step)
-		if state != "wave" or (_replay_at >= 0.0 and sim_time >= _replay_at):
-			break                                    # a crash / a KO replay: stop here
+		if state == "crash" or state == "over" or state == "replay" or (_replay_at >= 0.0 and sim_time >= _replay_at):
+			break                                    # a crash / a KO replay: stop here. NOT on "intro" / "break": the asteroid clip starts in
+			                                         # "intro" and the koi demo drops to "break" in tick 1 (both were never skipped on)
 	_cam_prev_player = Vector3.INF
 
 ## A real run (FLY / CONTINUE / FLY AGAIN): a fresh match, or a checkpoint put back (DfRecords).
@@ -5713,6 +5829,9 @@ func _update_camera(dt: float) -> void:
 		render.set_camera(cp + shake_v, _crash_point, 0.0, 70.0)
 		return
 	var f := player.forward()
+	if attract and cine != "":   # the title video: a cinematic shot (T: "Use cinematic shots for everything in the video")
+		_cine_camera(dt)
+		return
 	if debug_orbit >= 0.0:   # screenshot orbit: show the nose / visor
 		debug_orbit = fposmod(debug_orbit + debug_orbit_spin * dt, TAU)
 		var back := (-f).rotated(Vector3.UP, debug_orbit)

@@ -92,12 +92,12 @@ Do not combine `--shell=` with `--title`: the boot runs after `debug_open` and c
 ## ARCADE MONTAGE (2026-12-06)
 T (2026-12-06): "More 3d and a title screen demo that shows 2-3 second demos in many scenes like an arcade screen".
 - The title loop is now: the LOGO demo (`ATTRACT_T` 8 s, was 13) -> the MONTAGE (`MONTAGE_RUN` 8 clips, hard cuts) -> the board (`BOARD_SHOW_T` 7 s) -> a wipe -> the logo demo again. Each pass goes on down the clip list, so all 18 clips show in ~3 passes (~35 s a pass).
-- `DfShell.MONTAGE`: 18 clips, each `{d | seg, at, t, orbit, spin, n}`: the demo (or a segment level 0-4), `at` = s run on to the action, `t` = s on screen (`CLIP_T` 2.5, some 2.2), an orbit camera, the caption. All 5 levels, all 4 bosses, the rings, the volcano, lock-on, kamikaze, asteroid, koi, the sky isles.
-- "More 3d": 3 clips fly an ORBIT camera (islands, koi, sky isles): the sprite stacks turn in 3D.
+- `DfShell.MONTAGE`: 18 clips, each `{d | seg, at, t, cam, side, n}`: the demo (or a segment level 0-4), `at` = s run on to the action, `t` = s on screen (`CLIP_T` 2.5, some 2.2), the cinematic shot (see CINEMATIC SHOTS), the caption. All 5 levels, all 4 bosses, the rings, the volcano, lock-on, kamikaze, asteroid, koi, the sky isles.
+- "More 3d": every clip now flies a cinematic shot (2026-12-07, below): the sprite stacks turn in 3D.
 - A cut: `DfGame.attract_clip(c)` = `attract_run` + run on `at` s (sim ticks only, no frames drawn; it stops at a crash or a KO replay). A segment clip jumps in as `--dfseg=Z --dfrailat=AT`. The screen is black for `CUT_FLASH` 0.07 s (it hides the run-on frame).
 - Caption: "DEMO" + the scene name, bottom left (gold metal type), "PRESS ANY KEY" / "TAP TO START" blinks bottom centre. No logo during the clips. Any key / tap = the menu (as before).
 - MAP CACHE (`DfWorld._map_cache`): the cut used to cost 360-520 ms (desktop), almost all of it `world.build()`'s 2048 x 2048 ground-map loop, for the SAME attract seed every time. Now the attract world keeps its map bytes + texture (ONE entry); a cut costs 8-107 ms. A real run frees the cached texture (iPhone memory); an asteroid crater marks it dirty (the bytes stay clean).
-- Picked by probe frames: rainbow + allies were dropped (the gate / the wingmen never read in 2.5 s); dragon 8 s in, rings 1.5, mill 10, gunship 19 (ends on BOSS DOWN), koi 7.
+- Picked by probe frames: rainbow + allies were dropped (the gate / the wingmen never read in 2.5 s); dragon 8 s in, rings 1.5, mill 10, gunship 19 (ends on BOSS DOWN), koi 1.5 (was 7: see below), asteroid 5 (was 3).
 - Debug: `--dogfight --shell=montage` (straight into the clips).
 - Tests: shell_test 131 -> 155 (logo -> clips -> board order, 8 clips then the board, a cut < 350 ms with the map cached, every clip 2-3 s and flies its time, all 5 levels on the rail, a key opens the menu, no records touched).
 
@@ -106,3 +106,24 @@ T (2026-12-06): "More 3d and a title screen demo that shows 2-3 second demos in 
 - Skip-in times are tuned to TODAY's demos. Change a demo's script and its clip can show empty sky. Re-run the probe (frames per clip) after demo changes.
 - 2.5 s cuts with captions are busy over a calm title; arcade attract loops often hold each scene longer (5-8 s). If it reads as noise, raise `CLIP_T`.
 - +16 MB of RAM held for the cached map bytes, all session.
+
+## CINEMATIC SHOTS (2026-12-07)
+T (2026-12-07): "Use cinematic shots for everything in the video also".
+- Every montage clip AND the logo demo fly a live cine shot: `DfGame.cine_shot(kind, side)` + `_cine_camera(dt)` (called first in `_update_camera` when `attract and cine != ""`). The shots are a live version of the KO replay director's (`DfReplay`): `side`, `front`, `into_frame` (a fixed camera the jet flies past), `low`, `chase`, `orbit`, `overhead`, `two` (a two-shot: the jet in front, the subject behind).
+- Two-shot subject (`cine_subject()`): the gunship / the Queen / the dragon head / the mill sails / the falling rock / the koi head. It holds the LAST subject spot when the subject dies, so the camera does not jump mid-shot. A far subject may not turn the jet out of frame: the jet stays inside 60 % of the half-frame.
+- Each clip picks its shot in `DfShell.MONTAGE` (`cam`, `side` = +1 / -1 for the left / right side). The logo demo cycles `LOGO_SHOTS` (orbit, side, front, low) and looks ABOVE the jet (`LOGO_LIFT` 0.45 = `DfGame.cine_lift`): the jet flies under the logo and the PRESS ANY KEY line, not behind them.
+- Knobs: `CINE_D` 32 m (open world), `CINE_D_RAIL` 24 m (segments), `CINE_MIN` 30 m, `CINE_TURN` 2.5 (how fast the shot heading follows the jet: loops do not whip it), `LOGO_LIFT`.
+- Bugs found on frames (each now has a check in shell_test):
+  - **The jet vanished in every segment shot but the overhead.** A camera nearer than ~28 m makes DfRender's sprite NEAR CLIP drop the jet (more than 6 screen px per sprite px). `CINE_MIN` 30 m pushes every shot out (not `into_frame`: there the jet flies past the lens on purpose). The rule is now one function, `DfRender.near_clipped()`, and the test calls the same function.
+  - **The skip-in (`at`) never ran for 2 clips** (since the montage slice): the skip stopped when the state was not "wave". The asteroid demo starts in "intro", the koi demo drops to "break" in tick 1. Now it stops only on a crash, a run end or a KO replay.
+  - **The ASTEROID clip had no asteroid:** the demo drops the rock only in wave 5 (`--dfwave=5`), the title runs wave 1. An attract run now drops it in the demo, faster (`ATTRACT_ROCK_T` 7 s, not 18 s), so the clip skips only 5 s (116 ms, not 221 ms at a 16 s skip) and shows the impact.
+  - **SKY KOI was a white screen:** at 7 s the koi demo has climbed over the 300 m ceiling (white sky). It now starts at 1.5 s (the blast by the koi lands in the clip).
+- Tests: shell_test 155 -> 159 (every clip is a cine shot with the jet on screen and not near-clipped, every demo clip skips to its `at`, the ASTEROID clip has the rock, `attract_run` clears the shot). Each check was run once against the old code: it fails there.
+- Video: `build/cine_montage.mp4` (52 s: 8 clips, the board, the logo demo, 8 more clips).
+
+### Risks (hostile audit)
+- The near clip is a renderer rule, the cine distance is a camera rule. Change `m_per_px` of the jet (new art) and 30 m may again be too near. The test catches it (it calls `near_clipped`), but only at 1 s into each clip.
+- Shots are checked at ONE moment per clip. A shot can still pass through a cloud or a wall later in the clip. The frame sheet is the real check: re-run it after demo or shot changes.
+- A segment `side` / `low` shot at 30 m can sit OUTSIDE the tube walls (the lava tube, the warp track). It reads well today because the walls are see-through at that range; a solid wall pass would hide the jet.
+- Cine shots are a fixed camera grammar: 18 clips with 8 shot kinds repeat. An arcade attract loop often uses ONE strong camera language; T may prefer fewer kinds.
+- A cut still runs up to 19 s of sim (the gunship). On a phone that is the stall to measure first.

@@ -39,28 +39,31 @@ const ATTRACT_T := 8.0              # the logo demo (then the montage)
 ## like an arcade screen"): after the logo demo, MONTAGE_RUN clips with hard cuts and a caption,
 ## then the board. Each pass goes on down the list (all clips in ~3 passes).
 ## A clip: d = demo, seg = segment level (0-4), at = s run on to the action, t = s on screen,
-## orbit / spin = a turning 3D camera (rad, rad / s), n = the caption. Skip-in times were picked
+## cam = the cinematic shot (DfGame.CINE_SHOTS), side = +1 / -1 (which side), n = the caption. Skip-in times were picked
 ## from probe frames (rainbow + allies were dropped: the gate / the wingmen never read in 2.5 s).
 const MONTAGE := [
-	{"d": "dragon", "at": 8.0, "t": 2.2, "n": "THE SNAKE DRAGON"},
-	{"seg": 4, "at": 8.0, "n": "WARP TUNNEL"},
-	{"d": "rings_corkscrew", "at": 1.5, "t": 2.2, "n": "RING COURSE"},
-	{"d": "queen_attack", "at": 4.0, "n": "THE QUEEN"},
-	{"seg": 0, "at": 12.0, "n": "LAVA TUBES"},
-	{"d": "volcano", "at": 3.0, "n": "THE VOLCANO WAKES"},
-	{"d": "lockon", "at": 4.0, "n": "LOCK-ON"},
-	{"d": "beach", "at": 2.0, "orbit": 2.6, "spin": 0.9, "n": "ISLANDS"},
-	{"d": "mill", "at": 10.0, "n": "THE MILLSTONE"},
-	{"seg": 1, "at": 12.0, "n": "DEEP SPACE"},
-	{"d": "kami", "at": 2.0, "n": "KAMIKAZE"},
-	{"d": "koi", "at": 7.0, "orbit": 3.0, "spin": 0.6, "n": "SKY KOI"},
-	{"seg": 2, "at": 10.0, "n": "CLOUD RIVER"},
-	{"d": "asteroid", "at": 3.0, "n": "ASTEROID"},
-	{"d": "boss", "at": 19.0, "n": "THE GUNSHIP"},
-	{"seg": 3, "at": 12.0, "n": "SKYLINE"},
-	{"d": "immelmann", "at": 1.0, "n": "IMMELMANN"},
-	{"d": "sky", "at": 2.0, "orbit": 1.2, "spin": -0.7, "n": "SKY ISLES"},
+	{"d": "dragon", "at": 8.0, "t": 2.2, "cam": "two", "n": "THE SNAKE DRAGON"},
+	{"seg": 4, "at": 8.0, "cam": "front", "n": "WARP TUNNEL"},
+	{"d": "rings_corkscrew", "at": 1.5, "t": 2.2, "cam": "into_frame", "n": "RING COURSE"},
+	{"d": "queen_attack", "at": 4.0, "cam": "two", "side": -1.0, "n": "THE QUEEN"},
+	{"seg": 0, "at": 12.0, "cam": "low", "n": "LAVA TUBES"},
+	{"d": "volcano", "at": 3.0, "cam": "side", "n": "THE VOLCANO WAKES"},
+	{"d": "lockon", "at": 4.0, "cam": "chase", "n": "LOCK-ON"},
+	{"d": "beach", "at": 2.0, "cam": "orbit", "n": "ISLANDS"},
+	{"d": "mill", "at": 10.0, "cam": "two", "n": "THE MILLSTONE"},
+	{"seg": 1, "at": 12.0, "cam": "side", "side": -1.0, "n": "DEEP SPACE"},
+	{"d": "kami", "at": 2.0, "cam": "into_frame", "side": -1.0, "n": "KAMIKAZE"},
+	{"d": "koi", "at": 1.5, "cam": "two", "side": -1.0, "n": "SKY KOI"},   # (later than ~5 s the jet climbs over the 300 m ceiling: a white sky)
+	{"seg": 2, "at": 10.0, "cam": "side", "n": "CLOUD RIVER"},
+	{"d": "asteroid", "at": 5.0, "cam": "two", "side": -1.0, "n": "ASTEROID"},
+	{"d": "boss", "at": 19.0, "cam": "two", "n": "THE GUNSHIP"},
+	{"seg": 3, "at": 12.0, "cam": "front", "side": -1.0, "n": "SKYLINE"},
+	{"d": "immelmann", "at": 1.0, "cam": "side", "n": "IMMELMANN"},
+	{"d": "sky", "at": 2.0, "cam": "into_frame", "n": "SKY ISLES"},
 ]
+## The LOGO demo flies a slow shot too (T: "cinematic shots for everything in the video").
+const LOGO_SHOTS := ["orbit", "side", "front", "low"]
+const LOGO_LIFT := 0.45              # the logo demo looks above the jet: the jet flies UNDER the logo, not behind it
 const CLIP_T := 2.5                  # s per clip (a clip may set its own "t")
 const MONTAGE_RUN := 8               # clips per pass
 const CUT_FLASH := 0.07              # s of black at a cut (hides the run-on frame)
@@ -263,6 +266,8 @@ func _attract_next() -> void:
 	_att_n += 1
 	_att_t = 0.0
 	game.attract_run(name)
+	game.cine_shot(LOGO_SHOTS[_att_i % LOGO_SHOTS.size()], 1.0 if _att_i % 2 == 0 else -1.0)
+	game.cine_lift = LOGO_LIFT
 
 # ---------------------------------------------------------------- the checkpoint (DfRecords)
 func save_checkpoint() -> void:

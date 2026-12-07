@@ -2088,6 +2088,12 @@ func _halo(ci: CanvasItem, c2: Vector2, r: float, col: Color) -> void:
 	c.a = col.a * 0.22 * k
 	ci.draw_circle(c2, minf(r * 1.5, 180.0), c)
 
+## The sprite NEAR CLIP: a jet passing the lens would fill the screen as giant pixels, so a
+## sprite at depth z with more than 6 screen px per source px is not drawn (the title's cine
+## shots keep DfGame.CINE_MIN away for this; shell_test checks every montage clip with it).
+func near_clipped(s: DfSprites, z: float, scale_mult := 1.0) -> bool:
+	return z < 5.0 or (focal / z * s.m_per_px * scale_mult > 6.0 and s.m_per_px < 3.0)
+
 ## Queue one sprite. yaw = object heading. bank = extra screen rotation (jets).
 ## sky = true: ignores fog (the asteroid burns through it and is seen from far away).
 func _queue_sprite(list: Array, s: DfSprites, pos: Vector3, yaw: float, scale_mult := 1.0, bank := 0.0, mod := Color.WHITE, att: Variant = null, sky := false, pin_h := 0.0) -> void:
@@ -2095,8 +2101,8 @@ func _queue_sprite(list: Array, s: DfSprites, pos: Vector3, yaw: float, scale_mu
 	if pr.z <= 0.0 or (pr.z > fog_end * 1.05 and not sky):
 		return
 	var k: float = focal / pr.z * s.m_per_px * scale_mult
-	if pr.z < 5.0 or (k > 6.0 and s.m_per_px < 3.0):
-		return   # near clip: a jet passing the lens would fill the screen as giant pixels
+	if near_clipped(s, pr.z, scale_mult):
+		return
 	if not on_screen(Vector2(pr.x, pr.y), 70.0 * k + 8.0):
 		return
 	var c := mod

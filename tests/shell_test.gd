@@ -145,16 +145,38 @@ func _ready() -> void:
 	check(mo_worst < 350.0 and df.world._cached, "montage: a cut costs %.0f ms at worst (the map is cached)" % mo_worst)
 	var mo_seg := 0
 	var mo_ok := true
+	var mo_cine_bad: Array = []
+	var mo_skip_bad: Array = []
+	var mo_rock := false
 	for k in DfShell.MONTAGE.size():
 		var mc: Dictionary = DfShell.MONTAGE[k]
 		df.attract_clip(mc)
 		if int(mc.get("seg", -1)) >= 0:
 			mo_seg += 1
 			mo_ok = mo_ok and df.rail_on
-		sim(float(mc.get("t", DfShell.CLIP_T)))
+		elif df.sim_time < float(mc.get("at", 0.0)) - 0.05 and df.state != "replay" and df.state != "crash" and df.state != "over" and df._replay_at < 0.0:
+			mo_skip_bad.append("%s %.1f/%.1f" % [mc.n, df.sim_time, float(mc.get("at", 0.0))])   # the skip stopped early ("intro" once stopped it at 0)
+		if String(mc.get("d", "")) == "asteroid":
+			mo_rock = df.weather.asteroid_active
+		sim(1.0)
+		# T: "Use cinematic shots for everything in the video": each clip flies a cine shot, and the
+		# jet is IN it (a shot nearer than CINE_MIN hit the sprite near clip: the jet vanished in segments)
+		var mo_cam: String = df.cine
+		var mo_pp: Vector3 = df.render.project(df.player.position)
+		var mo_dist: float = df.render.cam_pos.distance_to(df.player.position)
+		if not df.CINE_SHOTS.has(mo_cam):
+			mo_cine_bad.append("%s: no shot" % mc.n)
+		elif df.state != "replay" and df.state != "crash" and mo_cam != "into_frame" and (mo_pp.z <= 0.0 or df.render.near_clipped(df.player.sprites(), mo_pp.z) or not df.render.on_screen(Vector2(mo_pp.x, mo_pp.y))):
+			mo_cine_bad.append("%s/%s: %.0f m, z %.0f" % [mc.n, mo_cam, mo_dist, mo_pp.z])
+		sim(float(mc.get("t", DfShell.CLIP_T)) - 1.0)
 		mo_ok = mo_ok and df.world != null and df.attract and df.state != "over"
 		check(float(mc.get("t", DfShell.CLIP_T)) >= 2.0 and float(mc.get("t", DfShell.CLIP_T)) <= 3.0, "clip %s is 2-3 s" % mc.n)
 	check(mo_ok and mo_seg == 5, "every montage clip starts and flies its time (%d clips, all 5 levels inside their segment)" % DfShell.MONTAGE.size())
+	check(mo_skip_bad.is_empty(), "every demo clip skips on to its 'at' time %s" % str(mo_skip_bad))
+	check(mo_rock, "the ASTEROID clip has the rock in the sky (the title runs wave 1: the demo drops it)")
+	check(mo_cine_bad.is_empty(), "every montage clip is a cine shot with the jet on screen and drawn (not near-clipped) %s" % str(mo_cine_bad))
+	df.attract_run("beach")
+	check(df.cine == "", "attract_run clears the shot (the clip / the title picks one)")
 	sh.debug_open("montage")
 	for k in 10:
 		sh._process(0.05)

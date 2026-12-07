@@ -884,3 +884,10 @@ T (2026-12-06): "Yes sir do not copy code only study and apply I want it to be m
 ## Skate web link (2026-12-06)
 T (2026-12-06): "Can it be a different link on the same thing"
 - `.../Cadbeta/skate/` opens the skate test (a redirect page to `?skate`, copied in by the web workflow). Checked: the redirect lands on `?skate` in Chromium. Live after the merge to main.
+
+## Cinematic shots in the title video (2026-12-07)
+T (2026-12-07): "Use cinematic shots for everything in the video also"
+- Every montage clip and the logo demo fly a live cine shot (side, front, into_frame, low, chase, orbit, overhead, two-shot with the boss / rock / koi). The logo demo frames the jet under the logo (`LOGO_LIFT`). `docs/shell.md` CINEMATIC SHOTS.
+- Fixed on frames: the jet vanished in segment shots (sprite near clip at < 28 m: `CINE_MIN` 30 m, `DfRender.near_clipped()`), the `at` skip never ran for ASTEROID + SKY KOI, the ASTEROID clip had no asteroid (wave 1), SKY KOI was a white sky (over the ceiling).
+- Tests: shell_test 155 -> 159; each new check fails on the old code. All 10 suites pass. Video `build/cine_montage.mp4`, frames checked per clip.
+- 1.0: item 10 (title + attract demos). Not pushed (T: "Continue work no push").
