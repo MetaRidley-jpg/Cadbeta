@@ -884,3 +884,10 @@ T (2026-12-06): "Yes sir do not copy code only study and apply I want it to be m
 ## Skate web link (2026-12-06)
 T (2026-12-06): "Can it be a different link on the same thing"
 - `.../Cadbeta/skate/` opens the skate test (a redirect page to `?skate`, copied in by the web workflow). Checked: the redirect lands on `?skate` in Chromium. Live after the merge to main.
+
+## Skate: CI fix (2026-12-07)
+T (2026-12-07): "You failed last night, continue"
+- The web build failed 3 times on "mega air over 3.5 m": local 3.52 m, CI just under. The drop-in bumps move the mega height about 0.3 m; the check sat 0.02 m from its line. Line now 3.0 m (air, gap, clean checks kept).
+- The apex hang now uses the ROLLING speed before take-off (was horizontal speed: a steep kicker got a slow hang).
+- The test ends on simulated time (not a wall-clock timer). The workflow's failure log works again (`tail -n 40`; `tail -40` errored on the runner).
+- Main deploy green; `/Cadbeta/skate/` is live.

@@ -12,7 +12,7 @@ A separate test scene. It does not touch the dogfight or the tycoon. Code: `scri
 ## Web link
 T (2026-12-06): "Can it be a different link on the same thing"
 - https://metaridley-jpg.github.io/Cadbeta/skate/ = the same web build, opened as the skate test. The main link still opens the dogfight.
-- How: `tools/web/skate/index.html` redirects to `../?skate`; the web workflow copies it to `build/web/skate/`. Live only after the branch is merged to `main`.
+- How: `tools/web/skate/index.html` redirects to `../?skate`; the web workflow copies it to `build/web/skate/`. Live since 2026-12-07.
 
 ## Controls
 - PC: W / UP push (on a slope = PUMP), S / DOWN brake, A D / LEFT RIGHT carve (ground) or spin (air), SPACE hold = crouch, release = ollie (the hold charges it; release on the way up a ramp = a timed LIP POP), SHIFT / E boost (spends FLOW), S / DOWN in the air = FAST FALL, R reset.
@@ -119,7 +119,7 @@ Read: our apex hang is the "float"; Riders floats by SPEED, not by apex. A strai
 T (2026-12-06): "Yes sir do not copy code only study and apply I want it to be my own game"
 
 Our own rules, built from the arc study above (no code or values taken):
-- **Speed-set apex hang** (`hang_for`, `HANG_SLOW` 0.7, `HANG_FAST` 0.35, `FLOAT_SPEED` 17 m/s): the apex gravity multiplier is set ONCE at take-off by speed (horizontal; vert airs use full speed). Slow airs snap, fast airs float. We KEPT the apex hang (it lets a slow air fit a spin); only its strength moves. Replaces the flat `HANG_K` 0.45. Break-even with the old feel: about 12 m/s.
+- **Speed-set apex hang** (`hang_for`, `HANG_SLOW` 0.7, `HANG_FAST` 0.35, `FLOAT_SPEED` 17 m/s): the apex gravity multiplier is set ONCE at take-off by the ROLLING speed just before it (2026-12-07: was horizontal speed, which gave steep kickers a slow hang). Slow airs snap, fast airs float. We KEPT the apex hang (it lets a slow air fit a spin); only its strength moves. Replaces the flat `HANG_K` 0.45. Break-even with the old feel: about 12 m/s.
 - **FAST FALL** (`FAST_FALL` 22 m/s²): brake (S / stick down) held in the air pulls you down = pick your landing. No cost. HUD state FAST FALL. Not in vert air.
 - **Smaller lip pops** (`LIP_BASE` 0.7 + `LIP_POP_K` 0.3 x q): a dead-on pop = x1.0, a sloppy one x0.7 (was x1.0 .. x1.3). `LIP_PERFECT` 0.04 -> 0.05 s (3 ticks; 2 ticks was luck).
 - No charge speed bleed (it fights the pump).
