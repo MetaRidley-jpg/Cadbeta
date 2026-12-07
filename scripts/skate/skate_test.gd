@@ -411,6 +411,11 @@ func _camera(dt: float) -> void:
 	var jolt := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * _shake * _shake * 0.35
 	cam.global_position = _cam_target + jolt
 	var look := p + Vector3.UP * 0.9
+	if _track:                                      # K 3 doors are 7.5 m tall: never film the inside of a wing
+		var q := PhysicsRayQueryParameters3D.create(look, cam.global_position, board.collision_mask, [board.get_rid()])
+		var hit := board.get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty():
+			cam.global_position = (hit.position as Vector3).lerp(look, 0.15)
 	if cam.global_position.distance_to(look) > 0.5:
 		cam.look_at(look, Vector3.UP)
 	cam.fov = lerpf(cam.fov, lerpf(FOV_SLOW, FOV_FAST, k * k), 1.0 - exp(-3.0 * dt))

@@ -16,7 +16,8 @@ extends Node3D
 ## Built at its final size for the board at world scale K (SkateBoard.set_world_scale(K)).
 ## Knobs: the constants below. The path shapes: _main / _inner / _outer.
 
-const K := 2.0                          # board world scale this track is made for
+const K := 3.0                          # board world scale (T 2026-12-07 "Faster": 2 -> 3). Rider-sized
+                                        # parts below scale with it: kickers, rail height, door height, pad
 const BEAN_A := 170.0                   # half length (x)
 const BEAN_B := 95.0                    # half width (z)
 const DENT := 50.0                      # the bean's dent (into +z side, at u = PI / 2)
@@ -25,7 +26,7 @@ const ROAD_W := 16.0
 const ROAD_T := 0.6                     # slab thickness
 const ROAD_Y := 0.1                     # a ground road's top (a 10 cm step: the sphere rolls up it)
 const HIGH_H := 6.0
-const HIGH_U := [-0.7, -0.25, 0.25, 0.7]          # main: climb from .. to, descend from .. to (u)
+const HIGH_U := [-0.85, -0.2, 0.2, 0.85]        # main: climb from .. to, descend from .. to (u)
 const SPLIT := 22.0                     # side paths: offset from main (centre to centre)
 const LOW_U := [-1.25, 1.25]            # LOW ROAD span (u), edges 32 % of the span
 const LOW_EDGE := 0.32
@@ -36,7 +37,7 @@ const SKY_F := [0.16, 0.42, 0.58, 0.84] # SKY DECK: climb / descend (share of it
 const STEP := 2.0                       # path point spacing (m)
 const SWEEP_STEP := 1.0                 # road slab sample spacing (m)
 const DOOR_R := 7.6                     # wing length
-const DOOR_H := 5.0
+const DOOR_H := 2.5 * K                 # x K: airs are K x high (a flat ollie must not clear it)
 const DOOR_OPEN_DEG := 55.0             # drum opening, each side of the road axis
 const WINGS := 2
 const DOORS := [                        # path, u, rate (rad/s), phase (rad)
@@ -44,9 +45,10 @@ const DOORS := [                        # path, u, rate (rad/s), phase (rad)
 	{"path": "low", "u": 0.0, "rate": -0.8, "phase": 0.0},
 	{"path": "main", "u": PI, "rate": 0.8, "phase": 0.5},
 ]
-const PAD_SPEED := 24.0                 # boost pad at the SKY DECK foot (m/s)
-const KICK_L := 6.0                     # kickers (the park's 1x kicker x2)
-const KICK_H := 2.0
+const PAD_SPEED_1 := 17.0               # boost pad at the SKY DECK foot (m/s at K 1; x sqrt K)
+const KICK_L := 3.0 * K                 # kickers (the park's 1x kicker x K)
+const KICK_H := 1.0 * K
+const RAIL_H := 0.55 * K
 const KICKERS := [[1.38, -4.5], [2.05, 3.5], [-2.45, 3.5], [-1.95, 3.5]]   # [u, side]: + = right = INSIDE
 
 var doors: Array = []                   # {body, rate, phase}
@@ -223,16 +225,16 @@ func _build(with_bg: bool) -> Dictionary:
 		var u: float = kp[0]
 		var f := _main(u)
 		var d := dir_at("main", u)
-		SkatePark._ramp(self, SkatePark._kicker(KICK_L, KICK_H), 6.0, f + d.cross(Vector3.UP) * kp[1] - Vector3.UP * 0.02, d, orange)
+		SkatePark._ramp(self, SkatePark._kicker(KICK_L, KICK_H), 3.0 * K, f + d.cross(Vector3.UP) * kp[1] - Vector3.UP * 0.02, d, orange)
 	var steel := SkatePark._flat(Color(0.98, 0.84, 0.3))
-	_side_rail(layout, "HIGH RAIL", "main", -0.2, 0.2, 5.0, 1.1, steel)
-	_side_rail(layout, "LOW RAIL", "low", -0.75, -0.25, -5.0, 1.1, steel)
-	_side_rail(layout, "DENT RAIL", "main", 1.45, 1.75, -5.5, 1.1, steel)
+	_side_rail(layout, "HIGH RAIL", "main", -0.2, 0.2, 5.0, RAIL_H, steel)
+	_side_rail(layout, "LOW RAIL", "low", -0.75, -0.25, -5.0, RAIL_H, steel)
+	_side_rail(layout, "DENT RAIL", "main", 1.45, 1.75, -5.5, RAIL_H, steel)
 	# the boost pad at the SKY DECK foot
 	var pu: float = lerpf(SKY_U[0], SKY_U[1], SKY_F[0] - 0.035)
 	var pp := _outer(pu)
 	var pd := dir_at("sky", pu)
-	SkatePark._pad(self, layout, pp, Vector3(10, 0, 10), pd, PAD_SPEED)
+	SkatePark._pad(self, layout, pp, Vector3(10, 0, 10), pd, PAD_SPEED_1 * sqrt(K))
 	# doors
 	for dd in DOORS:
 		var dp := point(dd.path, dd.u)

@@ -102,7 +102,7 @@ func _ready() -> void:
 		# --- track pass: THE BEAN (SkateTrack, own physics layers) + RUSH ---
 		{"name": "track_high", "track": [["main", -0.95, 0.9]], "speed": 15.0,
 			"input": func(_t, b): return _track_in(b, "none")},
-		{"name": "track_low", "track": [["low", -0.55, 1.25]], "speed": 12.0,
+		{"name": "track_low", "track": [["low", -0.55, 1.25], ["main", 1.25, 2.4]], "speed": 12.0,
 			"input": func(_t, b): return _track_in(b, "with")},
 		{"name": "track_slam", "track": [["low", -0.55, 1.25]], "speed": 12.0,
 			"input": func(_t, b): return _track_in(b, "none")},
@@ -629,6 +629,7 @@ func _checks_arcs() -> void:
 		print("%s: top %.2f m, worst off-line %.1f m, bails %d, door hits %d, end speed %.1f" % [nm, top, worst, tc.bails, tc.door_hits, tc.b.speed()])
 	var hops: int = _case("track_high").takeoffs.size() + _case("track_low").takeoffs.size() + _case("track_sky").takeoffs.size()
 	print("track hops (no ollies): high %d low %d sky %d" % [_case("track_high").takeoffs.size(), _case("track_low").takeoffs.size(), _case("track_sky").takeoffs.size()])
+	print("track_high takeoffs: %s lands: %s" % [str(_case("track_high").takeoffs.map(func(x): return [snapped(x.t,0.01), x.pos, x.v])), str(_case("track_high").lands.map(func(x): return [snapped(x.get("t",0.0),0.01), x.pos, x.info.get("clean")]))])
 	check(hops == 0, "track: with no ollies the board never leaves the road (no seams, steps or kinks: they once hopped + bailed it)")
 	var th := _case("track_high")
 	check(th.top > SkateTrack.HIGH_H + SkateTrack.ROAD_Y + 0.3 and th.bails == 0, "track: push up onto the HIGH ROAD (6 m), no bail")

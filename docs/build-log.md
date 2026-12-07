@@ -896,6 +896,14 @@ T (2026-12-07): "You failed last night, continue"
 T (2026-12-07): "MP4 demos"
 - 4 demos, 12 s, 1280x720 30 fps H.264 + AAC: START, RAILS, MEGA, BIG PIPE (`build/mp4/`, not committed). Frames checked at 6 s. Recipe in `docs/skate-test.md`.
 
+## Skate track K 3 + Riders study (2026-12-07)
+T (2026-12-07): "Faster" (chose "Track K 3 (faster + bigger)") + "Look at riders thoroughly"
+- Track world scale 2 -> 3 (`SkateTrack.K`): speeds x1.73, airs x3 high. Kickers, rails, door wings and the sky pad scale with K.
+- Crest fix: the HIGH ROAD descent flung a 28 m/s board on 1 jitter seed of 8. Ramps now span 0.65 rad (crest radius about 107 m). 8 / 8 seeds: 0 hops.
+- Track camera pulls in front of door wings (a ray from the rider).
+- Riders study (13 systems, shapes only): table in docs/skate-test.md. Proposed: ADD-ON PADS, BOOST CHAIN, GRIND DASH, MAX RUSH LOCK. Not built yet.
+- Tests: skate 122 (all pass), all 10 suites pass. Frames checked: track B rank at 81 km/h, low road A rank 5.7 m, sky deck A+ 360 (camera now in front of the wing).
+
 ## Skate track: THE BEAN (2026-12-07)
 T (2026-12-07): "Next make a test track that's a bean shape with some large revolving door sections multiple levels and paths, make it so the more tricks you do the faster you can do tricks. Mainly use checkers and stripes and tiles, floating rotating cubes in background with cuts in them and blocks merged together" + "Pssst look at riders"
 - `SkateTrack` (`scripts/skate/skate_track.gd`): an 837 m bean loop, 3 levels (0 / 6 / 11 m), 5 paths (MAIN, HIGH ROAD, LOW ROAD, SKY DECK + pad), 3 revolving doors (2 wings: ride with the spin; a slam = bail), kickers + rails, 18 cut / merged floating cubes. Checkers, stripes, tiles. `--sktrack`, key T, `/skate/track/`.

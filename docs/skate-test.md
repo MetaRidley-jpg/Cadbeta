@@ -176,7 +176,36 @@ Code: `scripts/skate/skate_track.gd` (`SkateTrack`). Built at its final size for
 - The autopilot steered in the air (turn in the air = a spin). It now sends no turn while airborne.
 **Cost:** build 42 ms, first frame 439 ms (CSG meshing) on desktop. 63 CSG roots, 63k triangles.
 
-## The park (`scripts/skate/skate_park.gd`, `SkatePark`)
+## Track K 3: "Faster" (2026-12-07)
+T (2026-12-07): "Faster" -> chose "Track K 3 (faster + bigger)"
+- `SkateTrack.K` 2 -> 3: the board on the track runs at world scale 3 (speeds x1.73 of base, airs x3 high). The bean keeps its size (lap 837 m, about 29 s flat out).
+- Rider-sized parts scale with K: kickers `3 x K` long, `1 x K` high; rails `RAIL_H` 0.55 x K; door wings `DOOR_H` 2.5 x K (a flat ollie must not clear a wing); the sky pad `PAD_SPEED_1` 17 x sqrt K.
+- **Crest fix:** at K 3 the HIGH ROAD descent crest (smoothstep over 0.45 rad = about 43 m, crest radius about 51 m) flung a 28+ m/s board (v² / R > g). One jitter seed of 8 hopped. `HIGH_U` now climbs and descends over 0.65 rad (crest radius about 107 m = safe to about 41 m/s). 8 / 8 seeds: 0 hops.
+- **Door camera:** wings are now 7.5 m tall, so the chase camera sat inside a wing. On the track the camera casts a ray from the rider to the camera and pulls in in front of any hit.
+- `track_low` now runs on past the low road onto the main loop (the faster board ran out of route).
+
+## Study: Riders, thoroughly (2026-12-07, no code change)
+T (2026-12-07): "Look at riders thoroughly"
+Source: the Riders TE decompilation (`src/tweaks/player`, `src/tweaks/stage`, `src/tweaks/typeshortcuts`, `src/mechanics`). SHAPES only: no code, no values. Earlier passes already took: lip timing, ranks, push tiers, the FLOW meter, speed-set arcs, fast fall, the L-cancel (our CATCH), the impulse loss (our RUSH keep).
+
+| # | Riders system (file) | The shape | Ours today | Verdict |
+|---|---|---|---|---|
+| 1 | Additive dash panels (`additive_dashpanels`) | Under a floor: SET to the floor. Over it: ADD a bonus. A fast rider still gains. | Pads push UP TO a speed (a floor only). At K 3 + RUSH, a fast rider gets nothing. | **Apply** (ADD-ON PADS) |
+| 2 | Boost chain (`boostchainmultiplier`) | A boost while already at boost speed gives a little MORE than boost speed (a small multiplier, per rider type). | BOOST pushes up to 19 x sqrt K; a second boost adds nothing. | **Apply** (BOOST CHAIN, small cap) |
+| 3 | Rail dash (`dash/grindraildash`) | Tap a button on a rail: a speed burst along the rail, pays from the meter. | BOOST works on the ground only. | **Apply** (GRIND DASH) |
+| 4 | Impulse hold (`magneticimpulse`) | Slow fill to max, a GUARANTEED hold at max, a 1 s buffer before it turns on or off (no flicker). | RUSH holds 3 s after any trick, then drains. | **Apply** (MAX RUSH LOCK: a longer hold at the cap) |
+| 5 | Weight on slopes (`weight`) | Heavy = falls faster, gains MORE downhill than it loses uphill. | Real gravity along the slope (symmetric) + the PUMP. | Skip: PUMP already gives the downhill gain, with timing. |
+| 6 | Rail exit fall (`rail_fastfall`) | Extra gravity in the fall right after a rail (per stage). | Rail end = a small pop. | Skip: our rail exits are trick airs. |
+| 7 | Ramp distance per ramp (`rampdistance`) | Each ramp type has its own distance knob, per stage. | All kickers launch by physics. | Parking: a per-kicker knob only if one kicker misbehaves. |
+| 8 | Overtricking (impulse trick air) | Past N tricks in one air, each extra trick pays more. | Points per spin, no bonus band. | Parking (RUSH already rewards spin count). |
+| 9 | Slipstream (`slipstream`) | Behind a rival in a cone, aligned, near = a speed lift. | No rivals. | Parking: a GHOST lap could give a draft line. |
+| 10 | Speed levels (`runspeed`, `driftcap`) | A resource LEVEL (1-3) raises base speed and caps. | One speed table (x sqrt K). | Parking: FLOW tiers could do it; overlaps RUSH. |
+| 11 | Rider types (`archetype`, `customboostduration`) | Types change boost time, chain, drift cap, trick windows. | One rider. | Parking: BOARDS (a board = a knob set). |
+| 12 | Power objects (`typeshortcut_modifications`) | Break objects in a row; each linked object pays LESS. | None. | Parking. |
+| 13 | Fly hoops (`flyhoopspeeds`, `dash/flyhoopdash`) | Launch + a guided hoop line to a high route. | Long climbs. | Parking (as before). |
+
+Read: Riders keeps speed earned. It almost never SETS speed down to a fixed value; it sets a floor and adds on top. Our pads and BOOST still SET to a floor, so at K 3 they go dead for a fast rider. Items 1-4 fix that, each under 1 h.
+
 The layout below is the 1x layout. The game builds it at K = 2 (pass 6): multiply positions by 2.
 CSG shapes with collision; each ramp = a 2D side profile pushed out sideways (`_ramp`, `_kicker`, `_quarter`).
 Start (0, 0, 0) facing north (-Z). Kicker (z -20), small kicker (x 12, z -60), GAP (x -14: launch ramp 1.6 m, 4 m gap, landing deck + down ramp), BANK / funbox (x -35), HALF PIPE (x 30, runs along X), quarter pipes at both ends (z -110, z +20). Quarter pipes: radius 3.4 m, 86 deg at the top.
