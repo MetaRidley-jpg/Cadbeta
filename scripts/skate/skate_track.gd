@@ -49,7 +49,19 @@ const PAD_SPEED_1 := 17.0               # boost pad at the SKY DECK foot (m/s at
 const KICK_L := 3.0 * K                 # kickers (the park's 1x kicker x K)
 const KICK_H := 1.0 * K
 const RAIL_H := 0.55 * K
-const KICKERS := [[1.38, -4.5], [2.05, 3.5], [-2.45, 3.5], [-1.95, 3.5]]   # [u, side]: + = right = INSIDE
+# THE SPLIT (T 2026-12-07, a sketch: "ramp to both depending on jump arc" + "top path ... skips the turn
+# back"): a low launch ramp on the outside lane before the dent. A POP off it lands on THE DECK, an open
+# deck on pillars that runs straight across the dent and ends at a ledge over the road (drop back down).
+# No pop = a low arc that passes under the deck and stays on the road round the dent.
+const SPLIT_U := 0.93                   # the ramp foot (main u): the bean's highest z point = a straight bit
+const SPLIT_L := 4.0 * K                # ramp length + height: a LOW ramp (a no-pop arc stays under the deck)
+const SPLIT_H := 0.3 * K
+const SPLIT_W := 7.0                    # ramp width, on the outside lane only (the inside lane stays clear)
+const SPLIT_SIDE := -4.5                # m right of the road centre (- = outside)
+const DECK_H := 2.3 * K                 # deck top height (a flat ollie at K reaches about 1.7 x K: never)
+const DECK_GAP := 26.0                  # ramp lip -> deck front edge (m, along the road)
+const DECK_END_U := 2.1                 # the deck ends (a ledge) over the road here
+const KICKERS := [[1.38, -4.5], [2.45, 3.5], [-2.45, 3.5], [-1.95, 3.5]]   # the 2.05 kicker moved to 2.45: it sat under the deck   # [u, side]: + = right = INSIDE
 
 var doors: Array = []                   # {body, rate, phase}
 var bg: Array = []                      # {node, axis, rate}
@@ -103,8 +115,24 @@ static func _outer(u: float) -> Vector3:            # SKY DECK: outside (the rid
 	var h := SKY_H * _ss(SKY_F[0], SKY_F[1], f) * (1.0 - _ss(SKY_F[2], SKY_F[3], f))
 	return Vector3(q.x, ROAD_Y + h, q.y)          # coplanar with main (collision); drawn 1 cm over
 
+## THE DECK: a straight line at DECK_H (u 0 = the front edge, 1 = the end ledge), along the road
+## heading at SPLIT_U (= -x there: the bean's top).
+static func deck_ends() -> Array:
+	var foot := _main(SPLIT_U)
+	var d := (bean(PI - SPLIT_U) - bean(SPLIT_U)).normalized()   # the chord over the dent (the bean is mirror-symmetric)
+	var a := Vector2(foot.x, foot.z) + d * (SPLIT_L + DECK_GAP)
+	var e := _main(DECK_END_U)
+	var b := a + d * (d.dot(Vector2(e.x, e.z) - a))
+	return [Vector3(a.x, DECK_H, a.y), Vector3(b.x, DECK_H, b.y)]
+
+static func _deck(u: float) -> Vector3:
+	var de := deck_ends()
+	return (de[0] as Vector3).lerp(de[1], u)
+
 static func point(path: String, u: float) -> Vector3:
 	match path:
+		"deck":
+			return _deck(u)
 		"low":
 			return _inner(u)
 		"sky":
@@ -134,6 +162,7 @@ const ROUTES := {
 	"track": [["main", -2.15, 1.5]],                                  # START, DOOR 1, HIGH ROAD, the dent
 	"low": [["low", -0.55, 1.25], ["main", 1.25, 1.6]],               # LOW ROAD through DOOR 2
 	"sky": [["main", 1.0, SKY_U[0]], ["sky", SKY_U[0], SKY_U[1]], ["main", SKY_U[1], SKY_U[1] + 0.6]],
+	"deck": [["main", 0.3, SPLIT_U], ["deck", 0.0, 1.0], ["main", DECK_END_U + 0.08, 2.9]],
 }
 
 static func span(path: String) -> Array:
@@ -142,6 +171,8 @@ static func span(path: String) -> Array:
 			return LOW_U
 		"sky":
 			return SKY_U
+		"deck":
+			return [0.0, 1.0]
 	return [-PI, PI - 0.002]
 
 ## The heading at u along a path (horizontal, unit).
@@ -193,6 +224,7 @@ func _build(with_bg: bool) -> Dictionary:
 		"main": dense("main", -PI, PI - 0.002),
 		"low": dense("low", LOW_U[0], LOW_U[1]),
 		"sky": dense("sky", SKY_U[0], SKY_U[1]),
+		"deck": dense("deck", 0.0, 1.0),
 	}
 	var layout := {"rails": [], "pads": [], "spots": [], "paths": paths, "doors": []}
 	var tiles := _tiles(Color(0.36, 0.38, 0.46), Color(0.31, 0.33, 0.4), Color(0.2, 0.21, 0.27), 0.0625)
@@ -206,7 +238,24 @@ func _build(with_bg: bool) -> Dictionary:
 	_road(paths.main, true, 0.0, SkatePark._checker(Color(0.86, 0.86, 0.9), Color(0.62, 0.64, 0.74), 0.125), kerb)
 	_road(paths.low, false, -0.01, _tiles(Color(0.25, 0.72, 0.6), Color(0.2, 0.62, 0.52), Color(0.1, 0.3, 0.27), 0.125), kerb)
 	_road(paths.sky, false, 0.01, _stripes(Color(0.95, 0.45, 0.75), Color(0.98, 0.86, 0.6), 0.125), kerb)
+	_road(paths.deck, false, 0.0, SkatePark._checker(Color(0.55, 0.4, 0.95), Color(0.4, 0.3, 0.75), 0.125), kerb)
+	var orange0 := SkatePark._checker(Color(0.93, 0.55, 0.2), Color(0.85, 0.47, 0.16), 0.25)
+	var sd := dir_at("main", SPLIT_U)
+	SkatePark._ramp(self, SkatePark._kicker(SPLIT_L, SPLIT_H), SPLIT_W, _main(SPLIT_U) + sd.cross(Vector3.UP) * SPLIT_SIDE - Vector3.UP * 0.02, sd, orange0)
 	var pillar := _stripes(Color(0.98, 0.8, 0.2), Color(0.15, 0.15, 0.2), 0.5)
+	var dk: PackedVector3Array = paths.deck                 # deck pillars: at both edges, never on a road
+	for i in range(0, dk.size(), 6):
+		var dd := dir_at("deck", 0.5)
+		for sgn in [-1.0, 1.0]:
+			var pp: Vector3 = dk[i] + dd.cross(Vector3.UP) * sgn * (ROAD_W * 0.5 - 1.0)
+			if off_line(pp, paths.main) < ROAD_W * 0.5 + 2.0 or off_line(pp, paths.sky) < ROAD_W * 0.5 + 2.0:
+				continue
+			var pc := CSGBox3D.new()
+			pc.size = Vector3(1.6, DECK_H - ROAD_T, 1.6)
+			pc.position = Vector3(pp.x, (DECK_H - ROAD_T) * 0.5, pp.z)
+			pc.use_collision = true
+			pc.material = pillar
+			add_child(pc)
 	for nm in ["main", "sky"]:
 		var pts: PackedVector3Array = paths[nm]
 		for i in range(0, pts.size(), 6):
@@ -246,7 +295,8 @@ func _build(with_bg: bool) -> Dictionary:
 		_background()
 	# spots: name, path, u, speed
 	for sp in [["START", "main", -2.15, 0.0], ["HIGH ROAD", "main", -0.15, 14.0], ["LOW ROAD", "low", -0.55, 10.0],
-			["SKY DECK", "sky", PI - 0.05, 14.0], ["THE DENT", "main", 1.0, 12.0], ["DOOR 3", "main", PI - 0.4, 10.0]]:
+			["SKY DECK", "sky", PI - 0.05, 14.0], ["THE DENT", "main", 1.0, 12.0], ["DOOR 3", "main", PI - 0.4, 10.0],
+			["THE SPLIT", "main", 0.55, 22.0]]:
 		var p := point(sp[1], sp[2])
 		layout.spots.append({"name": sp[0], "pos": p + Vector3.UP * 0.35, "dir": dir_at(sp[1], sp[2]), "speed": sp[3]})
 	return layout

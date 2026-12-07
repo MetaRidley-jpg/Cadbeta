@@ -122,10 +122,10 @@ func _read_args() -> void:
 		elif a == "--skdemo" or a.begins_with("--skdemo="):
 			_demo = true
 			_demo_kind = a.trim_prefix("--skdemo").trim_prefix("=")
-			_spot = {"rails": 1, "riders": 1, "mega": 2, "bigpipe": 3, "low": 2, "sky": 4}.get(_demo_kind, 0)
+			_spot = {"rails": 1, "riders": 1, "mega": 2, "bigpipe": 3, "low": 2, "sky": 4, "deck": 6}.get(_demo_kind, 0)
 			if _demo_kind == "riders":
 				_start_flow = SkateBoard.FLOW_MAX
-			if _demo_kind in ["track", "low", "sky"]:
+			if _demo_kind in ["track", "low", "sky", "deck"]:
 				_track = true
 		elif a.begins_with("--skscale="):
 			wk = clampf(float(a.trim_prefix("--skscale=")), 0.5, 4.0)
@@ -350,6 +350,25 @@ func _demo_inputs(dt: float) -> Vector3:
 		return Vector3(0, mspin, 0)
 	if _demo_kind == "bigpipe":
 		return Vector3(1.0 if board.grounded and board.velocity.y < -0.3 else 0.0, 0, 0)
+	if _demo_kind == "deck":                        # THE SPLIT: pop off the ramp onto THE DECK, then a late pop
+		var foot := SkateTrack._main(SkateTrack.SPLIT_U)   # off the end ledge + a FRONTFLIP
+		var sdir := SkateTrack.dir_at("main", SkateTrack.SPLIT_U)
+		var along := (board.global_position - foot).dot(sdir)
+		var de: Array = SkateTrack.deck_ends()
+		var to_end := (de[1] as Vector3).distance_to(board.global_position)
+		var dside := SkateTrack.SPLIT_SIDE if along < SkateTrack.SPLIT_L else 0.0
+		var dturn := SkateTrack.steer(board, _route, Vector3.ZERO, false, dside)
+		var djump := 0.0
+		if along < SkateTrack.SPLIT_L - board.speed() * 0.1 and along > -40.0:
+			djump = 1.0                               # hold on the way in, let go just before the lip
+		elif board.global_position.y > SkateTrack.DECK_H - 1.0 and to_end < 20.0:
+			djump = 1.0                               # hold to the ledge: let go just after it (a late pop)
+		if not board.grounded and board.global_position.y < SkateTrack.DECK_H + 0.5 and _demo_lands >= 2 and board.air_time < 0.1:
+			djump = 0.0
+		var dpush := 1.0 if board.grounded and (along < -2.0 or along > SkateTrack.SPLIT_L + 2.0) else 0.0
+		if not board.grounded and _demo_lands >= 2 and board.air_time > 0.15 and absf(board.air_flip) < TAU - 0.3:
+			dpush = 1.0                               # off the ledge: FRONTFLIP
+		return Vector3(dpush, dturn, djump)
 	if not _route.is_empty():                       # track demos: follow the route, ollie + spin
 		var turn := SkateTrack.steer(board, _route, Vector3.ZERO, false, _demo_side())
 		var near_door := false

@@ -896,6 +896,11 @@ T (2026-12-07): "You failed last night, continue"
 T (2026-12-07): "MP4 demos"
 - 4 demos, 12 s, 1280x720 30 fps H.264 + AAC: START, RAILS, MEGA, BIG PIPE (`build/mp4/`, not committed). Frames checked at 6 s. Recipe in `docs/skate-test.md`.
 
+## Skate: THE SPLIT + THE DECK on the bean (2026-12-07)
+T (2026-12-07, a sketch): "ramp to both depending on jump arc" + "top path pops out of the ceiling and skips the turn back"; "Add it to THE BEAN", "No, open deck".
+- A low split ramp (outside lane) before the dent; a pop lands on THE DECK (6.9 m, on pillars, straight across the dent); no pop stays under it on the road. The deck ends at a ledge over the road past the dent (the shortcut + a free big air). Spot 7, demo `--skdemo=deck`.
+- Tuned from measured arcs (2 rounds). Tests: skate 137 -> 143 (5 split lanes). All 10 suites pass; jitter 8 / 8. Frames checked: ramp + deck ahead, GOOD POP onto the deck, the deck ride, PERFECT POP + FRONTFLIP off the ledge.
+
 ## Skate flips (2026-12-07)
 T (2026-12-07): "i cant front or back flip"
 - Flips were never built (spins only). Now: in the air, push = FRONTFLIP, brake while rising = BACKFLIP (brake falling = FAST FALL). A fresh press only: a stick held from the ground never flips. Rank + score pay per flip. Demo `--skdemo=flip`.

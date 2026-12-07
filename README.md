@@ -534,5 +534,6 @@ T (2026-12-05): "Build a skate game physic test with a capsule character for now
 - Pass 6 (T: "I want faster and bigger" + "Kirby air ride speed and scale"): the park is x2 (rider the same, speeds x1.41, airs x2 high), charge DASH (hold brake, let go), speed camera. `--skscale=K`, `--skdemo=dash`.
 - Track: THE BEAN (T: "a test track that's a bean shape with some large revolving door sections multiple levels and paths ..."): an 837 m bean loop, 3 levels, 5 paths, 3 revolving doors, floating cut / merged cubes; RUSH (more tricks = faster tricks), CATCH (Riders L-cancel shape). Web: https://metaridley-jpg.github.io/Cadbeta/skate/track/ , key T, `--sktrack`, demos `--skdemo=track|low|sky`.
 - Track K 3 (T: "Faster"): the track board runs at world scale 3 (x1.73 speed, x3 air); kickers, rails and doors scale up. Riders study, thoroughly (T: "Look at riders thoroughly"): 13 systems, shapes only, in docs/skate-test.md. Built from it: BOOST CHAIN, GRIND DASH, MAX RUSH LOCK (`--skdemo=riders`).
+- THE SPLIT + THE DECK (T sketch: "ramp to both depending on jump arc"): pop off the split ramp onto an open deck that skips the dent (`--skdemo=deck`).
 - Flips (T: "i cant front or back flip"): in the air, push = FRONTFLIP, brake while rising = BACKFLIP (`--skdemo=flip`).
 

@@ -213,6 +213,16 @@ Source: the Riders TE decompilation (`src/tweaks/player`, `src/tweaks/stage`, `s
 
 Read: Riders keeps speed earned. It almost never SETS speed down to a fixed value; it sets a floor and adds on top. Our pads and BOOST still SET to a floor, so at K 3 they go dead for a fast rider. Items 1-4 fix that, each under 1 h.
 
+## THE SPLIT + THE DECK (2026-12-07)
+T (2026-12-07, a sketch): "top down path" / "top path" / "bottom path" / "ramp to both depending on jump arc" / "top path pops out of the ceiling and skips the turn back". Then: "Add it to THE BEAN", "No, open deck".
+- **Where:** the dent (the bean's only "turn back"). The bean is mirror-symmetric, so the chord across the dent at its highest z point (u 0.93 and PI - 0.93) is a straight 198 m line that meets the road at both ends.
+- **THE SPLIT** (`SPLIT_U` 0.93, `SPLIT_L` 4 x K, `SPLIT_H` 0.3 x K, `SPLIT_W` 7 m, `SPLIT_SIDE` -4.5 = the outside lane): a LOW launch ramp. The inside lane stays clear (no-ollie routes never touch it).
+- **THE DECK** (`DECK_H` 2.3 x K = 6.9 m, `DECK_GAP` 26 m after the lip, purple checker): an open deck on pillars along the chord. Pillars sit at both deck edges, never within 10 m of a road. It ends at a LEDGE over the road at `DECK_END_U` 2.1: drop off (or late-pop off it) back onto the road past the dent = the shortcut.
+- **The arc rule:** a POP off the ramp lands on the deck; no pop = a low arc (peak about 3 m) that passes under it. A flat ollie at K 3 reaches about 5.2 m: the deck cannot be reached without the ramp. Measured (tests): pop at 15 / 30 / 36 m/s lands on the deck clean; no pop at 15 / 22 m/s peaks 3.1 m and stays on the road; 36 m/s drops off the ledge clean, 125 m on.
+- First try (ramp 0.5 x K, deck 2.5 x K, gap 18 m): at 30 m/s the pop hit the deck's front edge (still rising) and bailed; no-pop airs were 60 m long and left the road. Lower ramp + longer gap fixed both.
+- The dent kickers: the one at u 2.05 sat under the deck: moved to 2.45. A pillar line or the deck never sits over a kicker's launch.
+- Spot 7 "THE SPLIT" (u 0.55, 22 m/s). Demo `--skdemo=deck`: pop onto the deck (GOOD POP), ride it, late pop off the ledge + FRONTFLIP = PERFECT, 2.75 s air.
+
 ## Flips (2026-12-07)
 T (2026-12-07): "i cant front or back flip"
 Flips did not exist: the air had only flat spins. Now (our own rules):
@@ -229,7 +239,7 @@ The layout below is the 1x layout. The game builds it at K = 2 (pass 6): multipl
 CSG shapes with collision; each ramp = a 2D side profile pushed out sideways (`_ramp`, `_kicker`, `_quarter`).
 Start (0, 0, 0) facing north (-Z). Kicker (z -20), small kicker (x 12, z -60), GAP (x -14: launch ramp 1.6 m, 4 m gap, landing deck + down ramp), BANK / funbox (x -35), HALF PIPE (x 30, runs along X), quarter pipes at both ends (z -110, z +20). Quarter pipes: radius 3.4 m, 86 deg at the top.
 
-## Tests: `bash tools/run_tests.sh skate` (137 checks, ~12 s, in the CI gate)
+## Tests: `bash tools/run_tests.sh skate` (143 checks, ~12 s, in the CI gate)
 Track pass adds (track lanes each on their own physics layer): HIGH ROAD reached + stays on the road; LOW ROAD passes DOOR 2 riding with the spin; the hub = DOOR SLAM; the pad crests the SKY DECK; no hops on any track ride without ollies; RUSH makes later 180s faster; CATCH saves a 90-degree landing, a 0.35 s early tap does not; a bail keeps half the RUSH. Jitter audit: 8 seeds, 121 / 121 each (before the no-hop check).
 Pass 6 adds: a full charge dashes to DASH_HI; a brake tap does not dash; the dash at k=2 is x1.41; SCALE TWINS (flat ollie, kicker, quarter pipe at k=2): height x2 and air x1.41 (+-12 %), clean landing. Jitter audit: 8 seeds, 108 / 108 each.
 Pass 5 adds: a soft brake in the air does not fast fall; a full-rail grind exit lands rank A or better. Margin audit: `godot --headless --path . res://tests/skate_test.tscn -- --fresh --skjitter=SEED`.
