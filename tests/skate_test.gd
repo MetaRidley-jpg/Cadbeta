@@ -4,7 +4,8 @@ extends Node3D
 ## an input script (t -> push, turn, jump) and checks on the event log.
 
 const LANE := 320.0                     # lanes sit on a grid round the origin (park floor 300 m);
-const LANE_COLS := 6                    # far lanes (2 km out) caught more mesh seams
+const LANE_COLS := 8                    # far lanes (2 km out) caught more mesh seams; 1.6 km out
+                                        # broke floor normals on the CI CPU (2026-12-07): keep the grid square
 const SIM_TIME := 9.0
 const RADIUS_LIP := 0.27                # the sphere leaves the kicker this far before the lip line (m)
 
@@ -140,7 +141,7 @@ func _ready() -> void:
 		var sp: Dictionary = specs[i]
 		var lane := Node3D.new()
 		var rows := (specs.size() + LANE_COLS - 1) / LANE_COLS
-		lane.position = Vector3((i % LANE_COLS - LANE_COLS / 2) * LANE, 0, (i / LANE_COLS - rows / 2) * LANE)
+		lane.position = Vector3((i % LANE_COLS - (LANE_COLS - 1) * 0.5) * LANE, 0, (i / LANE_COLS - (rows - 1) * 0.5) * LANE)   # centred: 8 x 8 within 1.12 km
 		add_child(lane)
 		var kk: float = sp.get("k", 1.0)
 		var on_track := sp.has("track")

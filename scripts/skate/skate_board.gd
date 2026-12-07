@@ -746,7 +746,7 @@ func _wall_beside() -> Vector3:
 	q.collision_mask = collision_mask              # test lanes put scaled parks on their own layers
 	q.exclude = [get_rid()]
 	var hit := space.intersect_ray(q)
-	return hit.normal if hit else board.y
+	return hit.normal if hit and (hit.normal as Vector3).length_squared() > 0.25 else board.y
 
 ## Air: a grind line close below and along our motion pulls us sideways over it (arcade magnet).
 func _grind_assist(dt: float) -> void:
@@ -784,9 +784,17 @@ func _ground_below() -> Vector3:
 	q.collision_mask = collision_mask              # test lanes put scaled parks on their own layers
 	q.exclude = [get_rid()]
 	var hit := space.intersect_ray(q)
-	return hit.normal if hit else Vector3.UP
+	return hit.normal if hit and (hit.normal as Vector3).length_squared() > 0.25 else Vector3.UP
 
 # ------------------------------------------------------------------ move + land
+## The floor normal, never zero: far from the origin the physics engine can report a zero
+## normal on some CPUs (CI, 2026-12-07: 32 checks failed 1.6 km out). Keep the last good one.
+func _floor_n() -> Vector3:
+	var fn := get_floor_normal()
+	if fn.length_squared() < 0.25:
+		return n if n.length_squared() > 0.25 else Vector3.UP
+	return fn
+
 func _move(dt: float) -> void:
 	_no_snap -= dt
 	if grounded and _no_snap <= 0.0:
@@ -808,7 +816,7 @@ func _move(dt: float) -> void:
 			return
 	if grounded:
 		if is_on_floor():
-			var fn := get_floor_normal()
+			var fn := _floor_n()
 			_seam_guard(pre_v, fn)
 			if _flung(fn, pre_v, dt):
 				_take_off()                       # keep the old normal: a coping fling = vert air
@@ -825,7 +833,7 @@ func _move(dt: float) -> void:
 				_kick()
 			_lip_release()
 	elif is_on_floor() and _no_snap <= 0.0:
-		var fn := get_floor_normal()
+		var fn := _floor_n()
 		if pre_v.dot(fn) < 0.0:
 			_land(pre_v, fn)
 
