@@ -896,6 +896,13 @@ T (2026-12-07): "You failed last night, continue"
 T (2026-12-07): "MP4 demos"
 - 4 demos, 12 s, 1280x720 30 fps H.264 + AAC: START, RAILS, MEGA, BIG PIPE (`build/mp4/`, not committed). Frames checked at 6 s. Recipe in `docs/skate-test.md`.
 
+## Skate: RAIL PASS (easier, faster, trucks lock, in-line hop) (2026-12-08)
+T (2026-12-08): "I also want grinding to be easier and faster like riders but with trucks that don't make you fall off, jumping keeps you in line with the rail tightly"
+- Built: a wider magnet + stronger air pull, a RAIL SPEED floor (17 m/s x sk, slow entries pulled up), TRUCKS LOCK (no balance bail, bar hidden), RAIL HOP (a jump on a rail stays in line and locks back on), SIDE EXIT (stick held = jump off sideways; that rail is skipped until landing).
+- Bug found + fixed: the air magnet pulled a side exit back onto the same rail after the lock cooldown.
+- Test trap: 2 new park lanes added a grid row and moved every lane (big pipe checks failed). New `late_row` flag keeps them out of the grid.
+- Tests: skate 204 passed, all suites pass (shell montage timing flakes only under parallel load; 155/155 alone), 8 jitter seeds pass. Frames checked: the hop flies straight over the rail and re-locks ("50-50 + 50-50 X2"), then lands PERFECT.
+
 ## Skate: RIDERS GAMEPLAY PASS (feed, scrub, course reading, trick camera) (2026-12-08)
 T (2026-12-08): "Everything except blur take more notes and deliberate with a sub agent first and make a todo list as well as show me the notes discussions and demos"
 - More footage notes (4 tricks, 3 sign / start sequences, a 30 s overview) in `docs/riders-gameplay-notes.md`. Correction found: the rank shows at LANDING, not at the lip.

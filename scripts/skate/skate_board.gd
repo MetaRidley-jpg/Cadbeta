@@ -146,12 +146,22 @@ const TRAIL_FLIP_E := 0.2      # ... per whole flip
 const KICK_VY_K := 1.35         # off a kicker lip: vertical speed x this (exaggerated)
 const KICK_VY_MIN := 1.5        # ... only when leaving upward faster than this (m/s)
 const VERT_VY_K := 1.3          # vert air: vertical speed x this (exaggerated)
-const GRIND_SNAP := 0.8         # grind magnet: feet within this (m, sideways) of a line
-const GRIND_ABOVE := 1.0        # ... and from this far above it
+# RAIL PASS (T 2026-12-08: "I also want grinding to be easier and faster like riders but with trucks
+# that don't make you fall off, jumping keeps you in line with the rail tightly"). Riders shape (TE
+# decomp `grindrailspeed.cpp`): each rail has a SET ride speed; you ride AT it, you do not slow down.
+const GRIND_SNAP := 1.4         # grind magnet: feet within this (m, sideways) of a line (was 0.8: easier)
+const GRIND_ABOVE := 1.6        # ... and from this far above it (was 1.0)
 const GRIND_BELOW := 0.3        # ... to this far below it (falling fast)
-const GRIND_ALIGN_COS := 0.34   # motion within 70 deg of the line
-const GRIND_ASSIST_R := 2.5     # air: a line within this (m, sideways) below you pulls you over it
-const GRIND_ASSIST_K := 6.0     # ... this hard (1/s)
+const GRIND_ALIGN_COS := 0.26   # motion within 75 deg of the line (was 70)
+const GRIND_ASSIST_R := 3.5     # air: a line within this (m, sideways) below you pulls you over it (was 2.5)
+const GRIND_ASSIST_K := 9.0     # ... this hard (1/s) (was 6)
+const RAIL_SPEED := 17.0        # RAIL SPEED: a grind rides at least this fast (m/s, x sk; the bean: 106 km/h) ...
+const RAIL_ACCEL := 16.0        # ... and gets there at this (m/s², x sk): a slow entry is pulled up to it
+const GRIND_DASH_K := 1.4      # a GRIND DASH tops out at this x the rail speed (the rail speed is already fast)
+const GRIND_BALANCE := false    # TRUCKS LOCK (T): no balance bail on a rail. true = the old pass-3 balance game
+const HOP_SIDE_IN := 0.5        # RAIL HOP: a jump off a rail with the stick past this = jump OFF to that side ...
+const HOP_SIDE_V := 4.0         # ... at this sideways speed (m/s, x sk). Else the hop stays IN LINE with the rail
+const HOP_RELOCK := 0.6         # ... and locks back on when the feet come down within this of it (m, x wk)
 const VERT_ALIGN_RATE := 8.0    # vert air: the deck turns to the wall below this fast (1/s)
 const GRIND_FRICTION := 0.8     # (m/s²)
 const GRIND_MIN_SPEED := 0.8    # slower than this = drop off
@@ -343,7 +353,10 @@ var launchers: Array = []       # LAUNCH zones, WORLD coords: {"aabb", "dir", "v
 var grinding := false
 var grind_kind := ""
 var grind_name := ""
-var balance := 0.0              # -1 .. 1 (past = bail)
+var balance := 0.0              # -1 .. 1 (past = bail, only with GRIND_BALANCE); else a style lean
+var _side_rail := PackedVector3Array()   # a side exit skips this rail (magnet + lock) until the board lands
+var rail_hop := false           # RAIL HOP: in the air off a rail, held IN LINE with it (T: "tightly")
+var _hop_rail: PackedVector3Array
 var balance_v := 0.0
 var grind_time := 0.0
 var grind_dist := 0.0
@@ -414,6 +427,8 @@ func place(pos: Vector3, facing: Vector3, speed := 0.0) -> void:
 	_drift_cancel()
 	_grind_rp = 0.0
 	grinding = false
+	rail_hop = false
+	_side_rail = PackedVector3Array()
 	balance = 0.0
 	balance_v = 0.0
 	_g_cd = 0.0
@@ -818,7 +833,7 @@ func _air(dt: float) -> void:
 		var a := -in_turn * SPIN_RATE * trick_k * wind_rate(spin_wind, air_spin) * dt
 		board = board.rotated(Vector3.UP, a).orthonormalized()
 		air_spin += a
-		if not vert_air and not set_arc:          # a little line control (exaggerated). The board
+		if not vert_air and not set_arc and not rail_hop:   # a little line control (exaggerated). The board
 			var c := -in_turn * AIR_CARVE * dt    # turns with the line, so only the SPIN counts
 			var h := Vector3(velocity.x, 0.0, velocity.z).rotated(Vector3.UP, c)   # against the landing
 			velocity = Vector3(h.x, velocity.y, h.z)
@@ -827,7 +842,10 @@ func _air(dt: float) -> void:
 	if not vert_air:
 		if level:
 			board = _align(board, _ground_below(), minf(1.0, AIR_LEVEL_RATE * dt))
-		_grind_assist(dt)
+		if rail_hop:
+			_hop_hold()
+		else:
+			_grind_assist(dt)
 	elif level:                                   # match the wall you will land on (lower = less steep)
 		board = _align(board, _wall_beside(), minf(1.0, VERT_ALIGN_RATE * dt))
 	air_peak = maxf(air_peak, global_position.y)
@@ -846,7 +864,7 @@ func _air(dt: float) -> void:
 		else:
 			_buffer = BUFFER                      # early release: pop on the landing
 	_jump_was = in_jump
-	if not vert_air and _g_cd <= 0.0 and not grinding:
+	if not vert_air and (_g_cd <= 0.0 or rail_hop) and not grinding:
 		_try_lock()
 
 # ------------------------------------------------------------------ grind
@@ -859,6 +877,8 @@ func _try_lock() -> void:
 	var pick := {}
 	for r in rails:
 		var pts: PackedVector3Array = r.pts
+		if not _side_rail.is_empty() and pts == _side_rail:
+			continue
 		for i in pts.size() - 1:
 			var a := pts[i]
 			var b := pts[i + 1]
@@ -867,7 +887,7 @@ func _try_lock() -> void:
 			var c := a + ab * t
 			var d := feet - c
 			var side := Vector3(d.x, 0.0, d.z).length()
-			if side > GRIND_SNAP * wk or d.y > GRIND_ABOVE * wk or d.y < -GRIND_BELOW * wk:
+			if side > GRIND_SNAP * wk or d.y > (HOP_RELOCK if rail_hop else GRIND_ABOVE) * wk or d.y < -GRIND_BELOW * wk:
 				continue
 			var dh := Vector3(ab.x, 0.0, ab.z).normalized()
 			if absf(vh.normalized().dot(dh)) < GRIND_ALIGN_COS:
@@ -898,6 +918,7 @@ func _lock(r: Dictionary, i: int, t: float) -> void:
 		grind_kind = {"50-50": "50-50", "FEEBLE": "SMITH", "BOARDSLIDE": "LIPSLIDE"}[grind_kind]
 	grind_name = r.name
 	grinding = true
+	rail_hop = false
 	_drift_cancel()
 	grind_time = 0.0
 	grind_dist = 0.0
@@ -932,22 +953,35 @@ func _grind(dt: float) -> void:
 	_roll_speed = _g_speed
 	flow = minf(FLOW_MAX, flow + GRIND_FLOW * dt)
 	var travel := _line_travel()
-	_g_speed += -G * travel.y * dt - GRIND_FRICTION * dt
-	if boost_t > 0.0 and _g_speed < boost_cap:       # GRIND DASH: along the line only
+	_g_speed = rail_speed_step(_g_speed, travel.y, dt, sk)
+	var dash_cap := maxf(boost_cap, RAIL_SPEED * sk * GRIND_DASH_K)
+	if boost_t > 0.0 and _g_speed < dash_cap:        # GRIND DASH: along the line only, past the rail speed
 		_g_speed += BOOST_DASH * dt
-	var hard := 1.0 if grind_kind == "50-50" else BAL_SLIDE_K
-	var wob := sin(grind_time * 3.1) + 0.6 * sin(grind_time * 7.3 + 1.0)
-	balance_v += (balance * BAL_K * hard + wob * BAL_WOBBLE * hard - in_turn * BAL_CTRL) * dt
-	balance += balance_v * dt
-	if absf(balance) > 1.0:
-		_end_grind(true)
-		var side := board.x * signf(balance)
-		_bail(velocity * 0.6 + side * 2.0)
-		return
-	if _jump_was and not in_jump:                 # ollie off the line
+	if GRIND_BALANCE:
+		var hard := 1.0 if grind_kind == "50-50" else BAL_SLIDE_K
+		var wob := sin(grind_time * 3.1) + 0.6 * sin(grind_time * 7.3 + 1.0)
+		balance_v += (balance * BAL_K * hard + wob * BAL_WOBBLE * hard - in_turn * BAL_CTRL) * dt
+		balance += balance_v * dt
+		if absf(balance) > 1.0:
+			_end_grind(true)
+			var side := board.x * signf(balance)
+			_bail(velocity * 0.6 + side * 2.0)
+			return
+	else:                                         # TRUCKS LOCK: the stick only leans the rider (style)
+		balance = lerpf(balance, -in_turn * 0.5, minf(1.0, 8.0 * dt))
+		balance_v = 0.0
+	if _jump_was and not in_jump:                 # a jump on the line
+		var side_in := in_turn
+		var hop_pts := _g_rail
 		_end_grind(false)
 		n = Vector3.UP
 		_ollie()
+		if absf(side_in) >= HOP_SIDE_IN:          # stick held: jump OFF to that side
+			velocity += board.x * signf(side_in) * HOP_SIDE_V * sk
+			_side_rail = hop_pts                  # ... and the magnet must not pull it back on
+		else:                                     # RAIL HOP: stay in line, lock back on
+			rail_hop = true
+			_hop_rail = hop_pts
 		return
 	if in_jump:
 		charge = minf(1.0, charge + dt * trick_k / CHARGE_TIME)
@@ -977,6 +1011,44 @@ func _grind(dt: float) -> void:
 			return
 		break
 	_place_on_line()
+
+## RAIL SPEED step (Riders shape: a rail has a set speed): under RAIL_SPEED x sk the grind is pulled
+## up to it at RAIL_ACCEL; over it, gravity along the line + light friction, never below it.
+static func rail_speed_step(v: float, travel_y: float, dt: float, s: float) -> float:
+	var floor_v := RAIL_SPEED * s
+	if v < floor_v:
+		return minf(floor_v, v + RAIL_ACCEL * s * dt)
+	return maxf(floor_v, v - G * travel_y * dt - GRIND_FRICTION * dt)
+
+## RAIL HOP: hold the board in line with the rail it hopped from (position + velocity sideways
+## parts removed, horizontally). Past either end of the rail = a normal air again.
+func _hop_hold() -> void:
+	var feet := global_position - Vector3.UP * RADIUS
+	var best := INF
+	var bc := Vector3.ZERO
+	var bd := Vector3.ZERO
+	var end := false
+	for i in _hop_rail.size() - 1:
+		var a := _hop_rail[i]
+		var ab := _hop_rail[i + 1] - a
+		var t := (feet - a).dot(ab) / ab.length_squared()
+		var tc := clampf(t, 0.0, 1.0)
+		var c := a + ab * tc
+		var dd := Vector2(feet.x - c.x, feet.z - c.z).length()
+		if dd < best:
+			best = dd
+			bc = c
+			bd = Vector3(ab.x, 0.0, ab.z).normalized()
+			end = (t < 0.0 and i == 0) or (t > 1.0 and i == _hop_rail.size() - 2)
+	if end or best == INF:
+		rail_hop = false
+		return
+	var off := Vector3(feet.x - bc.x, 0.0, feet.z - bc.z)
+	off -= bd * off.dot(bd)                       # sideways offset only
+	global_position -= off
+	var vh := Vector3(velocity.x, 0.0, velocity.z)
+	vh = bd * vh.dot(bd)                          # along the rail only
+	velocity = Vector3(vh.x, velocity.y, vh.z)
 
 func _exit_end(s_clamped: float) -> void:
 	_g_s = s_clamped
@@ -1014,6 +1086,8 @@ func _grind_assist(dt: float) -> void:
 	var pull := Vector3.ZERO
 	for r in rails:
 		var pts: PackedVector3Array = r.pts
+		if not _side_rail.is_empty() and pts == _side_rail:
+			continue
 		for i in pts.size() - 1:
 			var a := pts[i]
 			var ab := pts[i + 1] - a
@@ -1186,6 +1260,8 @@ func _flung(fn: Vector3, v: Vector3, dt: float) -> bool:
 	return spd * spd * curvature > FLING_K * G * maxf(n.y, 0.05)
 
 func _land(pre_v: Vector3, fn: Vector3) -> void:
+	rail_hop = false
+	_side_rail = PackedVector3Array()
 	var vt := pre_v - fn * pre_v.dot(fn)
 	var nose := -board.z
 	nose = nose - fn * nose.dot(fn)
@@ -1254,6 +1330,8 @@ func _land(pre_v: Vector3, fn: Vector3) -> void:
 
 # ------------------------------------------------------------------ bail
 func _bail(vt: Vector3) -> void:
+	rail_hop = false
+	_side_rail = PackedVector3Array()
 	bail_t = BAIL_TIME
 	_grind_rp = 0.0
 	flow *= 0.5

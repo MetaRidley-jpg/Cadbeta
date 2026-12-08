@@ -242,6 +242,17 @@ T (2026-12-08): "Adjust the emission and flow of it to be like decomp riders how
   - The ribbons face the camera. They stop `TRAIL_CAM_NEAR` 2.5 m from the lens.
 - Check views: `--skview=side` (debug: 7 m to the side), the drift demo shows cyan -> green -> yellow -> slate (boost spent).
 
+## RAIL PASS: easier, faster, trucks lock, in-line hop (2026-12-08)
+T (2026-12-08): "I also want grinding to be easier and faster like riders but with trucks that don't make you fall off, jumping keeps you in line with the rail tightly"
+- Riders shape studied (not copied): a rail has its own SET speed; you cannot fall off; a jump on a rail is a normal jump. Our rules below.
+- **EASIER LOCK:** magnet `GRIND_SNAP` 0.8 -> 1.4 m sideways, `GRIND_ABOVE` 1.0 -> 1.6 m, angle 70 -> 75 deg (`GRIND_ALIGN_COS` 0.26). Air pull `GRIND_ASSIST_R` 2.5 -> 3.5 m, `GRIND_ASSIST_K` 6 -> 9 /s.
+- **RAIL SPEED** (`RAIL_SPEED` 17 m/s x sk, `RAIL_ACCEL` 16 m/s² x sk; `SkateBoard.rail_speed_step`): a slow entry is pulled UP to the rail speed. Over it, slope + friction act as before, but never under the floor. K 1 park: 61 km/h; K 3 bean: 106 km/h. GRIND DASH caps at `GRIND_DASH_K` 1.4 x rail speed.
+- **TRUCKS LOCK** (`GRIND_BALANCE` false): no balance bail. The stick only leans the rider (style). The balance bar is hidden. `true` = the old pass-3 balance game.
+- **RAIL HOP:** a jump on a rail with the stick neutral = an ollie held IN LINE with the rail (`rail_hop`, `_hop_hold`: sideways offset + sideways speed removed every tick). No air carve. It locks back on to the same rail from `HOP_RELOCK` 0.6 m above, even in the lock cooldown. Past either rail end the hold lets go.
+- **SIDE EXIT:** stick past `HOP_SIDE_IN` 0.5 at the jump = jump OFF to that side at `HOP_SIDE_V` 4 m/s x sk. That rail is skipped by the magnet and the lock until the board lands (`_side_rail`): before, the magnet pulled the side jump back on.
+- Tests (204): hop stays < 5 cm off line (measured 0.000 m) and re-locks (2 starts, 0 bails); side exit (1 start, > 1 m off); rail speed unit check; a slow entry rides at rail speed; no balance input = no bail. The 2 new lanes are `late_row` (outside the park grid: a new grid row moves every lane and broke the big pipe checks). 8 jitter seeds pass.
+- Demo: `--skdemo=rails` = no balance input + one hop in line, then the HIGH RAIL kicker.
+
 ## RIDERS GAMEPLAY PASS: feed, scrub, course reading, trick camera (2026-12-08)
 T (2026-12-08): "Everything except blur take more notes and deliberate with a sub agent first and make a todo list as well as show me the notes discussions and demos"
 Notes, the sub-agent review and my calls: `docs/riders-gameplay-notes.md`. Our own words, layout and pixel look.

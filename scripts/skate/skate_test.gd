@@ -515,6 +515,8 @@ func _demo_inputs(dt: float) -> Vector3:
 	var t := _demo_t
 	if _demo_kind == "rails" or _demo_kind == "riders":   # riders: + BOOST, BOOST CHAIN, GRIND DASH
 		if board.grinding:
+			if _demo_kind == "rails":                 # RAIL PASS: no balance input (TRUCKS LOCK) + a RAIL HOP in line
+				return Vector3(0, 0, 1.0 if board.grind_time < 0.25 and board.global_position.z > -15.0 * wk else 0.0)
 			return Vector3(0, balance_input(board), 0)
 		var z := board.global_position.z
 		return Vector3(1.0 if t < 1.6 * sk else 0.0, 0, 1.0 if t > 0.4 * sk and z > 2.0 * wk and t < 3.0 * sk else 0.0)
@@ -803,7 +805,7 @@ func _process(dt: float) -> void:
 	_rush_bar.locked = score.rush_locked()
 	_flow_bar.boosting = board.boost_t > 0.0
 	_bal.value = board.balance
-	_bal.visible = board.grinding
+	_bal.visible = board.grinding and SkateBoard.GRIND_BALANCE   # TRUCKS LOCK: no balance game, no bar
 	_pop_t -= dt
 	_pop.modulate.a = clampf(_pop_t * 2.0, 0.0, 1.0)
 

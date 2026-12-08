@@ -188,8 +188,14 @@ func _ready() -> void:
 		# lane sat on a knife edge at 31 m/s and its extra bodies moved the quarter-pipe twin result.)
 		{"name": "lock_rollers", "track": [["pin", 0.6, 1.0], ["main", SkateTrack.PIN_U[1], -0.6]], "speed": 31.0, "auto": true, "origin": true,
 			"input": func(_t, b): return _pin_in(b, 0.0)},
+		# RAIL PASS (T 2026-12-08: "jumping keeps you in line with the rail tightly"): a hop mid-grind
+		# with the stick neutral stays on the line and locks back on; the stick held = jump OFF sideways.
+		{"name": "rail_hop", "at": Vector3(SkatePark.RAIL_X, 0.35, 15), "dir": Vector3.FORWARD, "speed": 0.0, "late_row": true,
+			"input": func(t, b): return Vector3(0, 0, 1.0 if b.grind_time < 0.25 else 0.0) if b.grinding else _rail_run(t, b, 2.0, false, 0.0, false)},   # an EARLY hop: it lands back on the 30 m rail
+		{"name": "rail_side", "at": Vector3(SkatePark.RAIL_X, 0.35, 15), "dir": Vector3.FORWARD, "speed": 0.0, "late_row": true,
+			"input": func(t, b): return Vector3(0, 1.0, 1.0 if b.grind_time < 0.6 else 0.0) if b.grinding else (_rail_run(t, b, 2.0, false, 0.0, false) if c_ended(b) == 0 else Vector3.ZERO)},
 	]
-	var park_n := specs.filter(func(x): return not x.get("origin", false)).size()
+	var park_n := specs.filter(func(x): return not x.get("origin", false) and not x.get("late_row", false)).size()   # a "late_row" lane sits past the grid: it never moves the others (a new row moved every lane and broke the big pipe)
 	var gi := 0
 	for i in specs.size():
 		var sp: Dictionary = specs[i]
@@ -308,6 +314,11 @@ func _physics_process(dt: float) -> void:
 			c.tbands[b.trail_band] = true
 		if c.t > 0.5:
 			c["min_speed"] = minf(c.get("min_speed", INF), b.speed())
+		if b.rail_hop:
+			c["hop_off_max"] = maxf(c.get("hop_off_max", 0.0), absf(b.global_position.x - c.lane.x - SkatePark.RAIL_X))
+			c["hop_ticks"] = c.get("hop_ticks", 0) + 1
+		if c.name == "rail_side" and not c.grinds.is_empty() and not b.grinding:
+			c["side_off_max"] = maxf(c.get("side_off_max", 0.0), absf(b.global_position.x - c.lane.x - SkatePark.RAIL_X))
 		if c.name.begins_with("cannon_"):              # TRICK CAMERA modes along a real air
 			var cm_air := not b.grounded and not b.grinding and b.bail_t <= 0.0
 			var cm := SkateTestScene.cam_air_mode(cm_air and not b.vert_air, b.set_arc, b.air_time, SkateTestScene.time_to_ground(SkateTestScene.ground_below(b), b.velocity.y) if cm_air else 0.0)
@@ -606,12 +617,12 @@ func _checks_pass3() -> void:
 	check(c.grind_starts.size() >= 1 and c.grind_starts[0].name == "FLAT RAIL" and c.grind_starts[0].kind == "50-50", "an ollie onto the flat rail locks a 50-50")
 	check(c.grinds.size() >= 1 and not c.grinds[0].bailed and c.grinds[0].dist > 25.0, "with balance input the 50-50 rides the whole rail (> 25 m)")
 	check(c.lands.any(func(x): return x.t > 2.0 and x.clean), "after the rail end the board lands clean")
-	check(c.score.score > 0, "a grind + landing banks a score")
+	check(c.score.score + c.score.combo_pts > 0, "a grind + landing scores (banked, or still in the live combo: the faster rail now chains into the HIGH RAIL)")
 	check(c.bails == 0, "no bail on the flat rail with balance")
 
 	c = _case("grind_nobal")
 	print("grind_nobal: grinds %s bails %d" % [str(c.grinds.map(func(x): return [snappedf(x.time, 0.01), x.bailed])), c.bails])
-	check(c.grinds.size() >= 1 and c.grinds[0].bailed, "no balance input = the grind falls off (bail)")
+	check(c.grinds.size() >= 1 and not c.grinds[0].bailed and c.bails == 0, "TRUCKS LOCK (T): no balance input still rides the rail, no bail")
 
 	c = _case("boardslide")
 	print("boardslide: starts %s" % str(c.grind_starts.map(func(x): return x.kind)))
@@ -735,6 +746,18 @@ func _checks_pass4() -> void:
 	print("grind_dash: max %.2f (no dash %.2f) dashed %s" % [gd.max_speed, gf.max_speed, str(gd.b.grind_dashed)])
 	check(gd.b.grind_dashed and gd.max_speed > gf.max_speed + 3.0, "GRIND DASH: BOOST on a rail pushes along the rail")
 	check(gd.bails == 0, "GRIND DASH: ... without a bail")
+
+	# --- RAIL PASS (T 2026-12-08: "grinding easier and faster like riders ... trucks that don't make you fall off, jumping keeps you in line") ---
+	var rh := _case("rail_hop")
+	var rs := _case("rail_side")
+	var rh_flat: Array = rh.grind_starts.filter(func(x): return x.name == "FLAT RAIL")
+	var rs_flat: Array = rs.grind_starts.filter(func(x): return x.name == "FLAT RAIL")
+	print("rails: hop starts %d on FLAT RAIL, hop ticks %d, max off line %.3f m, bails %d | side starts %d, off %.1f m | rail speed %.1f" % [rh_flat.size(), rh.get("hop_ticks", 0), rh.get("hop_off_max", -1.0), rh.bails, rs_flat.size(), rs.get("side_off_max", 0.0), SkateBoard.RAIL_SPEED])
+	check(rh.get("hop_ticks", 0) > 10 and rh.get("hop_off_max", 1.0) < 0.05, "RAIL HOP: a jump on the rail (stick neutral) stays IN LINE with it (< 5 cm off)")
+	check(rh_flat.size() >= 2 and rh.bails == 0, "RAIL HOP: ... and locks back on to the same rail")
+	check(rs_flat.size() == 1 and rs.get("side_off_max", 0.0) > 1.0, "RAIL HOP: the stick held at the jump = jump OFF to that side")
+	check(SkateBoard.rail_speed_step(5.0, 0.0, 0.1, 1.0) > 5.0 and SkateBoard.rail_speed_step(SkateBoard.RAIL_SPEED, 0.3, 1.0, 1.0) == SkateBoard.RAIL_SPEED and SkateBoard.rail_speed_step(30.0, -0.2, 0.1, 1.0) > 30.0, "RAIL SPEED: a slow grind is pulled up to it; uphill never drops under it; downhill gains")
+	check(_case("grind_flat").max_speed >= SkateBoard.RAIL_SPEED * 0.98, "RAIL SPEED: a slow entry rides the rail at rail speed (faster grinds)")
 
 	check(_case("grind_flat").b.flow > 0.0, "a grind fills FLOW")
 	print("sideways_bail: flow %.1f" % _case("sideways_bail").b.flow)
