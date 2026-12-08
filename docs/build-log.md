@@ -896,6 +896,13 @@ T (2026-12-07): "You failed last night, continue"
 T (2026-12-07): "MP4 demos"
 - 4 demos, 12 s, 1280x720 30 fps H.264 + AAC: START, RAILS, MEGA, BIG PIPE (`build/mp4/`, not committed). Frames checked at 6 s. Recipe in `docs/skate-test.md`.
 
+## Skate: AUTO-ACCELERATE + THE PIN (pipe, hairpin, rollers) (2026-12-08)
+T (2026-12-08): "auto accellerate, make a track" + "and by that i mean add portions to the test level"
+- AUTO-ACCELERATE: the board pushes itself to cruise (PUSH_MAX x sqrt K, 75 km/h on the bean); S brakes; W = pump. `--skmanual` turns it off.
+- THE PIN: a 359 m detour off the bean's far side (it skips DOOR 1): THE PIPE (half-pipe walls), THE HAIRPIN (180 deg, R 24 m), THE ROLLERS (stay down at cruise, fly at boost). Spots 9-11, demo `--skdemo=pin`.
+- Found: 1 m road facets on a crest fling the board at cruise (the FLING check reads per-tick normal turns): THE PIN is swept at 0.5 m. Inserting test cases mid-list moved lanes and broke the position-sensitive twin check: new cases go LAST.
+- Tests: skate 155 -> 162; all 10 suites pass; jitter 8 / 8. Frames checked: the fork, a pipe wall air (2.3 m), the hairpin drift to MAX DRIFT BOOST, the roller air at boost, the merge; top view.
+
 ## Skate: the Riders camera, decoded from the assembly (2026-12-08)
 T (2026-12-08): "Camera: the base game's camera is unnamed PowerPC assembly with raw number tables. I could not read its behaviour reliably. I did not guess and call it Riders. Figure it out"
 - Decoded by hand from `asm/_Main/text.s` + `rodata` (a small decoder: functions split at prologues, constants and player fields named from `player.hpp`). Result + what stays unknown: `docs/skate-test.md` "Camera study".

@@ -231,6 +231,19 @@ T (2026-12-07): "Higher and wider more exaggerated" + "It should be a big gap yo
 - **Measured (tests):** a pop at 15 / 30 / 36 m/s peaks 25.6 m and lands on the deck clean. No pop at 15 / 22 m/s peaks 3.0-3.4 m, under the deck. The 18 m ledge drop at 28 m/s lands clean on the road past the dent (`deck_drop` case).
 - Demo `--skdemo=deck`: LAUNCH! + DOUBLE BACKFLIP = X RANK PERFECT, 2.8 s, 22.6 m; then a late pop off the ledge + FRONTFLIP.
 
+## AUTO-ACCELERATE + THE PIN (2026-12-08)
+T (2026-12-08): "auto accellerate, make a track" + "and by that i mean add portions to the test level"
+- **AUTO-ACCELERATE** (`SkateBoard.auto_accel`, on in play; `--skmanual` = off): the board pushes itself with the push tiers up to `PUSH_MAX` x sqrt K (cruise: 20.8 m/s = 75 km/h on the bean), on the floor and slopes up to `AUTO_NY` 0.8 (not on walls). Over cruise it adds nothing (slopes, pumps, boosts and drifts take you past it). S (brake) beats it. W = PUMP only (no flat push on auto). Scripted demos keep their own push; tests set `auto` per case.
+- **THE PIN** (`SkateTrack` path `"pin"`, 359 m): a detour off the far side of the bean. It leaves main at u -1.9 to the LEFT (outside) and joins it again at u -1.25, so it skips DOOR 1 (a choice: the door or the loop). Three portions:
+  - **THE PIPE** (the out leg, heading -z): two quarter-pipe walls (R 7.5 m, 86 deg) along 68 m of road. Carve up a wall = an air off it.
+  - **THE HAIRPIN** (a 180 deg right turn, R 24 m): a carve makes it at cruise; a drift makes it a DRIFT BOOST.
+  - **THE ROLLERS** (the back leg, heading +z): 2 crests, 1.6 m high, 38 m long. At cruise you stay down; at boost speed a crest throws an air (the bean's v²/R < g rule is broken HERE on purpose: speed = air).
+- **Found on the way (physics rule):** the FLING check reads the turn of the floor normal between two ticks. On a swept road, each facet edge is a "corner": over 0.02 rad, it flings the board at any speed over ~13 m/s. 1 m facets on the rollers (0.022 rad) flung the board at cruise. THE PIN is swept in 0.5 m facets (`PIN_SWEEP`): 0.011 rad holds at cruise, and a boost crosses two edges in one tick and flies. Rule: a crest with radius R and facet f flings above ~13 m/s if f / R > 0.02.
+- **Found on the way (layout):** the u -1.95 kicker (inside) sits just before the fork. Ride the left lane to take THE PIN; the centre lane hits the kicker and flies past the fork.
+- Spots 9 / 10 / 11: THE PIPE, THE HAIRPIN, THE ROLLERS (21 m/s). Route + demo `pin` (`--skdemo=pin`: weave the walls, drift the hairpin, BOOST over the rollers).
+- Help bar: 2 lines (1 line ran off both edges).
+- Tests (+7): AUTO holds cruise from a stand, the brake beats AUTO, the fork from a stand onto THE PIN at cruise, a pipe wall air (clean), the hairpin on the road at cruise (max 1.5 m off the line), no airs on the rollers at cruise, a clean air at 40 m/s. The new cases are appended LAST, and the PIN lanes sit at the origin (each on its own layer): inserting them mid-list moved older lanes, and the half-pipe twin check (position-sensitive physics) broke. Skate 155 -> 162. Jitter 8 / 8.
+
 ## Camera study: the Riders camera, decoded (2026-12-08)
 T (2026-12-08): "Camera: the base game's camera is unnamed PowerPC assembly with raw number tables. I could not read its behaviour reliably. I did not guess and call it Riders. Figure it out"
 Source: the Riders TE decomp, `asm/_Main/text.s` (main module, unnamed functions) + `rodata.s` / `bss.s`. SHAPES only: no code, no values copied.
@@ -284,7 +297,7 @@ The layout below is the 1x layout. The game builds it at K = 2 (pass 6): multipl
 CSG shapes with collision; each ramp = a 2D side profile pushed out sideways (`_ramp`, `_kicker`, `_quarter`).
 Start (0, 0, 0) facing north (-Z). Kicker (z -20), small kicker (x 12, z -60), GAP (x -14: launch ramp 1.6 m, 4 m gap, landing deck + down ramp), BANK / funbox (x -35), HALF PIPE (x 30, runs along X), quarter pipes at both ends (z -110, z +20). Quarter pipes: radius 3.4 m, 86 deg at the top.
 
-## Tests: `bash tools/run_tests.sh skate` (155 checks, ~12 s, in the CI gate)
+## Tests: `bash tools/run_tests.sh skate` (162 checks, ~12 s, in the CI gate)
 Track pass adds (track lanes each on their own physics layer): HIGH ROAD reached + stays on the road; LOW ROAD passes DOOR 2 riding with the spin; the hub = DOOR SLAM; the pad crests the SKY DECK; no hops on any track ride without ollies; RUSH makes later 180s faster; CATCH saves a 90-degree landing, a 0.35 s early tap does not; a bail keeps half the RUSH. Jitter audit: 8 seeds, 121 / 121 each (before the no-hop check).
 Pass 6 adds: a full charge dashes to DASH_HI; a brake tap does not dash; the dash at k=2 is x1.41; SCALE TWINS (flat ollie, kicker, quarter pipe at k=2): height x2 and air x1.41 (+-12 %), clean landing. Jitter audit: 8 seeds, 108 / 108 each.
 Pass 5 adds: a soft brake in the air does not fast fall; a full-rail grind exit lands rank A or better. Margin audit: `godot --headless --path . res://tests/skate_test.tscn -- --fresh --skjitter=SEED`.

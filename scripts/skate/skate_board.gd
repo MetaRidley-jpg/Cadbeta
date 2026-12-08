@@ -70,6 +70,7 @@ const PUSH_MAX := 12.0          # pushing stops adding speed here (m/s)
 const PUMP_ACCEL := 10.0        # push held on the way DOWN a slope = pump (m/s²; pass 3: was 7)
 const PUMP_MIN_VY := -0.3       # pump works only while vy is below this (going down)
 const PUMP_MAX := 17.0          # pumping stops adding speed here (m/s)
+const AUTO_NY := 0.8            # AUTO-ACCELERATE (T 2026-12-08): works on the floor and slopes up to ~37 deg (not on a wall)
 const BRAKE := 14.0             # foot brake (m/s²)
 const ROLL_DRAG := 0.25         # constant rolling loss (m/s²)
 const AIR_DRAG := 0.003         # quadratic drag (1/m)
@@ -197,6 +198,8 @@ const BAIL_TIME := 1.4          # bail lock-out (s)
 
 # --- input ---
 var in_push := 0.0              # -1 brake .. 1 push
+var auto_accel := false         # AUTO-ACCELERATE (T 2026-12-08 "auto accellerate"): the board pushes itself up to
+                                # PUSH_MAX x sk (the push tiers); W = pump only; S (brake) stops it. The scene turns it on.
 var in_turn := 0.0              # -1 left .. 1 right
 var in_jump := false            # held = charge, release = ollie
 var wk := 1.0                   # pass 6: the park's world scale (SkatePark.build k); speeds x sk
@@ -438,8 +441,12 @@ func _ground(dt: float) -> void:
 				v = v.normalized() * spd
 		roll_dir = v.normalized() if spd > 0.5 else (-nose if fakie else nose)
 		pumping = false
+		if auto_accel and in_push > -0.1 and bail_t <= 0.0 and n.y > AUTO_NY:   # AUTO: the push tiers, on any floor
+			var apa := push_accel(spd, sk)
+			if apa > 0.0:
+				v += roll_dir * apa * dt
 		if in_push > 0.0:
-			if n.y > 0.995:                           # flat: push (not while rolling up into a ramp)
+			if n.y > 0.995 and not auto_accel:        # flat: push (not while rolling up into a ramp)
 				var pa := push_accel(spd, sk)
 				if pa > 0.0 and absf(v.y) < 0.3:
 					v += roll_dir * pa * in_push * dt

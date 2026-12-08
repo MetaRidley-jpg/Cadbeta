@@ -163,12 +163,33 @@ func _ready() -> void:
 			"input": func(t, b): return _catch_in(t, b, 0.35)},
 		{"name": "quarter_k2", "k": 2.0, "at": SkatePark.at_k(Vector3(0, 0.35, SkatePark.NORTH_QP_Z + 14.0), 2.0), "dir": Vector3.FORWARD, "speed": 14.0 * sqrt(2.0),
 			"input": func(_t, _b): return Vector3.ZERO},
+		# --- (appended LAST: older lanes keep their grid slots; physics is position-sensitive) AUTO-ACCELERATE + THE PIN (T 2026-12-08: "auto accellerate, make a track" + "add portions to the test level") ---
+		{"name": "auto_flat", "at": Vector3(-60, 0.35, 40), "dir": Vector3.FORWARD, "speed": 0.0, "auto": true,
+			"input": func(_t, _b): return Vector3.ZERO},
+		{"name": "auto_brake", "at": Vector3(-60, 0.35, 40), "dir": Vector3.FORWARD, "speed": 0.0, "auto": true,
+			"input": func(t, _b): return Vector3(-0.6 if t > 4.0 else 0.0, 0, 0)},
+		{"name": "pin_fork", "track": [["main", -2.15, SkateTrack.PIN_U[0]], ["pin", 0.0, 0.5]], "speed": 0.0, "auto": true, "origin": true,
+			"input": func(_t, b): return _pin_in(b, 0.0)},
+		{"name": "pin_pipe", "track": [["pin", 0.17, 0.7]], "speed": 20.8, "auto": true, "origin": true,
+			"input": func(t, b): return _pin_in(b, (12.0 if fmod(t, 3.0) < 1.5 else -12.0) if t < 4.0 else 0.0)},
+		{"name": "pin_hairpin", "track": [["pin", 0.33, 1.0]], "speed": 20.8, "auto": true, "origin": true,
+			"input": func(_t, b): return _pin_in(b, 0.0)},
+		{"name": "pin_rollers", "track": [["pin", 0.6, 1.0], ["main", SkateTrack.PIN_U[1], -0.6]], "speed": 20.8, "auto": true, "origin": true,
+			"input": func(_t, b): return _pin_in(b, 0.0)},
+		{"name": "pin_rollers_boost", "track": [["pin", 0.6, 1.0], ["main", SkateTrack.PIN_U[1], -0.6]], "speed": 40.0, "auto": true, "origin": true,
+			"input": func(_t, b): return _pin_in(b, 0.0)},
 	]
+	var park_n := specs.filter(func(x): return not x.get("origin", false)).size()
+	var gi := 0
 	for i in specs.size():
 		var sp: Dictionary = specs[i]
 		var lane := Node3D.new()
-		var rows := (specs.size() + LANE_COLS - 1) / LANE_COLS
-		lane.position = Vector3((i % LANE_COLS - (LANE_COLS - 1) * 0.5) * LANE, 0, (i / LANE_COLS - (rows - 1) * 0.5) * LANE)   # centred: 8 x 8 within 1.12 km
+		var rows := (park_n + LANE_COLS - 1) / LANE_COLS
+		if sp.get("origin", false):               # THE PIN lanes: at the origin, each on its own physics layer
+			lane.position = Vector3.ZERO
+		else:
+			lane.position = Vector3((gi % LANE_COLS - (LANE_COLS - 1) * 0.5) * LANE, 0, (gi / LANE_COLS - (rows - 1) * 0.5) * LANE)   # centred: 8 x 8 within 1.12 km
+			gi += 1
 		add_child(lane)
 		var kk: float = sp.get("k", 1.0)
 		var on_track := sp.has("track")
@@ -177,6 +198,7 @@ func _ready() -> void:
 		var layout := SkateTrack.build(lane, false) if on_track else SkatePark.build(lane, kk)
 		var b := SkateBoard.new()
 		b.set_world_scale(kk)
+		b.auto_accel = sp.get("auto", false)
 		if on_track:
 			var rt := SkateTrack.route(sp.track)
 			b.set_meta("route", rt)
@@ -293,6 +315,14 @@ func _track_in(b: SkateBoard, lane_mode: String) -> Vector3:
 		if lane_mode != "none" and lp.distance_to(d.pos) < 45.0:
 			side = SkateTrack.with_spin_side(d) * (1.0 if lane_mode == "with" else -1.0)
 	return Vector3(1.0, SkateTrack.steer(b, b.get_meta("route"), (b.get_parent() as Node3D).global_position, false, side), 0)
+
+## THE PIN cases: AUTO (no push), follow the route `side` m right; the left lane up to the fork (the u -1.95 kicker is inside).
+func _pin_in(b: SkateBoard, side: float) -> Vector3:
+	var org := (b.get_parent() as Node3D).global_position
+	var lp: Vector3 = b.global_position - org
+	if lp.z > -100.0 and lp.x < SkateTrack._main(SkateTrack.PIN_U[0]).x:
+		side = -4.0
+	return Vector3(0, SkateTrack.steer(b, b.get_meta("route"), org, false, side, 3 if absf(side) > 5.0 else 6), 0)
 
 ## THE SPLIT: ride the outside lane (SPLIT_SIDE) into the split ramp. `pop`: hold the ollie on the
 ## way in, let go on the ramp (the lip pop waits for the lip). Then follow the route, centre lane.
@@ -776,6 +806,40 @@ func _checks_arcs() -> void:
 	print("drift vs carve at 16 m/s, 0.8 s: drift %.0f deg, carve %.0f deg" % [absf(ang_d), absf(ang_c)])
 	check(absf(ang_d) > absf(ang_c) + 15.0 and dfc.bails == 0, "DRIFT turns tighter than a carve at speed (the carve rate drops with speed; the drift's does not)")
 	check(_case("drift_slow").drift_t1.is_empty() and _case("drift_slow").drifts.is_empty(), "DRIFT: too slow = no drift (brake + turn at 4 m/s stays a brake / DASH)")
+
+	# --- AUTO-ACCELERATE + THE PIN ---
+	var afc := _case("auto_flat")
+	var abc := _case("auto_brake")
+	var cruise1 := SkateBoard.PUSH_MAX
+	print("auto: speed at 1 s %.1f, max %.1f (cruise %.1f) | brake end %.1f" % [afc.speed_1s, afc.b.speed(), cruise1, abc.b.speed()])
+	check(afc.b.speed() > cruise1 - 0.6 and afc.b.speed() < cruise1 + 0.3 and afc.bails == 0, "AUTO: no input, the board pushes itself up to cruise (PUSH_MAX) and holds there")
+	check(abc.b.speed() < 2.0, "AUTO: the brake (S) beats the auto push")
+	var pfc := _case("pin_fork")
+	var pin_pts: PackedVector3Array = SkateTrack.dense("pin", 0.0, 1.0)
+	var pf_end := _lz3(pfc.b)
+	print("pin_fork: end %s speed %.1f bails %d" % [str(pf_end), pfc.b.speed(), pfc.bails])
+	check(pfc.bails == 0 and pf_end.z < -115.0 and SkateTrack.off_line(pf_end, pin_pts) < SkateTrack.ROAD_W * 0.5 and pfc.b.speed() > (cruise1 - 1.0) * sqrt(SkateTrack.K), "THE PIN: from a stand on AUTO, the left fork leads onto THE PIN at cruise")
+	var ppc := _case("pin_pipe")
+	var pp_air: Array = ppc.takeoffs.filter(func(x): return x.pos.z > SkateTrack.PIPE_Z[1] and x.pos.z < SkateTrack.PIPE_Z[0])
+	print("pin_pipe: takeoffs %s" % str(ppc.takeoffs.map(func(x): return [snappedf(x.t, 0.01), x.pos.snapped(Vector3.ONE * 0.1)])))
+	print("pin_pipe: wall airs %d, peak %.1f, lands %s, bails %d" % [pp_air.size(), ppc.peak - ppc.lane.y, str(ppc.lands.map(func(x): return x.clean)), ppc.bails])
+	check(not pp_air.is_empty() and ppc.peak - ppc.lane.y > 2.0 and ppc.bails == 0 and ppc.lands.all(func(x): return x.clean), "THE PIPE: carve up a wall = an air off the wall, clean landings")
+	var phc := _case("pin_hairpin")
+	var ph_off := 0.0
+	for i in range(0, phc.xs.size(), 10):
+		ph_off = maxf(ph_off, SkateTrack.off_line(Vector3(phc.xs[i], 0, phc.zs[i]), pin_pts))
+	print("pin_hairpin: max off line %.1f m, end vel %s, bails %d" % [ph_off, str(phc.b.velocity.snapped(Vector3.ONE * 0.1)), phc.bails])
+	check(phc.bails == 0 and ph_off < SkateTrack.ROAD_W * 0.5 and phc.b.velocity.z > 5.0, "THE HAIRPIN: a carve at cruise makes the 180 on the road")
+	var prc := _case("pin_rollers")
+	var prb := _case("pin_rollers_boost")
+	var pr_airs: Array = prc.takeoffs.filter(func(x): return x.pos.z > SkateTrack.ROLL_Z[0] and x.pos.z < SkateTrack.ROLL_Z[1])
+	var prb_airs: Array = prb.takeoffs.filter(func(x): return x.pos.z > SkateTrack.ROLL_Z[0] and x.pos.z < SkateTrack.ROLL_Z[1])
+	print("pin_rollers: takeoffs %s" % str(prc.takeoffs.map(func(x): return [snappedf(x.t, 0.01), x.pos.snapped(Vector3.ONE * 0.1), snappedf(x.v.length(), 0.1)])))
+	print("pin_rollers: airs at cruise %d, at 40 m/s %d (lands %s, bails %d)" % [pr_airs.size(), prb_airs.size(), str(prb.lands.map(func(x): return x.clean)), prb.bails])
+	print("pin_rollers_boost: takeoffs %s bails at %s end %s" % [str(prb.takeoffs.map(func(x): return [snappedf(x.t, 0.01), x.pos.snapped(Vector3.ONE * 0.1), snappedf(x.v.length(), 0.1)])), str(prb.bail_ts), str(_lz3(prb.b))])
+	check(pr_airs.is_empty() and prc.bails == 0, "THE ROLLERS: at cruise the board stays down over the crests")
+	var prb_ok: bool = prb.bail_ts.all(func(bt): return bt > 5.0) and prb.lands.filter(func(x): return x.t < 5.0).all(func(x): return x.clean)   # past the route end (~5 s) the HIGH ROAD is not this test
+	check(not prb_airs.is_empty() and prb_ok, "THE ROLLERS: at boost speed a crest throws an air, clean landing")
 
 	# --- pass 6: the charge DASH ---
 	var dc := _case("dash")

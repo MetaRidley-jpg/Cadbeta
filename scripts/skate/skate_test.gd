@@ -68,6 +68,8 @@ var _demo_loop := 0
 var _cam_drift := 0.0                            # -1 .. 1: the drift's side, smoothed
 var _cam_roll := 0.0
 var _demo_kind := ""
+var _demo_boost := false
+var _manual := false                             # --skmanual: no AUTO-ACCELERATE (W pushes again)
 var layout: Dictionary
 var score := SkateScore.new()
 var _spot := 0
@@ -112,6 +114,7 @@ func _ready() -> void:
 	else:
 		layout = SkatePark.build(world, wk)
 	board = SkateBoard.new()
+	board.auto_accel = not _manual and (not _demo or _demo_kind == "pin")   # T: "auto accellerate" (scripted demos keep their own push)
 	board.auto_step = false
 	board.set_world_scale(wk)
 	board.rails = layout.rails                      # the world sits at the origin: local = world
@@ -166,9 +169,11 @@ func _read_args() -> void:
 			_demo = true
 			_demo_kind = a.trim_prefix("--skdemo").trim_prefix("=")
 			_spot = {"rails": 1, "riders": 1, "mega": 2, "bigpipe": 3, "low": 2, "sky": 4, "deck": 6, "drift": 7}.get(_demo_kind, 0)
+			if _demo_kind == "pin":
+				_start_flow = SkateBoard.FLOW_MAX       # THE PIN demo: a BOOST into THE ROLLERS
 			if _demo_kind == "riders":
 				_start_flow = SkateBoard.FLOW_MAX
-			if _demo_kind in ["track", "low", "sky", "deck", "drift"]:
+			if _demo_kind in ["track", "low", "sky", "deck", "drift", "pin"]:
 				_track = true
 		elif a.begins_with("--skscale="):
 			wk = clampf(float(a.trim_prefix("--skscale=")), 0.5, 4.0)
@@ -176,7 +181,9 @@ func _read_args() -> void:
 		elif a.begins_with("--skflow="):
 			_start_flow = clampf(float(a.trim_prefix("--skflow=")), 0.0, SkateBoard.FLOW_MAX)
 		elif a.begins_with("--skspot="):
-			_spot = clampi(int(a.trim_prefix("--skspot=")), 0, 9)   # _reset clamps to the layout
+			_spot = clampi(int(a.trim_prefix("--skspot=")), 0, 15)   # _reset clamps to the layout
+		elif a == "--skmanual":
+			_manual = true
 		elif a.begins_with("--skat="):
 			var p := a.trim_prefix("--skat=").split(",")
 			if p.size() >= 2:
@@ -258,12 +265,13 @@ func _build_hud() -> void:
 	add_child(_touch)
 	if not touch_on:
 		var help := Label.new()
-		help.text = "W PUSH  S BRAKE/DASH  S+A/D DRIFT  A D TURN  AIR: W S FLIP  SPACE OLLIE  SHIFT BOOST  R RESET  T %s" % ("PARK" if _track else "TRACK")
+		help.text = ("W PUSH" if _manual else "AUTO  W PUMP") + "  S BRAKE/DASH  S+A/D DRIFT  A D TURN  AIR: W S FLIP\nSPACE OLLIE  SHIFT BOOST  R RESET  T %s" % ("PARK" if _track else "TRACK")   # 2 lines: 1 line ran off both edges
+		help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		help.add_theme_font_override("font", DfPix.font())
 		help.add_theme_font_size_override("font_size", DfPix.size(54))
 		help.add_theme_color_override("font_color", Color(1, 1, 1, 0.75))
 		help.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-		help.position.y -= 60
+		help.position.y -= 110
 		help.grow_horizontal = Control.GROW_DIRECTION_BOTH
 		add_child(help)
 
@@ -365,6 +373,8 @@ func _input_to_board(dt: float) -> void:
 		turn = d.y
 		jump = d.z > 0.5
 		boost = _demo_kind == "" and _demo_lands >= 1 and _demo_t > _demo_land_t + 0.6 and _demo_t < _demo_land_t + 0.7   # a FLOW dash
+		if _demo_kind == "pin":
+			boost = _demo_boost
 		if _demo_kind == "riders":
 			boost = (_demo_t > 0.3 and _demo_t < 0.4) or (_demo_t > 1.2 and _demo_t < 1.3) or (board.grinding and board.grind_time > 0.1 and board.grind_time < 0.15)
 	board.in_push = push
@@ -436,6 +446,21 @@ func _demo_inputs(dt: float) -> Vector3:
 		if not board.grounded and _demo_lands == 1 and board.global_position.y > 4.0 and board.air_flip > -2.0 * TAU + 0.15:
 			dpush = -1.0                              # THE LAUNCH (~3 s of air): a DOUBLE BACKFLIP
 		return Vector3(dpush, dturn, djump)
+	if _demo_kind == "pin":                         # THE PIN on AUTO: weave the pipe walls, drift the hairpin, BOOST over the rollers
+		var pp := board.global_position
+		var in_pipe := pp.x < SkateTrack.PIN_X + 12.0 and pp.z < SkateTrack.PIPE_Z[0] + 4.0 and pp.z > SkateTrack.PIPE_Z[1] + 12.0
+		var pside := (12.0 if fmod(t, 3.0) < 1.5 else -12.0) if in_pipe else 0.0   # up the walls
+		if pp.z > -100.0 and pp.x < SkateTrack._main(SkateTrack.PIN_U[0]).x:
+			pside = -4.0                              # the left lane to the fork (the kicker at u -1.95 is inside)
+		var pturn := SkateTrack.steer(board, _route, Vector3.ZERO, false, pside, 3 if in_pipe else 8)
+		var near_pin := pp.z < SkateTrack.PIN_ZH + 6.0 and pp.x > SkateTrack.PIN_X - 6.0 and pp.x < SkateTrack.PIN_X + 2.0 * SkateTrack.PIN_R + 6.0
+		if board.drifting:
+			return Vector3(-1.0 if near_pin or board.drift_t < SkateBoard.DRIFT_T1 + 0.05 else 0.0, pturn, 0)
+		if near_pin and board.grounded and board.drift_t == 0.0 and absf(pturn) > 0.1 and board.speed() > SkateBoard.DRIFT_MIN * board.sk + 3.0:
+			return Vector3(-1.0, signf(pturn), 0)   # THE HAIRPIN: drift it
+		var on_back := pp.x > SkateTrack.PIN_X + SkateTrack.PIN_R + 10.0 and pp.z < SkateTrack.ROLL_Z[0] + 2.0 and pp.z > SkateTrack.PIN_ZH - 4.0
+		_demo_boost = on_back and board.grounded and board.boost_t <= 0.0
+		return Vector3(0, pturn, 0)
 	if not _route.is_empty():                       # track demos: follow the route, ollie + spin
 		var turn := SkateTrack.steer(board, _route, Vector3.ZERO, false, _demo_side())
 		var near_door := false

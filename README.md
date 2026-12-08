@@ -538,5 +538,6 @@ T (2026-12-05): "Build a skate game physic test with a capsule character for now
 - Camera (T: "More stylized close in camera with fov coming out when you speed up"): 3.6 m back over the head, FOV 56 -> 100 with speed, a punch on BOOST / LAUNCH.
 - DRIFT (T: "add drifting", "With boost after drift"): S + A / D at speed; hold 0.9 s = DRIFT BOOST, 1.8 s = MAX; the camera swings out and banks in (`--skdemo=drift`).
 - Camera study (T: "Figure it out"): the Riders camera decoded from the assembly. Applied: CALM / FAST rigs blended by speed, a TURN SWING (9 + 5 deg into the turn), no bank on a carve, a stiffer camera on rails.
+- AUTO + THE PIN (T: "auto accellerate, make a track"): the board pushes itself to cruise; a detour loop with a half-pipe, a hairpin and rollers (`--skdemo=pin`).
 - Flips (T: "i cant front or back flip"): in the air, push = FRONTFLIP, brake while rising = BACKFLIP (`--skdemo=flip`).
 
