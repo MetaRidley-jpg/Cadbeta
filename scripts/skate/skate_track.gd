@@ -162,11 +162,18 @@ static func route(segs: Array) -> PackedVector3Array:
 	return out
 
 ## Demo / test routes (u ranges; main wraps, so u can pass PI).
+## Spawn spots: name, path, u, speed. Never inside a ramp (THE DENT at u 1.0 sat in the 9 m split
+## ramp once: the rider spawned stuck; a test checks every spot against the ramp's box).
+const SPOTS := [["START", "main", -2.15, 0.0], ["HIGH ROAD", "main", -0.15, 14.0], ["LOW ROAD", "low", -0.55, 10.0],
+		["SKY DECK", "sky", PI - 0.05, 14.0], ["THE DENT", "main", 1.15, 12.0], ["DOOR 3", "main", PI - 0.4, 10.0],
+		["THE SPLIT", "main", 0.55, 22.0], ["THE BEND", "main", 2.55, 22.0]]   # THE BEND: the left lobe, past the 2.45 kicker (DRIFT demo)
+
 const ROUTES := {
 	"track": [["main", -2.15, 1.5]],                                  # START, DOOR 1, HIGH ROAD, the dent
 	"low": [["low", -0.55, 1.25], ["main", 1.25, 1.6]],               # LOW ROAD through DOOR 2
-	"sky": [["main", 1.0, SKY_U[0]], ["sky", SKY_U[0], SKY_U[1]], ["main", SKY_U[1], SKY_U[1] + 0.6]],
+	"sky": [["main", 1.15, SKY_U[0]], ["sky", SKY_U[0], SKY_U[1]], ["main", SKY_U[1], SKY_U[1] + 0.6]],
 	"deck": [["main", 0.3, SPLIT_U], ["deck", 0.0, 1.0], ["main", DECK_END_U + 0.08, 2.9]],
+	"drift": [["main", 2.55, 3.02]],                                  # DRIFT demo: the left lobe (before DOOR 3)
 }
 
 static func span(path: String) -> Array:
@@ -304,9 +311,7 @@ func _build(with_bg: bool) -> Dictionary:
 	if with_bg:
 		_background()
 	# spots: name, path, u, speed
-	for sp in [["START", "main", -2.15, 0.0], ["HIGH ROAD", "main", -0.15, 14.0], ["LOW ROAD", "low", -0.55, 10.0],
-			["SKY DECK", "sky", PI - 0.05, 14.0], ["THE DENT", "main", 1.0, 12.0], ["DOOR 3", "main", PI - 0.4, 10.0],
-			["THE SPLIT", "main", 0.55, 22.0]]:
+	for sp in SPOTS:
 		var p := point(sp[1], sp[2])
 		layout.spots.append({"name": sp[0], "pos": p + Vector3.UP * 0.35, "dir": dir_at(sp[1], sp[2]), "speed": sp[3]})
 	return layout

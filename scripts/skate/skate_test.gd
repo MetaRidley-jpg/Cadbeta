@@ -7,7 +7,7 @@ extends Control
 ## SPACE hold = crouch, release = ollie, S in the air = FAST FALL, R = reset, 1-6 = SPOTS (start, rails, mega ramp, big pipe,
 ## spine, gap). Grinding: A D = BALANCE. SHIFT / E = BOOST (spends FLOW, pass 4).
 ## Phone: left thumb stick, right OLLIE, BOOST above it, top right RESET / SPOT.
-## Debug: --skdemo[=rails|mega|bigpipe] (scripted runs for recordings), --skspot=N, --skflow=N,
+## Debug: --skdemo[=rails|riders|flip|deck|drift|mega|bigpipe|...] (scripted runs for recordings), --skspot=N, --skflow=N,
 ## --skat=x,z  --skyaw=DEG (start spot). --skscale=K (park scale, default SkatePark.DEFAULT_K; pass 6).
 
 const SHRINK := 3
@@ -26,6 +26,10 @@ const FOV_SLOW := 56.0
 const FOV_FAST := 100.0                         # the FOV opens with speed (VERTICAL: about 127 deg across at 16:9)
 const FOV_KICK := 12.0                          # BOOST / DASH / LAUNCH: a punch, eases out
 const CAM_SPEED_LO := 6.0                       # speed band (m/s, x sk) for the camera: under = calm ...
+const DRIFT_CAM_SWING := 1.3                   # DRIFT camera (our own model): swing this far OUT (m) ...
+const DRIFT_CAM_ROLL := 7.0                    # ... bank this far INTO the turn (deg) ...
+const DRIFT_FOV_IN := 6.0                      # ... and squeeze the FOV (deg): the boost punch pays it back
+const TURN_CAM_ROLL := 2.0                     # a plain carve banks a little (deg, x speed)
 const CAM_SPEED_HI := 25.0                      # ... over = full (SkateBoard.CHAIN_MAX: the top of a boost chain)
 
 var board: SkateBoard
@@ -45,6 +49,9 @@ var _cam_target := Vector3.ZERO
 var _cam_prev_p := Vector3.ZERO                  # the rider last frame: the camera carries along first
 var _fov_kick := 0.0
 var _cam_lead := CAM_LEAD
+var _demo_loop := 0
+var _cam_drift := 0.0                            # -1 .. 1: the drift's side, smoothed
+var _cam_roll := 0.0
 var _demo_kind := ""
 var layout: Dictionary
 var score := SkateScore.new()
@@ -122,6 +129,8 @@ func _ready() -> void:
 	for sg in [board.boosted, board.launched]:
 		sg.connect(func(): _fov_kick = FOV_KICK)
 	board.dashed.connect(func(c): _fov_kick = FOV_KICK * c)
+	board.drift_boosted.connect(func(tier): _fov_kick = FOV_KICK * (0.8 if tier == 1 else 1.2))
+	board.drift_boosted.connect(func(tier): _popup("DRIFT BOOST!" if tier == 1 else "MAX DRIFT BOOST!", Color(0.3, 0.95, 1) if tier == 1 else Color(1, 0.35, 0.9)))
 	board.caught.connect(func(): _popup("CAUGHT!", Color(1, 0.85, 0.3)))
 	score.rush_max.connect(func(): _popup("MAX RUSH!", Color(1, 0.5, 0.8)))
 	board.flow = _start_flow
@@ -141,10 +150,10 @@ func _read_args() -> void:
 		elif a == "--skdemo" or a.begins_with("--skdemo="):
 			_demo = true
 			_demo_kind = a.trim_prefix("--skdemo").trim_prefix("=")
-			_spot = {"rails": 1, "riders": 1, "mega": 2, "bigpipe": 3, "low": 2, "sky": 4, "deck": 6}.get(_demo_kind, 0)
+			_spot = {"rails": 1, "riders": 1, "mega": 2, "bigpipe": 3, "low": 2, "sky": 4, "deck": 6, "drift": 7}.get(_demo_kind, 0)
 			if _demo_kind == "riders":
 				_start_flow = SkateBoard.FLOW_MAX
-			if _demo_kind in ["track", "low", "sky", "deck"]:
+			if _demo_kind in ["track", "low", "sky", "deck", "drift"]:
 				_track = true
 		elif a.begins_with("--skscale="):
 			wk = clampf(float(a.trim_prefix("--skscale=")), 0.5, 4.0)
@@ -152,7 +161,7 @@ func _read_args() -> void:
 		elif a.begins_with("--skflow="):
 			_start_flow = clampf(float(a.trim_prefix("--skflow=")), 0.0, SkateBoard.FLOW_MAX)
 		elif a.begins_with("--skspot="):
-			_spot = clampi(int(a.trim_prefix("--skspot=")), 0, 5)
+			_spot = clampi(int(a.trim_prefix("--skspot=")), 0, 9)   # _reset clamps to the layout
 		elif a.begins_with("--skat="):
 			var p := a.trim_prefix("--skat=").split(",")
 			if p.size() >= 2:
@@ -234,7 +243,7 @@ func _build_hud() -> void:
 	add_child(_touch)
 	if not touch_on:
 		var help := Label.new()
-		help.text = "W PUSH  S BRAKE/DASH  A D TURN  AIR: W S FLIP  SPACE OLLIE  SHIFT BOOST  R RESET  T %s" % ("PARK" if _track else "TRACK")
+		help.text = "W PUSH  S BRAKE/DASH  S+A/D DRIFT  A D TURN  AIR: W S FLIP  SPACE OLLIE  SHIFT BOOST  R RESET  T %s" % ("PARK" if _track else "TRACK")
 		help.add_theme_font_override("font", DfPix.font())
 		help.add_theme_font_size_override("font_size", DfPix.size(54))
 		help.add_theme_color_override("font_color", Color(1, 1, 1, 0.75))
@@ -244,6 +253,7 @@ func _build_hud() -> void:
 		add_child(help)
 
 func _reset() -> void:
+	_spot = clampi(_spot, 0, layout.spots.size() - 1)
 	var sp: Dictionary = layout.spots[_spot]
 	var pos: Vector3 = _start if _spot_custom else sp.pos
 	var dir: Vector3 = _start_dir if _spot_custom else sp.dir
@@ -370,6 +380,23 @@ func _demo_inputs(dt: float) -> Vector3:
 		return Vector3(0, mspin, 0)
 	if _demo_kind == "bigpipe":
 		return Vector3(1.0 if board.grounded and board.velocity.y < -0.3 else 0.0, 0, 0)
+	if _demo_kind == "drift":                       # DRIFT: THE BEND (the left lobe): one drift a loop, let go charged
+		var near_d3 := false
+		for d in layout.doors:
+			near_d3 = near_d3 or board.global_position.distance_to(d.pos) < 30.0
+		if (near_d3 or _demo_t > 5.0) and not board.drifting:
+			_demo_loop += 1
+			_reset()                                  # loop the bend before DOOR 3 (its apex)
+			return Vector3.ZERO
+		var hold_to := SkateBoard.DRIFT_T1               # (a MAX drift needs 1.8 s: DOOR 3 comes first; the tests cover it)
+		var dt_turn := SkateTrack.steer(board, _route, Vector3.ZERO, false, -3.0, 12)
+		if board.drifting:
+			if board.drift_t < hold_to + 0.05:
+				return Vector3(-1.0, dt_turn, 0)          # hold: steer inside the drift (into = tighter)
+			return Vector3(0, dt_turn, 0)                 # the bend ends: let go = DRIFT BOOST
+		if board.grounded and board.drift_t == 0.0 and _demo_t > 0.3 and absf(dt_turn) > 0.02 and board.speed() > SkateBoard.DRIFT_MIN * board.sk + 3.0:
+			return Vector3(-1.0, signf(dt_turn), 0)       # a bend at speed: start a drift
+		return Vector3(1.0 if board.grounded else 0.0, dt_turn, 0)
 	if _demo_kind == "deck":                        # THE SPLIT: pop = THE LAUNCH (a double backflip) onto THE DECK, then a late pop
 		var foot := SkateTrack._main(SkateTrack.SPLIT_U)   # off the end ledge + a FRONTFLIP
 		var sdir := SkateTrack.dir_at("main", SkateTrack.SPLIT_U)
@@ -439,7 +466,7 @@ func _camera_dir(dt: float) -> void:
 	var v := board.velocity
 	var h := Vector3(v.x, 0, v.z)
 	if (board.grounded or board.grinding) and h.length() > 1.0:
-		_cam_dir = _cam_dir.slerp(h.normalized(), minf(1.0, 4.0 * dt)).normalized()
+		_cam_dir = _cam_dir.slerp(h.normalized(), minf(1.0, (2.5 if board.drifting else 4.0) * dt)).normalized()   # a drift: the camera lags = swings out
 	elif board.grounded and h.length() <= 1.0 and v.length() < 0.5:
 		var nose := -board.board.z
 		nose.y = 0.0
@@ -458,6 +485,8 @@ func _camera(dt: float) -> void:
 	_cam_target += p - _cam_prev_p                  # carry along (no lag at speed), then smooth
 	_cam_prev_p = p
 	var target := p - _cam_dir * (CAM_BACK + CAM_BACK_FAST * k) + Vector3.UP * CAM_UP
+	_cam_drift = lerpf(_cam_drift, board.drift_dir if board.drifting else 0.0, 1.0 - exp(-4.0 * dt))
+	target -= _cam_dir.cross(Vector3.UP) * _cam_drift * DRIFT_CAM_SWING   # out of the turn: see the slide
 	if board.vert_air:                              # vert: pull back and up, see the whole air
 		target += (Vector3.UP * 1.5 - _cam_dir * 1.5) * sk
 	_cam_target = _cam_target.lerp(target, 1.0 - exp(-6.0 * dt))
@@ -473,10 +502,13 @@ func _camera(dt: float) -> void:
 		var hit := board.get_world_3d().direct_space_state.intersect_ray(q)
 		if not hit.is_empty():
 			cam.global_position = (hit.position as Vector3).lerp(p + Vector3.UP * CAM_LOOK_UP, 0.15)
+	var roll_to := -_cam_drift * DRIFT_CAM_ROLL - (board.in_turn * k * TURN_CAM_ROLL if board.grounded and not board.drifting else 0.0)
+	_cam_roll = lerpf(_cam_roll, roll_to, 1.0 - exp(-5.0 * dt))
 	if cam.global_position.distance_to(look) > 0.5:
 		cam.look_at(look, Vector3.UP)
+		cam.rotate_object_local(Vector3.BACK, deg_to_rad(_cam_roll))   # bank
 	_fov_kick *= exp(-3.0 * dt)
-	var fov_to := cam_fov(k) + _fov_kick
+	var fov_to := cam_fov(k) + _fov_kick - absf(_cam_drift) * DRIFT_FOV_IN
 	cam.fov = lerpf(cam.fov, fov_to, 1.0 - exp(-(5.0 if fov_to > cam.fov else 2.0) * dt))   # opens fast, closes slow
 
 ## The camera's speed share 0..1 (smooth): CAM_SPEED_LO .. CAM_SPEED_HI x the world speed scale.
@@ -492,6 +524,8 @@ func _process(dt: float) -> void:
 	var state := "GROUND"
 	if board.bail_t > 0.0:
 		state = "BAIL"
+	elif board.drifting:
+		state = ["DRIFT", "DRIFT *", "DRIFT **"][board.drift_tier]
 	elif board.boost_t > 0.0:
 		state = "BOOST"
 	elif board.grinding:
@@ -534,6 +568,8 @@ func _hook_sound() -> void:
 	board.bailed.connect(func(): Sfx.play("impact_rumble", -4.0))
 	board.boosted.connect(func(): Sfx.play("drift_boost", -4.0))
 	board.launched.connect(func(): Sfx.play("power_up", -6.0))
+	board.drift_charged.connect(func(tier): Sfx.play("ui_ok", -10.0 + tier * 2.0))
+	board.drift_boosted.connect(func(tier): Sfx.play("drift_boost", -6.0 + tier * 2.0))
 	board.door_hit.connect(func(): Sfx.play("explosion", -8.0))
 	board.caught.connect(func(): Sfx.play("ui_ok", -4.0))
 	score.rush_max.connect(func(): Sfx.play("power_up", -4.0))

@@ -115,6 +115,19 @@ func _ready() -> void:
 			"input": func(t, _b): return Vector3(-1.0 if t > 0.2 and t < 1.05 else 0.0, 0, 0)},
 		{"name": "dash_tap", "at": Vector3(-60, 0.35, -40), "dir": Vector3.FORWARD, "speed": 4.0,
 			"input": func(t, _b): return Vector3(-1.0 if t > 0.2 and t < 0.3 else 0.0, 0, 0)},
+		# DRIFT (T 2026-12-08): brake + turn at speed; let go = the DRIFT BOOST (tier by charge time)
+		{"name": "drift_boost", "at": Vector3(-60, 0.35, -40), "dir": Vector3.FORWARD, "speed": 12.0,
+			"input": func(t, _b): return Vector3(-1.0, 1.0, 0) if t > 0.2 and t < 1.4 else Vector3.ZERO},
+		{"name": "drift_max", "at": Vector3(-60, 0.35, -40), "dir": Vector3.FORWARD, "speed": 12.0,
+			"input": func(t, _b): return Vector3(-1.0, 1.0, 0) if t > 0.2 and t < 2.3 else Vector3.ZERO},
+		{"name": "drift_short", "at": Vector3(-60, 0.35, -40), "dir": Vector3.FORWARD, "speed": 12.0,
+			"input": func(t, _b): return Vector3(-1.0, 1.0, 0) if t > 0.2 and t < 0.7 else Vector3.ZERO},
+		{"name": "drift_fast", "at": Vector3(-60, 0.35, -40), "dir": Vector3.FORWARD, "speed": 16.0,
+			"input": func(t, _b): return Vector3(-1.0, 1.0, 0) if t > 0.2 and t < 1.0 else Vector3.ZERO},
+		{"name": "carve_fast", "at": Vector3(-60, 0.35, -40), "dir": Vector3.FORWARD, "speed": 16.0,
+			"input": func(t, _b): return Vector3(0, 1.0, 0) if t > 0.2 and t < 1.0 else Vector3.ZERO},
+		{"name": "drift_slow", "at": Vector3(-60, 0.35, -40), "dir": Vector3.FORWARD, "speed": 4.0,
+			"input": func(t, _b): return Vector3(-1.0, 1.0, 0) if t > 0.2 and t < 1.4 else Vector3.ZERO},
 		{"name": "dash_k2", "k": 2.0, "at": SkatePark.at_k(Vector3(-60, 0.35, -40), 2.0), "dir": Vector3.FORWARD, "speed": 4.0 * sqrt(2.0),
 			"input": func(t, _b): return Vector3(-1.0 if t > 0.2 and t < 1.05 else 0.0, 0, 0)},
 		{"name": "flat_ollie_k2", "k": 2.0, "at": SkatePark.at_k(Vector3(-60, 0.35, 0), 2.0), "dir": Vector3.FORWARD, "speed": 3.0 * sqrt(2.0),
@@ -202,10 +215,17 @@ func _ready() -> void:
 			"lane": lane.position, "grounded_at_end": false, "door_hits": 0, "ys": [], "nose0": -b.board.z, "pops": [], "vel_05": Vector3.ZERO}
 		b.landed.connect(func(clean, info): c.lands.append({"clean": clean, "info": info, "t": c.t, "pos": b.global_position - lane.position}))
 		b.took_off.connect(func(vert): c.takeoffs.append({"vert": vert, "t": c.t, "pos": b.global_position - lane.position, "v": b.velocity, "hang": b.hang_k}))
-		b.bailed.connect(func(): c.bails += 1)
+		c.bail_ts = []
+		b.bailed.connect(func():
+			c.bails += 1
+			c.bail_ts.append(c.t))
 		b.door_hit.connect(func(): c.door_hits += 1)
 		b.popped.connect(func(late): c.pops.append({"late": late, "t": c.t, "grounded_before": b.grounded, "grinding": b.grinding}))
 		c.lips = []
+		c.drifts = []
+		c.drift_t1 = []
+		b.drift_boosted.connect(func(tier): c.drifts.append({"tier": tier, "t": c.t, "speed": b.speed()}))
+		b.drift_charged.connect(func(tier): c.drift_t1.append({"tier": tier, "t": c.t}))
 		b.lip_popped.connect(func(g, q): c.lips.append({"grade": g, "q": q, "t": c.t}))
 		c.boost = sp.get("boost", func(_t, _b): return false)
 		c.grinds = []
@@ -692,7 +712,8 @@ func _checks_arcs() -> void:
 	var ddc := _case("deck_drop")             # the launch arc is ~3 s and the deck is 137 m: its own case
 	print("deck_drop: lands %s bails %d end %s" % [str(ddc.lands.map(func(x): return [snappedf(x.t, 0.01), snappedf(x.pos.y, 0.1), x.clean])), ddc.bails, str(_lz3(ddc.b))])
 	var drop: Array = ddc.lands.filter(func(x): return x.t > 0.5 and x.pos.y < 1.0)
-	check(not drop.is_empty() and drop[0].clean and ddc.bails == 0 and _lz3(ddc.b).x < SkateTrack._main(SkateTrack.DECK_END_U).x - 10.0, "THE DECK: off the end ledge, a clean drop onto the road past the dent (the shortcut)")
+	var drop_ok: bool = not drop.is_empty() and drop[0].clean and ddc.bail_ts.all(func(bt): return bt > drop[0].t + 1.5)   # the route ends at 2.6: a DOOR 3 slam 5 s later is not the drop
+	check(drop_ok and _lz3(ddc.b).x < SkateTrack._main(SkateTrack.DECK_END_U).x - 10.0, "THE DECK: off the end ledge, a clean drop onto the road past the dent (the shortcut)")
 	var sd := _case("spawn_drop")
 	print("spawn_drop: lands %s end z %.1f" % [str(sd.lands.map(func(x): return x.info.get("flip", 0))), _lz(sd.b)])
 	check(sd.lands.all(func(x): return x.info.get("flip", 0) == 0) and _lz(sd.b) < -40.0 - 3.0, "a spawn in the air with push held: no flip, it pushes FORWARD (CI bug 2026-12-07)")
@@ -703,6 +724,33 @@ func _checks_arcs() -> void:
 	print("grind exit land: %s" % str(rl.map(func(x): return [x.info.rank, snappedf(x.info.grind, 0.01)])))
 	check(not rl.is_empty() and rl[0].info.grind > 1.0 and SkateBoard.RANKS.find(rl[0].info.rank) >= 2, "a full-rail grind exit carries rank points: rank A or better (rails pay)")
 	check(not fo.is_empty() and not fl.is_empty() and fo.info.air > fl.info.air + 0.1, "the same ollie at 12 m/s hangs longer than at 3 m/s")
+
+	var sfoot := SkateTrack._main(SkateTrack.SPLIT_U)
+	var sdir := SkateTrack.dir_at("main", SkateTrack.SPLIT_U)
+	var in_ramp := []
+	for spt in SkateTrack.SPOTS:
+		var spp := SkateTrack.point(spt[1], spt[2]) - sfoot
+		var s_along := spp.dot(sdir)
+		var s_side := spp.dot(sdir.cross(Vector3.UP))
+		if s_along > -1.0 and s_along < SkateTrack.SPLIT_L + 1.0 and absf(s_side - SkateTrack.SPLIT_SIDE) < SkateTrack.SPLIT_W * 0.5 + 1.0:
+			in_ramp.append(spt[0])
+	check(in_ramp.is_empty(), "track: no spawn spot sits inside the split ramp (THE DENT did: a stuck spawn) %s" % str(in_ramp))
+	# --- DRIFT (T 2026-12-08: "add drifting" + "With boost after drift") ---
+	var dbc := _case("drift_boost")
+	var dmc := _case("drift_max")
+	var dsc := _case("drift_short")
+	print("drift: boost %s max %s short %s | max speed %.1f / %.1f / %.1f | charged %s" % [str(dbc.drifts), str(dmc.drifts), str(dsc.drifts), dbc.max_speed, dmc.max_speed, dsc.max_speed, str(dmc.drift_t1)])
+	check(dbc.drifts.size() == 1 and dbc.drifts[0].tier == 1 and dbc.bails == 0, "DRIFT: brake + turn at speed, held past the charge, let go = DRIFT BOOST (tier 1)")
+	check(dbc.max_speed > SkateBoard.DRIFT_CAP[1] - 0.5, "DRIFT BOOST: speed SET up to the tier-1 floor (%.1f)" % dbc.max_speed)
+	check(dmc.drifts.size() == 1 and dmc.drifts[0].tier == 2 and dmc.max_speed > SkateBoard.DRIFT_CAP[2] - 0.5 and dmc.bails == 0, "DRIFT: held past the overcharge = MAX DRIFT BOOST (tier 2, a higher floor)")
+	check(dsc.drifts.is_empty() and dsc.max_speed < 12.5, "DRIFT: let go before the charge = no boost (a short drift only costs speed)")
+	var dfc := _case("drift_fast")
+	var cfc := _case("carve_fast")
+	var ang_d := rad_to_deg(Vector2(dfc.b.velocity.x, dfc.b.velocity.z).angle_to(Vector2(0, -1)))
+	var ang_c := rad_to_deg(Vector2(cfc.b.velocity.x, cfc.b.velocity.z).angle_to(Vector2(0, -1)))
+	print("drift vs carve at 16 m/s, 0.8 s: drift %.0f deg, carve %.0f deg" % [absf(ang_d), absf(ang_c)])
+	check(absf(ang_d) > absf(ang_c) + 15.0 and dfc.bails == 0, "DRIFT turns tighter than a carve at speed (the carve rate drops with speed; the drift's does not)")
+	check(_case("drift_slow").drift_t1.is_empty() and _case("drift_slow").drifts.is_empty(), "DRIFT: too slow = no drift (brake + turn at 4 m/s stays a brake / DASH)")
 
 	# --- pass 6: the charge DASH ---
 	var dc := _case("dash")

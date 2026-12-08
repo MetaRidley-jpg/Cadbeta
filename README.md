@@ -536,5 +536,6 @@ T (2026-12-05): "Build a skate game physic test with a capsule character for now
 - Track K 3 (T: "Faster"): the track board runs at world scale 3 (x1.73 speed, x3 air); kickers, rails and doors scale up. Riders study, thoroughly (T: "Look at riders thoroughly"): 13 systems, shapes only, in docs/skate-test.md. Built from it: BOOST CHAIN, GRIND DASH, MAX RUSH LOCK (`--skdemo=riders`).
 - THE SPLIT + THE DECK (T sketch: "ramp to both depending on jump arc"): pop off the split ramp onto an open deck that skips the dent (`--skdemo=deck`). Then THE LAUNCH (T: "Higher and wider more exaggerated", "a big gap"): a pop at the lip sets one big arc (25 m peak) over a 35 m gap onto an 18 m, 26 m wide deck.
 - Camera (T: "More stylized close in camera with fov coming out when you speed up"): 3.6 m back over the head, FOV 56 -> 100 with speed, a punch on BOOST / LAUNCH.
+- DRIFT (T: "add drifting", "With boost after drift"): S + A / D at speed; hold 0.9 s = DRIFT BOOST, 1.8 s = MAX; the camera swings out and banks in (`--skdemo=drift`).
 - Flips (T: "i cant front or back flip"): in the air, push = FRONTFLIP, brake while rising = BACKFLIP (`--skdemo=flip`).
 

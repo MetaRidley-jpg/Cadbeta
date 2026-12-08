@@ -58,6 +58,8 @@ signal lip_popped(grade: String, q: float)
 signal boosted
 signal dashed(charge: float)
 signal caught                    # a CATCH saved a bad landing
+signal drift_charged(tier: int)  # a DRIFT reached charge tier 1 / 2
+signal drift_boosted(tier: int)  # a charged DRIFT let go = the DRIFT BOOST
 signal launched                  # a pop inside a LAUNCH zone (SkateTrack THE SPLIT): the big arc
 signal door_hit                  # a hard hit on a revolving door wing (SkateTrack) = a bail
 
@@ -167,6 +169,27 @@ const CHAIN_WIN := 0.5          # BOOST CHAIN: a boost during a dash or this lon
 const CHAIN_K := 1.12           # ... dashes to the current speed x this (not just back to BOOST_SPEED) ...
 const CHAIN_MAX := 25.0         # ... never past this (m/s, x sk). FLOW pays: 100 FLOW = 2 chains.
 const GRIND_DASH_COST := 20.0   # GRIND DASH: BOOST on a rail pushes along the rail; cheaper (rails refill FLOW)
+# DRIFT (T 2026-12-08: "add drifting" + "With boost after drift"). SHAPES from the Riders TE decomp
+# (driftcap.cpp, initgeardata.cpp, specialflagtweaks.cpp, exhaustTrail.cpp), no code, no values:
+# brake + a direction = drift (brake alone = the DASH, as before); the drift turns at its own rate (not
+# cut by speed: the carve is) and still bleeds speed; it charges, and a drift held past the charge
+# OVERCHARGES (tier 2); let go = the DRIFT BOOST: under the cap = speed SET to the cap (a floor), over
+# the cap = the cap's share of the excess ADDED (never a loss); the trail changes colour when charged.
+const DRIFT_BRAKE_IN := 0.45    # brake past this ...
+const DRIFT_IN := 0.5           # ... + turn past this, on the ground, at speed = DRIFT
+const DRIFT_HOLD := 0.25        # the drift holds while the brake stays past this (let go = release)
+const DRIFT_MIN := 7.0          # m/s (x sk): slower = a brake / DASH, not a drift
+const DRIFT_NY := 0.9           # floor only (not up a ramp or a wall)
+const DRIFT_RATE := 1.3         # drift turn (rad/s) ...
+const DRIFT_STEER := 1.0        # ... + this x the stick INTO the turn (against = wider): 0.3 .. 2.3
+                                # (0.3 rad/s at 22 m/s = a 70 m arc: the bean's lobe can be held in ONE drift)
+const DRIFT_SLIP := 0.45        # the deck points this far INTO the turn (rad): the slide
+const DRIFT_DRAG := 1.2         # speed bled while drifting (m/s², x sk)
+const DRIFT_T1 := 0.9           # charge (s) = DRIFT BOOST ...
+const DRIFT_T2 := 1.8           # ... overcharge = MAX DRIFT BOOST
+const DRIFT_CAP := [0.0, 15.5, 18.0]   # the boost floor per tier (m/s, x sk): under BOOST_SPEED (FLOW still pays)
+const DRIFT_OVER := 0.3         # over the cap: + this x (speed - cap), up to CHAIN_MAX
+const DRIFT_BOOST_TIME := 0.35  # the boost pushes (BOOST_DASH) this long: a BOOST in it CHAINS
 const SKETCHY_DEG := 32.0       # landing error over this = SKETCHY
 const SKETCHY_KEEP := 0.7       # SKETCHY landing keeps this share of the speed
 const POP_NO_SNAP := 0.15       # no landing / snap for this long after a take-off (s)
@@ -193,6 +216,10 @@ var hang_k := HANG_SLOW         # this air's apex gravity multiplier (set at tak
 var fast_falling := false
 var trick_k := 1.0              # RUSH (track pass): spin + ollie charge speed; SkateScore sets it
 var dash_charge := 0.0          # pass 6: 0..1 while the hard brake is held on the ground
+var drifting := false
+var drift_dir := 0.0            # +1 = a right drift, -1 = left
+var drift_t := 0.0
+var drift_tier := 0             # 0 = not charged, 1 = charged, 2 = overcharged
 var _grind_rp := 0.0             # pass 5: rank points carried from the last grind into the next landing
 var _roll_speed := 0.0            # speed along the ground / rail on the last grounded tick
 var auto_step := true           # false: the owner calls step() itself
@@ -249,6 +276,7 @@ var _g_speed := 0.0
 var _g_yaw := 0.0               # board yaw relative to the line (kept through the grind)
 var _g_cd := 0.0
 var _sparks: CPUParticles3D
+var _spark_mat: StandardMaterial3D
 var _vert_nh := Vector3.ZERO    # vert air: the wall's horizontal normal at take-off
 
 func _ready() -> void:
@@ -298,6 +326,7 @@ func place(pos: Vector3, facing: Vector3, speed := 0.0) -> void:
 	lip_q = 0.0
 	boost_t = -9.0
 	dash_charge = 0.0
+	_drift_cancel()
 	_grind_rp = 0.0
 	grinding = false
 	balance = 0.0
@@ -384,42 +413,54 @@ func _ground(dt: float) -> void:
 	if vn < LIP_KEEP * sk:                             # part (rounding a lip: the sphere's contact
 		v -= n * (vn + STICK)                     # normal tilts flat) is kept = the launch
 	var spd := v.length()
-	if in_turn != 0.0:
-		var k := TURN_RATE * lerpf(1.0, TURN_FAST_K, clampf(spd / (PUMP_MAX * sk), 0.0, 1.0))
-		board = board.rotated(n, -in_turn * k * dt).orthonormalized()
-	board = _align(board, n, 1.0)
-	var nose := -board.z
-	if spd > 0.05:                                # grip: motion follows the nose (or tail)
-		fakie = v.dot(nose) < 0.0
-		var dir := -nose if fakie else nose
-		v = v.lerp(dir * spd, minf(1.0, GRIP * dt))
-		if v.length() > 0.001:
-			v = v.normalized() * spd
-	var roll_dir := v.normalized() if spd > 0.5 else (-nose if fakie else nose)
-	pumping = false
-	if in_push > 0.0:
-		if n.y > 0.995:                           # flat: push (not while rolling up into a ramp)
-			var pa := push_accel(spd, sk)
-			if pa > 0.0 and absf(v.y) < 0.3:
-				v += roll_dir * pa * in_push * dt
-		elif spd < PUMP_MAX * sk and v.y < PUMP_MIN_VY * sk:   # slope, on the way down: pump
-			v += roll_dir * PUMP_ACCEL * in_push * dt
-			pumping = true
-	var hard_brake := in_push <= -FAST_FALL_IN
-	if hard_brake:                                # pass 6: charge the DASH while braking
-		dash_charge = minf(1.0, dash_charge + dt / DASH_TIME)
-	elif dash_charge > 0.0:
-		if dash_charge >= DASH_MIN:
-			var dd := -nose if fakie else nose
-			var want := lerpf(DASH_LO, DASH_HI, dash_charge) * sk
-			if v.dot(dd) < want:
-				v = dd * want
-			squash = 1.25
-			dashed.emit(dash_charge)
+	if not drifting and in_push <= -DRIFT_BRAKE_IN and absf(in_turn) >= DRIFT_IN and spd >= DRIFT_MIN * sk \
+			and n.y > DRIFT_NY and not fakie and bail_t <= 0.0:
+		drifting = true
+		drift_dir = signf(in_turn)
+		drift_t = 0.0
+		drift_tier = 0
 		dash_charge = 0.0
-	if in_push < 0.0:
-		spd = v.length()
-		v = v.normalized() * maxf(0.0, spd - BRAKE * -in_push * dt) if spd > 0.0 else v
+	var roll_dir: Vector3
+	if drifting:
+		v = _drift(v, dt)
+		roll_dir = v.normalized() if v.length() > 0.5 else -board.z
+	else:
+		if in_turn != 0.0:
+			var k := TURN_RATE * lerpf(1.0, TURN_FAST_K, clampf(spd / (PUMP_MAX * sk), 0.0, 1.0))
+			board = board.rotated(n, -in_turn * k * dt).orthonormalized()
+		board = _align(board, n, 1.0)
+		var nose := -board.z
+		if spd > 0.05:                                # grip: motion follows the nose (or tail)
+			fakie = v.dot(nose) < 0.0
+			var dir := -nose if fakie else nose
+			v = v.lerp(dir * spd, minf(1.0, GRIP * dt))
+			if v.length() > 0.001:
+				v = v.normalized() * spd
+		roll_dir = v.normalized() if spd > 0.5 else (-nose if fakie else nose)
+		pumping = false
+		if in_push > 0.0:
+			if n.y > 0.995:                           # flat: push (not while rolling up into a ramp)
+				var pa := push_accel(spd, sk)
+				if pa > 0.0 and absf(v.y) < 0.3:
+					v += roll_dir * pa * in_push * dt
+			elif spd < PUMP_MAX * sk and v.y < PUMP_MIN_VY * sk:   # slope, on the way down: pump
+				v += roll_dir * PUMP_ACCEL * in_push * dt
+				pumping = true
+		var hard_brake := in_push <= -FAST_FALL_IN
+		if hard_brake:                                # pass 6: charge the DASH while braking
+			dash_charge = minf(1.0, dash_charge + dt / DASH_TIME)
+		elif dash_charge > 0.0:
+			if dash_charge >= DASH_MIN:
+				var dd := -nose if fakie else nose
+				var want := lerpf(DASH_LO, DASH_HI, dash_charge) * sk
+				if v.dot(dd) < want:
+					v = dd * want
+				squash = 1.25
+				dashed.emit(dash_charge)
+			dash_charge = 0.0
+		if in_push < 0.0:
+			spd = v.length()
+			v = v.normalized() * maxf(0.0, spd - BRAKE * -in_push * dt) if spd > 0.0 else v
 	spd = v.length()
 	if spd > 0.0:
 		v = v.normalized() * maxf(0.0, spd - (ROLL_DRAG + AIR_DRAG / wk * spd * spd) * dt)
@@ -447,6 +488,52 @@ func _ground(dt: float) -> void:
 	elif n.y < 0.0 and velocity.length() < WALL_FALL_SPEED * sk:
 		_take_off()                               # stalled on an overhang: fall off
 	_jump_was = in_jump
+
+## DRIFT tick (ground): turn the motion at the drift rate, the deck slid INTO the turn, bleed speed,
+## charge. The brake let go = the end (a charged drift = the DRIFT BOOST).
+func _drift(v: Vector3, dt: float) -> Vector3:
+	var spd := v.length()
+	if in_push > -DRIFT_HOLD or spd < DRIFT_MIN * sk * 0.6 or n.y < DRIFT_NY:
+		_drift_end(spd, in_push > -DRIFT_HOLD)
+		board = _facing(v.normalized() if spd > 0.05 else -board.z, n)
+		return v
+	drift_t += dt
+	var tier := 2 if drift_t >= DRIFT_T2 else (1 if drift_t >= DRIFT_T1 else 0)
+	if tier > drift_tier:
+		drift_tier = tier
+		drift_charged.emit(tier)
+	var rate := DRIFT_RATE + DRIFT_STEER * clampf(in_turn * drift_dir, -1.0, 1.0)
+	v = v.rotated(n, -drift_dir * rate * dt)
+	v = v.normalized() * maxf(0.0, spd - DRIFT_DRAG * sk * dt)
+	board = _facing(v.normalized().rotated(n, -drift_dir * DRIFT_SLIP), n)
+	return v
+
+## The drift ends. `released` + charged = the DRIFT BOOST (the FLOW dash's push, to the tier's floor).
+func _drift_end(spd: float, released: bool) -> void:
+	var tier := drift_tier
+	drifting = false
+	drift_tier = 0
+	if not released or tier == 0:
+		return
+	var cap: float = DRIFT_CAP[tier] * sk
+	boost_cap = cap if spd <= cap else minf(spd + (spd - cap) * DRIFT_OVER, CHAIN_MAX * sk)
+	boost_t = DRIFT_BOOST_TIME
+	boost_chain = 0
+	grind_dashed = false
+	drift_boosted.emit(tier)
+
+## A drift stops with no boost (take-off, rail, bail, spawn).
+func _drift_cancel() -> void:
+	drifting = false
+	drift_tier = 0
+	drift_t = 0.0
+
+## A basis whose nose (-z) points along `fwd`, up = `up`.
+static func _facing(fwd: Vector3, up: Vector3) -> Basis:
+	var x := up.cross(-fwd).normalized()
+	if x.length_squared() < 0.5:
+		return Basis.IDENTITY
+	return Basis(x, up, x.cross(up)).orthonormalized()
 
 func _ollie(late := false) -> void:
 	var pop := lerpf(OLLIE_MIN, OLLIE_MAX, charge) * sk
@@ -526,6 +613,7 @@ static func rank_of(info: Dictionary, kk := 1.0) -> int:
 func _take_off() -> void:
 	grounded = false
 	dash_charge = 0.0
+	_drift_cancel()
 	_no_snap = POP_NO_SNAP
 	air_time = 0.0
 	air_spin = 0.0
@@ -666,6 +754,7 @@ func _lock(r: Dictionary, i: int, t: float) -> void:
 		grind_kind = {"50-50": "50-50", "FEEBLE": "SMITH", "BOARDSLIDE": "LIPSLIDE"}[grind_kind]
 	grind_name = r.name
 	grinding = true
+	_drift_cancel()
 	grind_time = 0.0
 	grind_dist = 0.0
 	balance = 0.0
@@ -962,6 +1051,7 @@ func _bail(vt: Vector3) -> void:
 	flow *= 0.5
 	boost_t = -9.0
 	dash_charge = 0.0
+	_drift_cancel()
 	velocity = vt * 0.4
 	grounded = false
 	charge = 0.0
@@ -1037,6 +1127,7 @@ func _build_visual() -> void:
 	spmat.albedo_color = Color(1, 0.75, 0.25)
 	spmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_sparks.material_override = spmat
+	_spark_mat = spmat
 	_sparks.direction = Vector3.UP
 	_sparks.spread = 70.0
 	_sparks.initial_velocity_min = 1.5
@@ -1089,8 +1180,13 @@ func _tick_visual(dt: float) -> void:
 	var tilt := sin(_wobble * 40.0) * 0.35 * _wobble   # SKETCHY: arms-out wobble
 	if grinding:
 		tilt += balance * 0.6                     # lean with the balance
+	if drifting:
+		tilt += drift_dir * 0.3                   # lean INTO the drift
 	if _sparks:
-		_sparks.emitting = grinding
+		var drift_fx := drifting and drift_t > 0.15
+		_sparks.emitting = grinding or drift_fx
+		if _spark_mat:
+			_spark_mat.albedo_color = Color(1, 0.75, 0.25) if grinding else ([Color(0.9, 0.92, 1), Color(0.3, 0.95, 1), Color(1, 0.35, 0.9)][drift_tier])
 		_sparks.global_position = global_position - Vector3.UP * RADIUS
 	if bail_t <= 0.0:
 		_body_pivot.basis = Basis(Vector3.FORWARD, tilt).scaled(Vector3(1.0 / sqrt(s), s, 1.0 / sqrt(s)))

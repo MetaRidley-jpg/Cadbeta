@@ -896,6 +896,12 @@ T (2026-12-07): "You failed last night, continue"
 T (2026-12-07): "MP4 demos"
 - 4 demos, 12 s, 1280x720 30 fps H.264 + AAC: START, RAILS, MEGA, BIG PIPE (`build/mp4/`, not committed). Frames checked at 6 s. Recipe in `docs/skate-test.md`.
 
+## Skate: DRIFT + DRIFT BOOST, the drift camera (2026-12-08)
+T (2026-12-08): "Look how riders moves the camera, also add drifting" + "With boost after drift" + "Youre looking at zero gravity look at riders decomp"
+- DRIFT = S + A / D at speed (shapes from the Riders TE decomp: brake + direction, charge, overcharge, release = speed SET to a floor or a share of the excess ADDED). 0.9 s = DRIFT BOOST, 1.8 s = MAX. Drift camera (our own: the decomp's camera is unnamed assembly): swing out, bank in, FOV squeeze, boost punch.
+- Fixed on the way: THE DENT spawn sat inside the 9 m split ramp (stuck spawn; SKY demo too). `SkateTrack.SPOTS` is a const now; a test checks spots vs the ramp. `--skspot` clamps to the layout.
+- Tests: skate 145 -> 152; all 10 suites pass; jitter 8 / 8. Frames checked: drift right (bank, swing, lean, slid deck), DRIFT BOOST at 97 km/h, the loop before DOOR 3. First demo runs hit the dent kicker and DOOR 3: both found from frames.
+
 ## Skate: a close-in camera, FOV out with speed (2026-12-07)
 T (2026-12-07): "More stylized close in camera with fov coming out when you speed up"
 - Camera 5.2 -> 3.6 m back, over the head, looking ahead (rider in the lower third). FOV 56 -> 100 with speed, half a dolly zoom (0.9 m closer at speed), +12 deg punch on BOOST / LAUNCH / DASH, no lag at speed (carry-along). `SkateTestScene.cam_speed_k / cam_fov`.
