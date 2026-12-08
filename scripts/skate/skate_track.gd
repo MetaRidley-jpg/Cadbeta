@@ -75,6 +75,9 @@ const PIN_R := 24.0                     # ... THE HAIRPIN turns right round (PIN
 const PIN_Z0 := -135.0                  # ... the legs run from here ...
 const PIN_ZH := -215.0                  # ... to here
 const PIN_BEZ := 28.0                   # the entry / merge curves (bezier handle, m)
+const CANNON_Z := -136.0                # THE CANNON (T 2026-12-08 "demo more extreme things"): a kicker at the
+const CANNON_VY := 26.0                 # mouth of THE PIPE. Pop = a set arc ~24 m up (m/s up) ...
+const CANNON_H := [14.0, 16.0]          # ... and along (m/s): you drop into THE PIPE. No pop = a plain kicker air.
 const PIPE_Z := [-142.0, -210.0]        # THE PIPE: wall span (z) on the out leg
 const PIPE_R := 2.5 * K                 # wall transition radius (7.5 m)
 const PIPE_DEG := 86.0                  # nearly vert: an air off the wall comes back in
@@ -83,10 +86,13 @@ const PIN_SWEEP := 0.5                  # THE PIN slab facets (m). The FLING che
                                         # ticks: a facet edge over 0.02 rad = a "corner" at any speed > ~13 m/s.
                                         # 1 m facets on the rollers (0.022 rad) flung the board at cruise; 0.5 m
                                         # (0.011) holds it, and a boost (2 edges in one tick) flies
-const ROLL_H := 1.6                     # crest height. Crest radius ~46 m: v²/R < g up to ~27 m/s (cruise
-                                        # 20.8 stays down; a 32 m radius flung the board at cruise: the sphere
-                                        # leaves early), a boost flies (the bean rule v²/R < g is broken HERE
-                                        # on purpose: speed = air)
+const ROLL_H := 1.2                     # crest height (m). Cruise 26 m/s stays down. Air over a crest comes
+                                        # from THE CRESTS speed gate (ROLL_FLY), not from the fling rule:
+                                        # 1.4 m held a boost down and 1.5 m flew at cruise (a knife edge)
+const ROLL_FLY := 29.0                  # THE CRESTS (T 2026-12-08 "make it fun"): over a roller top faster than
+                                        # this (m/s) = an air. A speed gate, not the fling rule: the fling
+                                        # window (crest height vs facet vs tick) was a 0.1 m knife edge.
+const ROLL_VY := 1.0                    # crest air: up speed = (speed - ROLL_FLY) x this (speed = air)
 const KICKERS := [[1.38, -4.5], [2.45, 3.5], [-2.45, 3.5], [-1.95, 3.5]]   # the 2.05 kicker moved to 2.45: it sat under the deck   # [u, side]: + = right = INSIDE
 
 var doors: Array = []                   # {body, rate, phase}
@@ -256,7 +262,7 @@ static func route(segs: Array) -> PackedVector3Array:
 const SPOTS := [["START", "main", -2.15, 0.0], ["HIGH ROAD", "main", -0.15, 14.0], ["LOW ROAD", "low", -0.55, 10.0],
 		["SKY DECK", "sky", PI - 0.05, 14.0], ["THE DENT", "main", 1.15, 12.0], ["DOOR 3", "main", PI - 0.4, 10.0],
 		["THE SPLIT", "main", 0.55, 22.0], ["THE BEND", "main", 2.55, 22.0],
-		["THE PIPE", "pin", 0.17, 21.0], ["THE HAIRPIN", "pin", 0.35, 21.0], ["THE ROLLERS", "pin", 0.6, 21.0]]   # THE PIN   # THE BEND: the left lobe, past the 2.45 kicker (DRIFT demo)
+		["THE CANNON", "pin", 0.12, 26.0], ["THE HAIRPIN", "pin", 0.35, 26.0], ["THE ROLLERS", "pin", 0.6, 26.0]]   # THE PIN   # THE BEND: the left lobe, past the 2.45 kicker (DRIFT demo)
 
 const ROUTES := {
 	"track": [["main", -2.15, 1.5]],                                  # START, DOOR 1, HIGH ROAD, the dent
@@ -329,7 +335,7 @@ func _build(with_bg: bool) -> Dictionary:
 		"deck": dense("deck", 0.0, 1.0),
 		"pin": dense("pin", 0.0, 1.0),
 	}
-	var layout := {"rails": [], "pads": [], "launchers": [], "spots": [], "paths": paths, "doors": []}
+	var layout := {"rails": [], "pads": [], "launchers": [], "crests": [], "spots": [], "paths": paths, "doors": []}
 	var tiles := _tiles(Color(0.36, 0.38, 0.46), Color(0.31, 0.33, 0.4), Color(0.2, 0.21, 0.27), 0.0625)
 	var floor_box := CSGBox3D.new()
 	floor_box.size = Vector3(720, 1, 520)
@@ -342,6 +348,16 @@ func _build(with_bg: bool) -> Dictionary:
 	_road(paths.low, false, -0.01, _tiles(Color(0.25, 0.72, 0.6), Color(0.2, 0.62, 0.52), Color(0.1, 0.3, 0.27), 0.125), kerb)
 	_road(paths.sky, false, 0.01, _stripes(Color(0.95, 0.45, 0.75), Color(0.98, 0.86, 0.6), 0.125), kerb)
 	_road(paths.pin, false, -0.01, SkatePark._checker(Color(0.98, 0.9, 0.55), Color(0.9, 0.72, 0.35), 0.125), kerb, ROAD_W, PIN_SWEEP)
+	var cfoot := Vector3(PIN_X, ROAD_Y - 0.02, CANNON_Z)    # THE CANNON: kicker + launch zone (THE LAUNCH system)
+	SkatePark._ramp(self, SkatePark._kicker(KICK_L, KICK_H), 3.0 * K, cfoot, Vector3.FORWARD, SkatePark._checker(Color(0.98, 0.3, 0.35), Color(0.85, 0.2, 0.3), 0.25))
+	var cc := cfoot + Vector3.FORWARD * (KICK_L + 1.0)
+	layout.launchers.append({"aabb": AABB(Vector3(cc.x - 1.5 * K - 1.0, cc.y - 0.5, cc.z - 8.0), Vector3(3.0 * K + 2.0, KICK_H + 5.0, 16.0)),
+			"dir": Vector3.FORWARD, "vy": CANNON_VY, "h_min": CANNON_H[0], "h_max": CANNON_H[1]})
+	for cu in [0.25, 0.75]:                                 # THE CRESTS: the two roller tops on the back leg
+		var cz: float = ROLL_Z[0] + (ROLL_Z[1] - ROLL_Z[0]) * cu
+		var cx := PIN_X + 2.0 * PIN_R
+		layout.crests.append({"aabb": AABB(Vector3(cx - ROAD_W * 0.5 - 1.0, ROAD_Y + ROLL_H - 0.5, cz - 1.5), Vector3(ROAD_W + 2.0, 3.0, 3.0)),
+				"v_min": ROLL_FLY, "vy_k": ROLL_VY})
 	var plum := SkatePark._checker(Color(0.55, 0.3, 0.7), Color(0.45, 0.22, 0.6), 0.25)
 	var pipe_l := PIPE_Z[0] - PIPE_Z[1]                     # THE PIPE: two walls along the out leg (heading -z)
 	var pipe_c := (PIPE_Z[0] + PIPE_Z[1]) * 0.5

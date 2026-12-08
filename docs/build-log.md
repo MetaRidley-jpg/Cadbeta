@@ -896,6 +896,18 @@ T (2026-12-07): "You failed last night, continue"
 T (2026-12-07): "MP4 demos"
 - 4 demos, 12 s, 1280x720 30 fps H.264 + AAC: START, RAILS, MEGA, BIG PIPE (`build/mp4/`, not committed). Frames checked at 6 s. Recipe in `docs/skate-test.md`.
 
+## Skate: the Riders trick system (whole) + TRICK WIND-UP, THE CANNON, faster cruise (2026-12-08)
+T (2026-12-08): "Tricks need to start slower and get faster again look at riders were studying the system as a whole not bits"
+T (2026-12-08, before): "Make it better and faster and demo more extreme things test make it fun"
+- Riders trick system read as ONE system from the assembly (shapes only, no code, no values): `docs/skate-test.md` "Trick system study".
+- TRICK WIND-UP (our own values): a spin or flip starts at 30 % of its top rate and eases up (squared) over 0.35 s; each whole turn in the same air adds 12 % (cap 150 %). Let go or reverse = it starts slow again. A 360 = 0.86 s, a 720 = 1.49 s.
+- SET ARC (from the Riders ramp-trick shape): on a LAUNCH arc the stick spins only; it does not carve the line. Without it a 720 on THE CANNON carved the board off THE PIN.
+- Faster: AUTO cruise 12 -> 15 (x sqrt K: 26 m/s = 94 km/h on the bean).
+- THE CANNON: a kicker at the mouth of THE PIPE. Pop = a set arc (29 m up), it drops you into THE PIPE. Roll over = a 15 m kicker air.
+- THE CRESTS: the rollers throw an air over a crest top above 29 m/s (a speed gate; lift grows with the excess). The fling window it replaces was a 0.1 m knife edge (1.4 m holds a boost, 1.5 m flies at cruise). Rollers 1.6 -> 1.2 m.
+- Demo `--skdemo=pin`: CANNON pop + WIND-UP 720 + BACKFLIP (X rank, 3.8 s, 25.7 m), MAX DRIFT BOOST on the hairpin, two crest airs (x2 combo).
+- Tests: skate 162 -> 169; all 10 suites pass (3 runs); jitter 8 / 8. Frames checked: the launch, the 720 backflip landing, the drift boost, the crest airs.
+
 ## Skate: AUTO-ACCELERATE + THE PIN (pipe, hairpin, rollers) (2026-12-08)
 T (2026-12-08): "auto accellerate, make a track" + "and by that i mean add portions to the test level"
 - AUTO-ACCELERATE: the board pushes itself to cruise (PUSH_MAX x sqrt K, 75 km/h on the bean); S brakes; W = pump. `--skmanual` turns it off.

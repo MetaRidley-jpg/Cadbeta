@@ -231,6 +231,26 @@ T (2026-12-07): "Higher and wider more exaggerated" + "It should be a big gap yo
 - **Measured (tests):** a pop at 15 / 30 / 36 m/s peaks 25.6 m and lands on the deck clean. No pop at 15 / 22 m/s peaks 3.0-3.4 m, under the deck. The 18 m ledge drop at 28 m/s lands clean on the road past the dent (`deck_drop` case).
 - Demo `--skdemo=deck`: LAUNCH! + DOUBLE BACKFLIP = X RANK PERFECT, 2.8 s, 22.6 m; then a late pop off the ledge + FRONTFLIP.
 
+## Trick system study + TRICK WIND-UP (2026-12-08)
+T (2026-12-08): "Tricks need to start slower and get faster again look at riders were studying the system as a whole not bits"
+T (2026-12-08, before): "Make it better and faster and demo more extreme things test make it fun"
+
+**The Riders trick system, as one loop** (read from `asm/_Main/text.s`: `Action_TrickSpin`, `TrickDirectControl`, `PlayerTrickAction`, `func_GetDirectTrickBonus`, `PlayerCtrl_JumpAndTrick`; data tables in `data.s`). Shapes only; no code and no values are copied.
+1. **Take-off sets the trajectory.** The ramp type picks a trajectory class. The class holds a height and a frame count. The game computes a rise where the up speed falls as a SQUARE of the frames left: fast off the lip, a slow hang into the apex. After the apex, gravity is set so the drop takes a known time (with a floor). The line follows a path to a landing point found at take-off: the trick input does not steer it.
+2. **Trick input = rotation.** The stick picks the axes (spin, flip, both). The rate comes from a table by trajectory class, times a factor by which axes are held (one axis vs both). The rate is clamped between a floor and a ceiling.
+3. **Each whole turn counts.** A running total of rotation gives the turns done. Each turn is a trick (the trick count). In Riders each turn LOWERS the next turn's rate by a step (down to the floor).
+4. **Rank + landing.** The trick count and the trajectory class give a rank (C .. X). The rank sets the landing speed bonus and the gauge gain. A missed landing = trick fail: no bonus.
+- **Where T's "start slow, get faster" is in Riders:** not in the spin rate (Riders steps it DOWN per turn). It is in the take-off shape (the square-law rise into a hang) and the animation. We apply T's request directly to the rotation (below), and we keep the Riders hang (`HANG_*`, built earlier) and the set line (new, SET ARC).
+
+**Built (our own values):**
+- **TRICK WIND-UP** (`SkateBoard.WIND_*`): a held spin or flip starts at `WIND_LO` 0.3 of its top rate. It eases up as a square over `WIND_T` 0.35 s. Each whole turn in this air adds `WIND_REV` 0.12 to the top rate, up to `WIND_CAP` 1.5 (the CONTRARY of Riders: T wants faster, not slower). No input = the wind drains in `WIND_DROP` 0.15 s; a reverse starts slow again. Top rates: spin 7 -> 9 rad/s, flip 6 -> 8 rad/s, so a 360 still takes 0.86 s. `SkateBoard.wind_time(angle, rate)` gives the time for an angle (tests and demos use it).
+- **SET ARC** (`SkateBoard.set_arc`): on a LAUNCH arc the stick only spins; the air carve is off. A 720 on THE CANNON carved the board off THE PIN before this.
+- **THE CANNON** (`SkateTrack.CANNON_*`): a kicker at the mouth of THE PIPE with a LAUNCH zone. Pop = up 26 m/s, along 14-16 m/s: a 29 m peak; it lands in THE PIPE. Roll over = a 15 m kicker air.
+- **THE CRESTS** (`layout.crests`, `SkateBoard._crest`, `SkateTrack.ROLL_FLY` 29 / `ROLL_VY` 1.0): over a roller top above 29 m/s = an air; up speed = (speed - 29) x 1.0. Rollers 1.6 -> 1.2 m (cruise 26 m/s stays down).
+- **Faster:** `AUTO_CRUISE` 15 (x sqrt K: 26 m/s = 94 km/h on the bean), `AUTO_ACCEL` 12.
+- **Found on the way:** the fling rule is a bad gate for crest air. Its window (crest height vs facet size vs tick length) was 0.1 m wide: 1.4 m held a boost down, 1.5 m flew at cruise. A speed gate is explicit and holds under jitter.
+- Tests (+7): the wind-up curve (slow start, squared ease, faster per turn, cap, fill and drain, 360 time); THE CANNON pop (20 m+ up, clean, lands in THE PIPE) and roll (10 m+ lower, no launch). PIN lanes now start at 26 m/s. Skate 162 -> 169. Jitter 8 / 8.
+
 ## AUTO-ACCELERATE + THE PIN (2026-12-08)
 T (2026-12-08): "auto accellerate, make a track" + "and by that i mean add portions to the test level"
 - **AUTO-ACCELERATE** (`SkateBoard.auto_accel`, on in play; `--skmanual` = off): the board pushes itself with the push tiers up to `PUSH_MAX` x sqrt K (cruise: 20.8 m/s = 75 km/h on the bean), on the floor and slopes up to `AUTO_NY` 0.8 (not on walls). Over cruise it adds nothing (slopes, pumps, boosts and drifts take you past it). S (brake) beats it. W = PUMP only (no flat push on auto). Scripted demos keep their own push; tests set `auto` per case.
@@ -297,7 +317,7 @@ The layout below is the 1x layout. The game builds it at K = 2 (pass 6): multipl
 CSG shapes with collision; each ramp = a 2D side profile pushed out sideways (`_ramp`, `_kicker`, `_quarter`).
 Start (0, 0, 0) facing north (-Z). Kicker (z -20), small kicker (x 12, z -60), GAP (x -14: launch ramp 1.6 m, 4 m gap, landing deck + down ramp), BANK / funbox (x -35), HALF PIPE (x 30, runs along X), quarter pipes at both ends (z -110, z +20). Quarter pipes: radius 3.4 m, 86 deg at the top.
 
-## Tests: `bash tools/run_tests.sh skate` (162 checks, ~12 s, in the CI gate)
+## Tests: `bash tools/run_tests.sh skate` (169 checks, ~12 s, in the CI gate)
 Track pass adds (track lanes each on their own physics layer): HIGH ROAD reached + stays on the road; LOW ROAD passes DOOR 2 riding with the spin; the hub = DOOR SLAM; the pad crests the SKY DECK; no hops on any track ride without ollies; RUSH makes later 180s faster; CATCH saves a 90-degree landing, a 0.35 s early tap does not; a bail keeps half the RUSH. Jitter audit: 8 seeds, 121 / 121 each (before the no-hop check).
 Pass 6 adds: a full charge dashes to DASH_HI; a brake tap does not dash; the dash at k=2 is x1.41; SCALE TWINS (flat ollie, kicker, quarter pipe at k=2): height x2 and air x1.41 (+-12 %), clean landing. Jitter audit: 8 seeds, 108 / 108 each.
 Pass 5 adds: a soft brake in the air does not fast fall; a full-rail grind exit lands rank A or better. Margin audit: `godot --headless --path . res://tests/skate_test.tscn -- --fresh --skjitter=SEED`.

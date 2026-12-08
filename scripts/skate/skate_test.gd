@@ -120,6 +120,7 @@ func _ready() -> void:
 	board.rails = layout.rails                      # the world sits at the origin: local = world
 	board.pads = layout.pads
 	board.launchers = layout.get("launchers", [])
+	board.crests = layout.get("crests", [])
 	world.add_child(board)
 	cam = Camera3D.new()
 	cam.fov = CAM_CALM.fov
@@ -404,7 +405,7 @@ func _demo_inputs(dt: float) -> Vector3:
 		var z := board.global_position.z
 		return Vector3(1.0 if t < 1.6 * sk else 0.0, 0, 1.0 if t > 0.4 * sk and z > 2.0 * wk and t < 3.0 * sk else 0.0)
 	if _demo_kind == "mega":
-		var mspin := 1.0 if board.air_time > 0.3 and board.air_time < 0.3 + TAU / SkateBoard.SPIN_RATE and not board.grounded and board.global_position.z < SkatePark.MEGA_KICK_Z * wk else 0.0
+		var mspin := 1.0 if board.air_time > 0.3 and board.air_time < 0.3 + SkateBoard.wind_time(TAU, SkateBoard.SPIN_RATE) and not board.grounded and board.global_position.z < SkatePark.MEGA_KICK_Z * wk else 0.0
 		return Vector3(0, mspin, 0)
 	if _demo_kind == "bigpipe":
 		return Vector3(1.0 if board.grounded and board.velocity.y < -0.3 else 0.0, 0, 0)
@@ -452,7 +453,19 @@ func _demo_inputs(dt: float) -> Vector3:
 		var pside := (12.0 if fmod(t, 3.0) < 1.5 else -12.0) if in_pipe else 0.0   # up the walls
 		if pp.z > -100.0 and pp.x < SkateTrack._main(SkateTrack.PIN_U[0]).x:
 			pside = -4.0                              # the left lane to the fork (the kicker at u -1.95 is inside)
+		var cannon := pp.x < SkateTrack.PIN_X + 8.0 and pp.z < SkateTrack.CANNON_Z + 40.0 and pp.z > SkateTrack.CANNON_Z - SkateTrack.KICK_L - 2.0
+		if cannon:
+			pside = 0.0                               # THE CANNON: the centre of the kicker
 		var pturn := SkateTrack.steer(board, _route, Vector3.ZERO, false, pside, 3 if in_pipe else 8)
+		if cannon and board.grounded:                 # hold the ollie, let go 0.1 s before the lip: LAUNCH
+			return Vector3(0, pturn, 1.0 if pp.z > SkateTrack.CANNON_Z - SkateTrack.KICK_L + board.speed() * 0.1 else 0.0)
+		if not board.grounded and pp.y > 8.0 and board.set_arc:   # the CANNON arc: a
+			if absf(board.air_spin) < 2.0 * TAU - 0.05:   # WIND-UP 720 (slow, then faster), then a BACKFLIP
+				return Vector3(0, 1.0, 0)
+			if absf(board.air_flip) < TAU - 0.3 and board.velocity.y > -SkateBoard.FLIP_VY * board.sk:
+				return Vector3(-1.0, 0, 0)
+			if board.flipping and absf(board.air_flip) < TAU - 0.3:
+				return Vector3(-1.0, 0, 0)
 		var near_pin := pp.z < SkateTrack.PIN_ZH + 6.0 and pp.x > SkateTrack.PIN_X - 6.0 and pp.x < SkateTrack.PIN_X + 2.0 * SkateTrack.PIN_R + 6.0
 		if board.drifting:
 			return Vector3(-1.0 if near_pin or board.drift_t < SkateBoard.DRIFT_T1 + 0.05 else 0.0, pturn, 0)

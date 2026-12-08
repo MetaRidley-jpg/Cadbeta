@@ -539,5 +539,6 @@ T (2026-12-05): "Build a skate game physic test with a capsule character for now
 - DRIFT (T: "add drifting", "With boost after drift"): S + A / D at speed; hold 0.9 s = DRIFT BOOST, 1.8 s = MAX; the camera swings out and banks in (`--skdemo=drift`).
 - Camera study (T: "Figure it out"): the Riders camera decoded from the assembly. Applied: CALM / FAST rigs blended by speed, a TURN SWING (9 + 5 deg into the turn), no bank on a carve, a stiffer camera on rails.
 - AUTO + THE PIN (T: "auto accellerate, make a track"): the board pushes itself to cruise; a detour loop with a half-pipe, a hairpin and rollers (`--skdemo=pin`).
+- Tricks (T: "Tricks need to start slower and get faster again look at riders were studying the system as a whole not bits"): the Riders trick system read as one loop; a spin / flip now WINDS UP (slow start, faster each turn); a LAUNCH line is set. THE CANNON (a 29 m launch into THE PIPE), crest airs at boost speed, cruise 94 km/h (T: "Make it better and faster and demo more extreme things test make it fun").
 - Flips (T: "i cant front or back flip"): in the air, push = FRONTFLIP, brake while rising = BACKFLIP (`--skdemo=flip`).
 

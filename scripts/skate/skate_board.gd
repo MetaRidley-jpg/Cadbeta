@@ -71,6 +71,8 @@ const PUMP_ACCEL := 10.0        # push held on the way DOWN a slope = pump (m/s�
 const PUMP_MIN_VY := -0.3       # pump works only while vy is below this (going down)
 const PUMP_MAX := 17.0          # pumping stops adding speed here (m/s)
 const AUTO_NY := 0.8            # AUTO-ACCELERATE (T 2026-12-08): works on the floor and slopes up to ~37 deg (not on a wall)
+const AUTO_CRUISE := 15.0       # ... up to this (m/s, x sk: 26 m/s = 94 km/h on the bean; T "faster": was PUSH_MAX 12)
+const AUTO_ACCEL := 12.0        # ... at this (m/s², flat: a stand to cruise in ~2 s on the bean)
 const BRAKE := 14.0             # foot brake (m/s²)
 const ROLL_DRAG := 0.25         # constant rolling loss (m/s²)
 const AIR_DRAG := 0.003         # quadratic drag (1/m)
@@ -115,10 +117,19 @@ const BAL_CTRL := 7.0           # balance: the turn input pushes back (1/s²)
 const BAL_SLIDE_K := 1.4        # BOARDSLIDE / FEEBLE: balance this much harder
 const BOOST_ACCEL := 30.0       # boost pad push (m/s²)
 const FALL_K := 1.2             # gravity multiplier on the way down
-const SPIN_RATE := 7.0          # air spin (rad/s) = 400 deg/s
+const SPIN_RATE := 9.0          # air spin TOP rate (rad/s, after the wind-up) = 515 deg/s
+# TRICK WIND-UP (T 2026-12-08: "Tricks need to start slower and get faster"). Each rotation
+# (spin, flip) starts at WIND_LO of its top rate and eases up (squared) over WIND_T s of held
+# input. Every whole turn in the same air adds WIND_REV to the top rate, up to WIND_CAP.
+# Let go or reverse = the wind drops (WIND_DROP s) and the next press starts slow again.
+const WIND_LO := 0.3            # start rate (x top)
+const WIND_T := 0.35            # time to the top rate (s)
+const WIND_DROP := 0.15         # wind falls to 0 this fast with no input (s)
+const WIND_REV := 0.12          # + top rate per whole turn done in this air
+const WIND_CAP := 1.5           # top rate cap (x)
 # FLIPS (T 2026-12-07: "i cant front or back flip"): in the air, push (W / stick up) = FRONT FLIP,
 # brake (S / stick down) on the way UP = BACK FLIP. Brake on the way DOWN is still FAST FALL.
-const FLIP_RATE := 6.0          # flip pitch rate (rad/s, x trick_k): one flip = 1.05 s
+const FLIP_RATE := 8.0          # flip pitch TOP rate (rad/s, x trick_k): one flip from rest = 0.95 s
 const FLIP_IN := 0.7            # stick past this = flip input
 const FLIP_VY := 1.0            # a brake press starts a back flip only while vy > -this (x sk); later = FAST FALL
 const FLIP_MIN_AIR := 0.12      # no flip in the first ticks of an air (a curb, a 5 cm drop, a fresh spawn)
@@ -199,7 +210,7 @@ const BAIL_TIME := 1.4          # bail lock-out (s)
 # --- input ---
 var in_push := 0.0              # -1 brake .. 1 push
 var auto_accel := false         # AUTO-ACCELERATE (T 2026-12-08 "auto accellerate"): the board pushes itself up to
-                                # PUSH_MAX x sk (the push tiers); W = pump only; S (brake) stops it. The scene turns it on.
+                                # AUTO_CRUISE x sk at AUTO_ACCEL; W = pump only; S (brake) stops it. The scene turns it on.
 var in_turn := 0.0              # -1 left .. 1 right
 var in_jump := false            # held = charge, release = ollie
 var wk := 1.0                   # pass 6: the park's world scale (SkatePark.build k); speeds x sk
@@ -237,6 +248,10 @@ var vert_air := false
 var air_time := 0.0
 var air_spin := 0.0             # signed, radians
 var air_flip := 0.0             # signed, radians: + = front flip, - = back flip
+var set_arc := false            # this air is a LAUNCH arc: the line is set (no air carve), the stick only spins
+var spin_wind := 0.0            # WIND-UP 0..1 (held time / WIND_T) for the spin
+var flip_wind := 0.0            # WIND-UP 0..1 for the flip
+var _spin_sgn := 0.0            # the spin direction the wind belongs to
 var flipping := false           # a flip started in this air (brake then flips, never fast falls)
 var _flip_dir := 0.0            # the flip the held stick drives (0 = none)
 var _flip_block := false        # push / brake held from the ground: let go first (no flip by accident)
@@ -263,6 +278,7 @@ var last_grade := ""
 var pumping := false             # this tick added pump speed (HUD)
 var rails: Array = []           # grind lines, WORLD coords: {"name", "kind", "pts": PackedVector3Array}
 var pads: Array = []            # boost pads, WORLD coords: {"aabb", "dir", "speed"}
+var crests: Array = []          # CREST zones, WORLD coords: {"aabb", "v_min", "vy_k"}: fast over the top = air
 var launchers: Array = []       # LAUNCH zones, WORLD coords: {"aabb", "dir", "vy", "h_min", "h_max"}
 var grinding := false
 var grind_kind := ""
@@ -316,6 +332,10 @@ func place(pos: Vector3, facing: Vector3, speed := 0.0) -> void:
 	air_time = 0.0
 	air_spin = 0.0
 	air_flip = 0.0
+	spin_wind = 0.0
+	flip_wind = 0.0
+	_spin_sgn = 0.0
+	set_arc = false
 	flipping = false
 	_flip_dir = 0.0
 	_flip_block = true                      # a stick held at a spawn never flips
@@ -442,9 +462,8 @@ func _ground(dt: float) -> void:
 		roll_dir = v.normalized() if spd > 0.5 else (-nose if fakie else nose)
 		pumping = false
 		if auto_accel and in_push > -0.1 and bail_t <= 0.0 and n.y > AUTO_NY:   # AUTO: the push tiers, on any floor
-			var apa := push_accel(spd, sk)
-			if apa > 0.0:
-				v += roll_dir * apa * dt
+			if spd < AUTO_CRUISE * sk:
+				v += roll_dir * minf(AUTO_ACCEL * dt, AUTO_CRUISE * sk - spd)
 		if in_push > 0.0:
 			if n.y > 0.995 and not auto_accel:        # flat: push (not while rolling up into a ramp)
 				var pa := push_accel(spd, sk)
@@ -590,6 +609,7 @@ func _launch() -> void:
 			var hs := clampf(Vector2(velocity.x, velocity.z).length(), ln.h_min, ln.h_max)
 			velocity = d * hs + Vector3.UP * maxf(velocity.y, ln.vy)
 			hang_k = HANG_SLOW                    # a launch ARCS (a big snappy arc), it does not float
+			set_arc = true                        # Riders shape: a ramp trick's line is set; tricks do not steer it
 			launched.emit()
 			return
 
@@ -625,6 +645,10 @@ func _take_off() -> void:
 	air_time = 0.0
 	air_spin = 0.0
 	air_flip = 0.0
+	spin_wind = 0.0
+	flip_wind = 0.0
+	_spin_sgn = 0.0
+	set_arc = false
 	flipping = false
 	_flip_dir = 0.0
 	_flip_block = absf(in_push) >= FLIP_IN
@@ -648,6 +672,29 @@ func _kick() -> void:
 		velocity.y *= KICK_VY_K
 
 # ------------------------------------------------------------------ air
+## WIND-UP: held input fills the wind over WIND_T; no input drains it over WIND_DROP.
+static func wind_step(w: float, held: bool, dt: float) -> float:
+	if held:
+		return minf(1.0, w + dt / WIND_T)
+	return maxf(0.0, w - dt / WIND_DROP)
+
+## WIND-UP rate (x top): slow start, squared ease, + WIND_REV per whole turn already done.
+static func wind_rate(w: float, done: float) -> float:
+	var top := minf(WIND_CAP, 1.0 + WIND_REV * floorf(absf(done) / TAU))
+	return (WIND_LO + (1.0 - WIND_LO) * w * w) * top
+
+## Time (s) to turn `angle` rad from rest at full input with the wind-up (tests, demos).
+static func wind_time(angle: float, rate: float) -> float:
+	var w := 0.0
+	var done := 0.0
+	var t := 0.0
+	var h := 1.0 / 240.0
+	while done < absf(angle) and t < 10.0:
+		w = wind_step(w, true, h)
+		done += rate * wind_rate(w, done) * h
+		t += h
+	return t
+
 func _air(dt: float) -> void:
 	air_time += dt
 	var vy := velocity.y
@@ -668,20 +715,28 @@ func _air(dt: float) -> void:
 	elif _flip_dir == 0.0 and not _flip_block and air_time >= FLIP_MIN_AIR and (raw > 0.0 or flipping or velocity.y > -FLIP_VY * sk):
 		_flip_dir = raw                           # a FRESH press in the air starts (or goes on with) a flip
 	var flip_in := _flip_dir if raw == _flip_dir else 0.0
+	flip_wind = wind_step(flip_wind, flip_in != 0.0, dt)
 	if flip_in != 0.0:
 		flipping = true
-		var fa := flip_in * FLIP_RATE * trick_k * dt
+		var fa := flip_in * FLIP_RATE * trick_k * wind_rate(flip_wind, air_flip) * dt
 		board = board.rotated(board.x.normalized(), -fa).orthonormalized()   # -x turn = nose down
 		air_flip += fa
 	fast_falling = in_push <= -FAST_FALL_IN and not vert_air and not flipping   # hard brake on the way down
 	if fast_falling:
 		velocity.y -= FAST_FALL * dt
 	velocity -= velocity * velocity.length() * AIR_DRAG / wk * dt
+	var sgn := signf(in_turn)
+	if sgn != 0.0 and sgn != _spin_sgn:           # a fresh press, or a reverse: start slow again
+		spin_wind = 0.0
+		_spin_sgn = sgn
+	spin_wind = wind_step(spin_wind, sgn != 0.0, dt)
+	if spin_wind == 0.0 and sgn == 0.0:
+		_spin_sgn = 0.0
 	if in_turn != 0.0:
-		var a := -in_turn * SPIN_RATE * trick_k * dt
+		var a := -in_turn * SPIN_RATE * trick_k * wind_rate(spin_wind, air_spin) * dt
 		board = board.rotated(Vector3.UP, a).orthonormalized()
 		air_spin += a
-		if not vert_air:                          # a little line control (exaggerated). The board
+		if not vert_air and not set_arc:          # a little line control (exaggerated). The board
 			var c := -in_turn * AIR_CARVE * dt    # turns with the line, so only the SPIN counts
 			var h := Vector3(velocity.x, 0.0, velocity.z).rotated(Vector3.UP, c)   # against the landing
 			velocity = Vector3(h.x, velocity.y, h.z)
@@ -935,7 +990,7 @@ func _move(dt: float) -> void:
 		if is_on_floor():
 			var fn := _floor_n()
 			_seam_guard(pre_v, fn)
-			if _flung(fn, pre_v, dt):
+			if _flung(fn, pre_v, dt) or _crest(pre_v):
 				_take_off()                       # keep the old normal: a coping fling = vert air
 				if not vert_air:
 					_coyote = COYOTE
@@ -974,6 +1029,18 @@ func _seam_guard(pre_v: Vector3, fn: Vector3) -> void:
 	seam_saves += 1
 
 ## The surface turns away under us (convex) faster than gravity can hold us on it.
+## THE CRESTS: over a crest zone faster than its v_min = an air (speed = air: vy grows with the
+## speed past the gate). Only while not climbing hard (the top, not the face).
+func _crest(v: Vector3) -> bool:
+	if crests.is_empty() or v.y > 2.0:
+		return false
+	var spd := v.length()
+	for c in crests:
+		if spd > c.v_min and (c.aabb as AABB).has_point(global_position):
+			velocity.y = maxf(velocity.y, (spd - c.v_min) * c.vy_k)
+			return true
+	return false
+
 func _flung(fn: Vector3, v: Vector3, dt: float) -> bool:
 	var spd := v.length()
 	if spd < 1.0:
