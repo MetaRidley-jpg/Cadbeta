@@ -306,6 +306,8 @@ func _physics_process(dt: float) -> void:
 		c.ys.append(b.global_position.y - c.lane.y)
 		if not b._trail_pts.is_empty():
 			c.tbands[b.trail_band] = true
+		if c.t > 0.5:
+			c["min_speed"] = minf(c.get("min_speed", INF), b.speed())
 		if not b.grounded and not b.grinding and b.air_time > 0.3:      # Riders: in the air the streak is gone
 			c["air_ground_max"] = maxi(c.get("air_ground_max", 0), b._trail_pts.size())
 			c["air_line_max"] = maxi(c.get("air_line_max", 0), b._line_pts.size())
@@ -929,6 +931,14 @@ func _checks_arcs() -> void:
 	check(tca.get("air_ground_max", -1) == 0 and tca.get("air_line_max", 0) == SkateBoard.LINE_N, "TRAIL: in the air the ground streak is gone and the hairline traces the trick (Riders gameplay)")
 	check(tca.get("ground_pts_max", 0) == SkateBoard.TRAIL_N and tca.get("ground_line_max", -1) == 0, "TRAIL: on the ground the long streak runs and no hairline")
 
+	# --- TURN SCRUB (Riders gameplay: "lose less speed"; docs/riders-gameplay-notes.md) ---
+	var sc_hp := _case("pin_hairpin")
+	var sc_drop: float = 1.0 - sc_hp.min_speed / 26.0
+	print("scrub: hairpin min %.1f m/s (drop %d %%), lost %.1f, end %.1f | bean low lost %.1f | rollers min %.1f | boost rollers lost %.1f" % [sc_hp.min_speed, roundi(sc_drop * 100.0), sc_hp.b.scrub_lost, sc_hp.b.speed(), _case("track_low").b.scrub_lost, _case("pin_rollers").min_speed, _case("pin_rollers_boost").b.scrub_lost])
+	check(SkateBoard.scrub(SkateBoard.SCRUB_DEAD, 30.0, 1.0) == 0.0 and SkateBoard.scrub(2.0, SkateBoard.SCRUB_MIN_V - 1.0, 1.0) == 0.0 and SkateBoard.scrub(1.5, 30.0, 1.0) > 0.0, "TURN SCRUB: free inside the dead zone and at low speed; a hard carve at speed costs")
+	check(sc_drop > 0.08 and sc_drop < 0.35, "TURN SCRUB: THE HAIRPIN at cruise costs 8-35 % of the speed")
+	check(sc_hp.b.speed() > SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K) * 0.95, "TURN SCRUB: AUTO brings the speed back after the hairpin")
+	check(_case("track_low").b.scrub_lost < 0.5 and _case("pin_rollers").min_speed > 26.0 * 0.9, "TURN SCRUB: bean curves and straights at cruise are free (steering taps under SCRUB_HOLD cost nothing)")
 	# --- THE FEED (T 2026-12-08: "Everything except blur ..."; docs/riders-gameplay-notes.md) ---
 	var fdb := SkateBoard.new()
 	var fd := SkateFeed.new()
@@ -977,6 +987,50 @@ func _checks_arcs() -> void:
 	check(fd_half > 300 and fd_half < 700 and fd_full == 1000, "FEED: the combo bank COUNTS UP to the total and never past it")
 	check(fd_b1 and not fd_b2 and fd_b3, "FEED: a banner does not repeat within its cooldown")
 	check(SkateTestScene.puff_on_land(true, {"impact": 1.0, "air": 0.5}) and not SkateTestScene.puff_on_land(true, {"impact": 1.0, "air": 0.1}) and SkateTestScene.puff_on_land(false, {"impact": 5.0, "air": 1.0}), "LANDING PUFF: every clean landing after a real air (+ any hard landing)")
+
+	# --- COURSE READING: hard turns, the SIGN, sections, BIT arcs (docs/riders-gameplay-notes.md) ---
+	var cr_paths := {"main": SkateTrack.dense("main", -PI, PI - 0.002), "low": SkateTrack.dense("low", SkateTrack.LOW_U[0], SkateTrack.LOW_U[1]),
+		"sky": SkateTrack.dense("sky", SkateTrack.SKY_U[0], SkateTrack.SKY_U[1]), "deck": SkateTrack.dense("deck", 0.0, 1.0), "pin": SkateTrack.dense("pin", 0.0, 1.0)}
+	var cr := SkateCourse.new()
+	cr.setup(cr_paths)
+	var cr_hair := Vector3(SkateTrack.PIN_X, SkateTrack.ROAD_Y, SkateTrack.PIN_ZH)
+	var cr_main_turns := SkateCourse.find_turns(cr_paths.main).size()
+	var cr_hp: Array = cr.turns.filter(func(t): return Vector2(t.pos.x - cr_hair.x, t.pos.z - cr_hair.z).length() < 15.0)
+	print("course: %d hard turns %s | main %d" % [cr.turns.size(), str(cr.turns.map(func(t): return [t.pos.snapped(Vector3.ONE), t.side, roundi(t.deg), roundi(t.r)])), cr_main_turns])
+	check(cr_main_turns == 0 and cr_hp.size() == 1 and cr_hp[0].side == 1 and cr_hp[0].deg > 150.0, "COURSE: THE HAIRPIN is found from the path shape (a right 180); no bean curve is a hard turn")
+	var cr_v := Vector3(0, 0, -26.0)
+	var cr_near := cr.turn_ahead(cr_hair + Vector3(0, 0.3, 26.0 * 0.6), cr_v)
+	var cr_far := cr.turn_ahead(cr_hair + Vector3(0, 0.3, 26.0 * 2.5), cr_v)
+	var cr_back := cr.turn_ahead(cr_hair + Vector3(0, 0.3, 26.0 * 0.6), -cr_v)
+	check(cr_near == 1 and cr_far == 0 and cr_back == 0, "COURSE: the turn SIGN shows ~0.6 s before the hairpin (right), not 2.5 s out, not riding away")
+	var cr_off := 0.0
+	for a in cr.arcs:
+		for bt in a.bits:
+			var bo := INF
+			for pn in cr_paths:
+				bo = minf(bo, SkateTrack.off_line(bt.pos, cr_paths[pn]))
+			cr_off = maxf(cr_off, bo)
+	check(cr_off < SkateTrack.ROAD_W * 0.5 - 1.0, "COURSE: every BIT floats over a road (worst %.1f m off a line)" % cr_off)
+	var cr_full := SkateCourse.new()
+	cr_full.setup(cr_paths)
+	var cr_arc: Array = cr_full.arcs[0].bits
+	var cr_gain := 0.0
+	for i in cr_arc.size():                             # ride through every bit of arc 0, in order
+		var cr_dv: Vector3 = (cr_arc[mini(i + 1, cr_arc.size() - 1)].pos - cr_arc[maxi(i - 1, 0)].pos).normalized() * 26.0
+		cr_gain += cr_full.tick(0.05, cr_arc[i].pos, cr_dv)
+	var cr_miss := SkateCourse.new()
+	cr_miss.setup(cr_paths)
+	var cr_marc: Array = cr_miss.arcs[0].bits
+	var cr_mgain := 0.0
+	for i in cr_marc.size():                            # skip bit 3: no FULL ARC
+		var cr_mv: Vector3 = (cr_marc[mini(i + 1, cr_marc.size() - 1)].pos - cr_marc[maxi(i - 1, 0)].pos).normalized() * 26.0
+		cr_mgain += cr_miss.tick(0.05, cr_marc[i].pos + (Vector3.UP * 5.0 if i == 3 else Vector3.ZERO), cr_mv)
+	print("course: full arc FLOW %.0f | a missed bit %.0f" % [cr_gain, cr_mgain])
+	check(cr_gain == SkateCourse.ARC_N * SkateCourse.BIT_FLOW + SkateCourse.ARC_FLOW and cr_mgain == (SkateCourse.ARC_N - 1) * SkateCourse.BIT_FLOW, "COURSE: BITS feed FLOW; only a WHOLE arc pays the FULL ARC bonus")
+	var cr_s: Dictionary = cr.sections[0]
+	var cr_h1 := cr.sections_hit(cr_s.pos, cr_s.dir * 20.0)
+	var cr_h2 := cr.sections_hit(cr_s.pos + cr_s.dir, cr_s.dir * 20.0)
+	check(cr_h1 == [cr_s.name] and cr_h2.is_empty(), "COURSE: a section banner fires once per entry")
 
 	# --- pass 6: the charge DASH ---
 	var dc := _case("dash")

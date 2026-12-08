@@ -43,6 +43,7 @@ var _banner_seen := {}          # name -> time left on its cooldown
 var sign_dir := 0
 var sign_t := 0.0
 var _clear_t := -1.0            # >= 0: words + axes clear when it runs out
+var in_air := false             # between took_off and landed (a ground-lock wobble is not an air)
 var _spin_word := -1
 var _flip_word := -1
 
@@ -53,7 +54,9 @@ const COL_MOVE := Color(0.75, 0.55, 1.0)
 const COL_GRIND := Color(1.0, 0.75, 0.3)
 
 func attach(b: SkateBoard) -> void:
-	b.took_off.connect(func(_v): _air_start())
+	b.took_off.connect(func(_v):
+		_air_start()
+		in_air = true)
 	b.lip_popped.connect(func(g, _q): add_word("%s POP" % g, "pop", COL_POP.get(g, Color.WHITE)))
 	b.launched.connect(func(): add_word("LAUNCH", "move", COL_MOVE))
 	b.caught.connect(func(): add_word("CATCH", "move", Color(1, 0.85, 0.3)))
@@ -62,7 +65,9 @@ func attach(b: SkateBoard) -> void:
 		add_word(k, "grind", COL_GRIND))
 	b.grind_ended.connect(func(_i): _clear_t = WORDS_HOLD)
 	b.landed.connect(_on_landed)
-	b.bailed.connect(func(): clear_words())
+	b.bailed.connect(func():
+		in_air = false
+		clear_words())
 
 ## A new air or grind: stop a pending clear; a fresh air starts fresh counters.
 func _air_start() -> void:
@@ -109,7 +114,7 @@ static func flip_word(n: int) -> String:
 func tick(dt: float, b: SkateBoard) -> void:
 	for w in words:
 		w.age += dt
-	if not b.grounded and not b.grinding and b.bail_t <= 0.0:
+	if in_air and not b.grounded and not b.grinding and b.bail_t <= 0.0:
 		var sd := rad_to_deg(b.air_spin)
 		var fd := rad_to_deg(b.air_flip)
 		_axis("SPIN", absf(sd), dt)
@@ -158,6 +163,7 @@ func _axis(name: String, deg: float, dt: float) -> void:
 	ax.deg = deg
 
 func _on_landed(clean: bool, info: Dictionary) -> void:
+	in_air = false
 	for a in axes:
 		a.frozen = true
 	if not clean:

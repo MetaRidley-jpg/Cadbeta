@@ -72,6 +72,13 @@ const PUMP_MIN_VY := -0.3       # pump works only while vy is below this (going 
 const PUMP_MAX := 17.0          # pumping stops adding speed here (m/s)
 const AUTO_NY := 0.8            # AUTO-ACCELERATE (T 2026-12-08): works on the floor and slopes up to ~37 deg (not on a wall)
 const AUTO_CRUISE := 15.0       # ... up to this (m/s, x sk: 26 m/s = 94 km/h on the bean; T "faster": was PUSH_MAX 12)
+const SCRUB_DEAD := 0.9         # TURN SCRUB (Riders gameplay: "lose less speed"; our own rule): a carve
+								# turning faster than this (rad/s) scrubs speed. Every bean curve at cruise is
+								# under it (R 31 m+ = 0.84 rad/s); THE HAIRPIN (R 24) is over it.
+const SCRUB_K := 1.0            # speed share lost per radian turned over the dead zone (~25 % on the hairpin)
+const SCRUB_HOLD := 0.2         # a hard carve must be HELD this long before it scrubs: a steering tap (a phone
+								# thumb twitch, a line correction) is free
+const SCRUB_MIN_V := 12.0       # no scrub under this speed (m/s, x sk): slow riding carves free
 const AUTO_ACCEL := 12.0        # ... at this (m/s², flat: a stand to cruise in ~2 s on the bean)
 const BRAKE := 14.0             # foot brake (m/s²)
 const ROLL_DRAG := 0.25         # constant rolling loss (m/s²)
@@ -251,6 +258,10 @@ var in_push := 0.0              # -1 brake .. 1 push
 var auto_accel := false         # AUTO-ACCELERATE (T 2026-12-08 "auto accellerate"): the board pushes itself up to
                                 # AUTO_CRUISE x sk at AUTO_ACCEL; W = pump only; S (brake) stops it. The scene turns it on.
 var in_turn := 0.0              # -1 left .. 1 right
+var scrub_on := true            # TURN SCRUB on (tests can turn it off)
+var scrubbing := false          # a carve is scrubbing speed now (AUTO does not push meanwhile)
+var _scrub_t := 0.0             # how long the carve has been over the dead zone
+var scrub_lost := 0.0           # speed lost to the scrub, summed (m/s; tests)
 var in_jump := false            # held = charge, release = ollie
 var wk := 1.0                   # pass 6: the park's world scale (SkatePark.build k); speeds x sk
 var sk := 1.0                   # sqrt(wk). Set both with set_world_scale().
@@ -500,9 +511,21 @@ func _ground(dt: float) -> void:
 		v = _drift(v, dt)
 		roll_dir = v.normalized() if v.length() > 0.5 else -board.z
 	else:
+		scrubbing = false
+		if in_turn == 0.0:
+			_scrub_t = 0.0
 		if in_turn != 0.0:
 			var k := TURN_RATE * lerpf(1.0, TURN_FAST_K, clampf(spd / (PUMP_MAX * sk), 0.0, 1.0))
 			board = board.rotated(n, -in_turn * k * dt).orthonormalized()
+			var lose := scrub(absf(in_turn) * k, spd, sk) * dt if scrub_on else 0.0
+			_scrub_t = _scrub_t + dt if lose > 0.0 else 0.0
+			if _scrub_t < SCRUB_HOLD:
+				lose = 0.0
+			if lose > 0.0:                            # TURN SCRUB: a hard carve at speed costs speed
+				v *= 1.0 - lose / spd
+				scrub_lost += lose
+				spd -= lose
+				scrubbing = true
 		board = _align(board, n, 1.0)
 		var nose := -board.z
 		if spd > 0.05:                                # grip: motion follows the nose (or tail)
@@ -513,7 +536,7 @@ func _ground(dt: float) -> void:
 				v = v.normalized() * spd
 		roll_dir = v.normalized() if spd > 0.5 else (-nose if fakie else nose)
 		pumping = false
-		if auto_accel and in_push > -0.1 and bail_t <= 0.0 and n.y > AUTO_NY:   # AUTO: the push tiers, on any floor
+		if auto_accel and in_push > -0.1 and bail_t <= 0.0 and n.y > AUTO_NY and not scrubbing:   # AUTO: the push tiers, on any floor
 			if spd < AUTO_CRUISE * sk:
 				v += roll_dir * minf(AUTO_ACCEL * dt, AUTO_CRUISE * sk - spd)
 		if in_push > 0.0:
@@ -725,6 +748,13 @@ func _kick() -> void:
 
 # ------------------------------------------------------------------ air
 ## WIND-UP: held input fills the wind over WIND_T; no input drains it over WIND_DROP.
+## TURN SCRUB: speed lost per second (m/s²) for a carve rate w (rad/s) at speed spd. 0 inside the
+## dead zone or under SCRUB_MIN_V x sk.
+static func scrub(w: float, spd: float, s: float) -> float:
+	if w <= SCRUB_DEAD or spd < SCRUB_MIN_V * s:
+		return 0.0
+	return spd * SCRUB_K * (w - SCRUB_DEAD)
+
 static func wind_step(w: float, held: bool, dt: float) -> float:
 	if held:
 		return minf(1.0, w + dt / WIND_T)

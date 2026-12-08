@@ -77,6 +77,8 @@ var _spot_custom := false
 var _combo_lbl: Label
 var feed := SkateFeed.new()                     # THE FEED: words, axes, rank, banner, sign (docs/riders-gameplay-notes.md)
 var _feed_view: FeedView
+var course: SkateCourse                         # THE BEAN only: hard turns, sections, BIT arcs
+var _bits_mm: MultiMeshInstance3D
 var _bal: BalanceBar
 var _keys_was := {}
 var _flow_bar: FlowBar
@@ -133,6 +135,12 @@ func _ready() -> void:
 	_reset()
 	_build_hud()
 	_build_dust(world)
+	if _track:
+		course = SkateCourse.new()
+		course.setup(layout.paths)
+		_build_course(world)
+		course.arc_done.connect(func(): _popup("FULL ARC!", Color(0.45, 0.95, 1)))
+		course.bit_taken.connect(func(): Sfx.play("tap", -14.0))
 	board.landed.connect(_on_landed)
 	if OS.get_cmdline_user_args().has("--skdbg"):
 		board.took_off.connect(func(vert): print("DBG off t %.2f vert %s pos %s v %s n %s walls %d" % [_demo_t, vert, board.global_position.snapped(Vector3.ONE * 0.01), board.velocity.snapped(Vector3.ONE * 0.1), board.n.snapped(Vector3.ONE * 0.01), board.get_slide_collision_count()]))
@@ -311,7 +319,82 @@ func _physics_process(dt: float) -> void:
 	board.step(dt)
 	score.tick(dt, board)
 	feed.tick(dt, board)
+	if course != null:
+		board.flow = minf(SkateBoard.FLOW_MAX, board.flow + course.tick(dt, board.global_position, board.velocity))
+		for nm in course.sections_hit(board.global_position, board.velocity):
+			feed.show_banner(nm)
+		var td := course.turn_ahead(board.global_position, board.velocity) if board.grounded or board.grinding else 0
+		if td != 0:
+			feed.warn_turn(td)
 	_camera_dir(dt)
+
+## COURSE visuals: BIT gems (one MultiMesh; a taken bit scales to 0) + chevron boards on the
+## outside of every hard turn (our own sign: black plate, yellow rim, stepped chevrons).
+func _build_course(world: Node3D) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var gem := BoxMesh.new()
+	gem.size = Vector3.ONE * 0.55
+	mm.mesh = gem
+	var n := 0
+	for a in course.arcs:
+		n += a.bits.size()
+	mm.instance_count = n
+	_bits_mm = MultiMeshInstance3D.new()
+	_bits_mm.multimesh = mm
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(0.45, 0.95, 1.0)
+	_bits_mm.material_override = mat
+	world.add_child(_bits_mm)
+	_tick_bits()
+	var tex := ImageTexture.create_from_image(_chevron_img())
+	var cmat := StandardMaterial3D.new()
+	cmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cmat.albedo_texture = tex
+	cmat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	var flip_mat := cmat.duplicate()
+	flip_mat.uv1_scale = Vector3(-1, 1, 1)      # the same art, pointing the other way
+	for t in course.turns:
+		for i in 3:                               # 3 boards along the outside of the turn's first half
+			var k := (i + 0.5) / 3.0 * 0.5
+			var p: Vector3 = (t.pos as Vector3).lerp(t.end, k)
+			var d: Vector3 = t.dir
+			var right := d.cross(Vector3.UP).normalized()
+			var q := MeshInstance3D.new()
+			var qm := QuadMesh.new()
+			qm.size = Vector2(4.0, 2.0)
+			q.mesh = qm
+			q.material_override = cmat if t.side < 0 else flip_mat
+			world.add_child(q)
+			var at: Vector3 = p - right * t.side * (SkateTrack.ROAD_W * 0.5 + 2.0) * (1.0 + i * 0.6) + Vector3.UP * 1.6
+			q.global_position = at
+			q.look_at(at + d, Vector3.UP)          # the face looks back at the rider coming in
+
+## The chevron board art (32 x 16 px): black plate, yellow rim, 2 stepped chevrons pointing LEFT.
+static func _chevron_img() -> Image:
+	var img := Image.create(32, 16, false, Image.FORMAT_RGBA8)
+	var y := Color(1, 0.85, 0.15)
+	img.fill(y)
+	img.fill_rect(Rect2i(1, 1, 30, 14), Color(0.07, 0.06, 0.1))
+	for c in 2:
+		var cx := 9 + c * 11
+		for r in range(-4, 4):
+			var x := cx + absi(r if r >= 0 else r + 1) * 1
+			img.fill_rect(Rect2i(x, 8 + r, 3, 1), y)
+	return img
+
+func _tick_bits() -> void:
+	if _bits_mm == null:
+		return
+	var mm := _bits_mm.multimesh
+	var spin := Time.get_ticks_msec() * 0.003
+	var i := 0
+	for a in course.arcs:
+		for bt in a.bits:
+			var bs := Basis(Vector3.UP, spin).rotated(Vector3.RIGHT, 0.6) * (0.0 if bt.taken else 1.0)
+			mm.set_instance_transform(i, Transform3D(bs, bt.pos))
+			i += 1
 
 ## Landing dust: one reused burst of chunky cubes.
 func _build_dust(world: Node3D) -> void:
@@ -651,10 +734,13 @@ func _process(dt: float) -> void:
 	if not board.grounded and not board.grinding and board.bail_t <= 0.0:
 		lines += "\nAIR %.1fS  %.1fM" % [board.air_time, board.air_peak - board._takeoff_y]
 	lines += "\nSCORE %d" % score.score
+	if course != null:
+		lines += "  BITS %d" % course.bits_taken
 	_hud.text = lines
 	_combo_lbl.text = score.live_text(board)
 	_combo_lbl.visible = feed.words.is_empty()       # one trick read-out at a time (phone: no HUD pile-up)
 	_sound_loops()
+	_tick_bits()
 	_flow_bar.value = board.flow
 	_rush_bar.value = score.rush
 	_rush_bar.locked = score.rush_locked()
