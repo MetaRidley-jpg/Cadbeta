@@ -53,6 +53,19 @@ const SPINE := Vector3(-50, 0, 30)              # spine ridge; quarters face +X 
 const SPINE_R := 3.0
 const SPINE_DEG := 55.0                         # shallow top: you TRANSFER over, not vert
 
+# T 2026-12-08: "Make a tall spring shaped rail for testing purposes, you should lean visually when
+# on the rails but your jump isn't effecyed". A helix round a mast: a short straight lead-in at the
+# foot, SPRING_TURNS turns up, then a straight run-out at the top that points OUT, away from the
+# loop below (else the air magnet locks a fall from the top back onto the last turn: an endless ride).
+const SPRING_C := Vector3(125, 0, -140)         # mast (1x); entry at x C.x + R, heading -Z
+const SPRING_R := 8.0
+const SPRING_N := 24                            # points per turn (15 deg each)
+const SPRING_STEPS := 80                        # 3 1/3 turns: the top run-out heads back INTO the park (3 whole
+                                                # turns ended heading north: the landing rolled off the floor edge)
+const SPRING_RISE := 4.5                        # per turn (m, 1x): top 15.6 m (31 m in the game park)
+const SPRING_LEAD := 10.0                       # straight lead-in at the foot (m)
+const SPRING_OUT := 10.0                        # straight run-out at the top: ends 4.8 m off the loop
+
 ## Pass 6 (T 2026-12-07: "I want faster and bigger" / "Kirby air ride speed and scale"): the park is
 ## built at 1x into a child node scaled by k (DEFAULT_K in the game, 1 in the base tests). The rider
 ## does NOT scale: a small rider in a big park. SkateBoard.set_world_scale(k) scales its speeds by
@@ -145,6 +158,7 @@ static func _build_1x(parent: Node3D) -> Dictionary:
 	_ramp(parent, _kicker(2.4, 0.8), 3.0, Vector3(RAIL_X, 0, -50), Vector3.FORWARD, orange)
 	_rail(parent, layout, "HIGH RAIL", [Vector3(RAIL_X, 1.6, HIGH_RAIL_Z), Vector3(RAIL_X, 1.6, HIGH_RAIL_Z - 24)], steel)
 	_pad(parent, layout, Vector3(KINK_X, 0, 18), Vector3(4, 0, 6), Vector3.FORWARD, 16.0)
+	_spring(parent, layout, steel)
 
 	# --- MEGA RAMP (west): drop-in tower, run-out, mega kicker, gap, landing ---
 	_ramp(parent, _scurve(22.0, MEGA_H), 8.0, Vector3(MEGA_X, 0, 40), Vector3.BACK, sand)
@@ -178,7 +192,54 @@ static func _build_1x(parent: Node3D) -> Dictionary:
 	spots.append(wall)
 	spots.append({"name": "SPINE", "pos": Vector3(SPINE.x + 14, 0.35, SPINE.z), "dir": Vector3.LEFT})
 	spots.append({"name": "GAP", "pos": Vector3(GAP_X, 0.35, 0), "dir": Vector3.FORWARD})
+	spots.append({"name": "SPRING", "pos": Vector3(SPRING_C.x + SPRING_R, 0.35, SPRING_C.z + SPRING_LEAD + 28.0), "dir": Vector3.FORWARD})
 	return layout
+
+## THE SPRING (1x points): lead-in, helix, run-out. Static so the tests can measure it.
+static func spring_pts() -> Array:
+	var pts: Array = [Vector3(SPRING_C.x + SPRING_R, RAIL_H, SPRING_C.z + SPRING_LEAD)]
+	for i in SPRING_STEPS + 1:
+		pts.append(spring_frame(i)[0])
+	var top: Vector3 = pts[pts.size() - 1]
+	pts.append(top + (spring_frame(SPRING_STEPS)[1] as Vector3) * SPRING_OUT)   # straight on along the tangent
+	return pts
+
+## THE SPRING at step i (SPRING_N steps a turn, from the foot): [point on the rail, horizontal tangent].
+static func spring_frame(i: float) -> Array:
+	var a := TAU * i / SPRING_N
+	return [SPRING_C + Vector3(SPRING_R * cos(a), RAIL_H + SPRING_RISE * i / SPRING_N, -SPRING_R * sin(a)), Vector3(-sin(a), 0.0, -cos(a))]
+
+## The spring: its rail with no posts (posts would stab the loops below), on a mast with spokes.
+static func _spring(parent: Node3D, layout: Dictionary, mat: Material) -> void:
+	var pts := spring_pts()
+	_rail(parent, layout, "SPRING", pts, mat, false)
+	var top_y: float = (pts[pts.size() - 1] as Vector3).y
+	var mast := MeshInstance3D.new()
+	var mm := BoxMesh.new()
+	mm.size = Vector3(0.5, top_y + 1.0, 0.5)
+	mast.mesh = mm
+	mast.material_override = mat
+	mast.position = Vector3(SPRING_C.x, (top_y + 1.0) * 0.5, SPRING_C.z)
+	parent.add_child(mast)
+	for i in range(1, pts.size() - 1, 4):         # a spoke every 60 deg, mast -> rail, just under the bar
+		var q: Vector3 = pts[i]
+		var hub := Vector3(SPRING_C.x, q.y - 0.12, SPRING_C.z)
+		var tip := Vector3(q.x, q.y - 0.12, q.z)
+		var spoke := MeshInstance3D.new()
+		var sm := BoxMesh.new()
+		sm.size = Vector3(0.08, 0.08, hub.distance_to(tip))
+		spoke.mesh = sm
+		spoke.material_override = mat
+		spoke.transform = Transform3D(Basis.looking_at(tip - hub, Vector3.UP), (hub + tip) * 0.5)
+		parent.add_child(spoke)
+	for e in [pts[0], pts[pts.size() - 1]]:        # the two straight ends get one post each
+		var post := MeshInstance3D.new()
+		var pm := BoxMesh.new()
+		pm.size = Vector3(0.08, e.y, 0.08)
+		post.mesh = pm
+		post.material_override = mat
+		post.position = Vector3(e.x, e.y * 0.5 - 0.05, e.z)
+		parent.add_child(post)
 
 ## A spot ON a quarter pipe wall (a drop-in): foot, rising dir, radius, angle up the curve.
 static func wall_spot(foot: Vector3, dir: Vector3, r: float, deg: float) -> Dictionary:
@@ -189,7 +250,7 @@ static func wall_spot(foot: Vector3, dir: Vector3, r: float, deg: float) -> Dict
 	return {"name": "", "pos": surf + nrm * (SkateBoard.RADIUS + 0.02), "dir": down, "wall_n": nrm}
 
 ## A grind rail: a steel bar along `pts` (parent-local) on posts, plus its grind line.
-static func _rail(parent: Node3D, layout: Dictionary, name: String, pts: Array, mat: Material) -> void:
+static func _rail(parent: Node3D, layout: Dictionary, name: String, pts: Array, mat: Material, posts := true) -> void:
 	layout.rails.append({"name": name, "kind": "rail", "pts": PackedVector3Array(pts)})
 	for i in pts.size() - 1:
 		var a: Vector3 = pts[i]
@@ -202,6 +263,8 @@ static func _rail(parent: Node3D, layout: Dictionary, name: String, pts: Array, 
 		var up := Vector3.UP if absf((b - a).normalized().y) < 0.99 else Vector3.RIGHT
 		bar.transform = Transform3D(Basis.looking_at(b - a, up), (a + b) * 0.5 - Vector3.UP * 0.05)
 		parent.add_child(bar)
+		if not posts:
+			continue
 		var steps := maxi(1, int(a.distance_to(b) / 3.0))
 		for k in steps + 1:
 			if k == steps and i < pts.size() - 2:

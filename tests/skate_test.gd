@@ -194,6 +194,17 @@ func _ready() -> void:
 			"input": func(t, b): return Vector3(0, 0, 1.0 if b.grind_time < 0.25 else 0.0) if b.grinding else _rail_run(t, b, 2.0, false, 0.0, false)},   # an EARLY hop: it lands back on the 30 m rail
 		{"name": "rail_side", "at": Vector3(SkatePark.RAIL_X, 0.35, 15), "dir": Vector3.FORWARD, "speed": 0.0, "late_row": true,
 			"input": func(t, b): return Vector3(0, 1.0, 1.0 if b.grind_time < 0.6 else 0.0) if b.grinding else (_rail_run(t, b, 2.0, false, 0.0, false) if c_ended(b) == 0 else Vector3.ZERO)},
+		# THE SPRING (T 2026-12-08: "Make a tall spring shaped rail for testing purposes, you should lean
+		# visually when on the rails but your jump isn't effecyed"). A full ride is ~12 s (> SIM_TIME):
+		# ride = the climb + the lean; hop = an early hop in turn 1; top = dropped onto the last half turn.
+		{"name": "spring_ride", "at": Vector3(SkatePark.SPRING_C.x + SkatePark.SPRING_R, 0.35, SkatePark.SPRING_C.z + SkatePark.SPRING_LEAD + 28.0), "dir": Vector3.FORWARD, "speed": 0.0, "late_row": true,
+			"input": func(t, b): return _rail_run(t, b, SkatePark.SPRING_C.z + SkatePark.SPRING_LEAD + 7.0, false, 0.0, false)},
+		{"name": "spring_hop", "at": Vector3(SkatePark.SPRING_C.x + SkatePark.SPRING_R, 0.35, SkatePark.SPRING_C.z + SkatePark.SPRING_LEAD + 28.0), "dir": Vector3.FORWARD, "speed": 0.0, "late_row": true,
+			"input": func(t, b): return _spring_hop_in(t, b)},
+		{"name": "spring_top", "at": (SkatePark.spring_frame(SkatePark.SPRING_STEPS - 12)[0] as Vector3) + Vector3.UP * 0.9, "dir": SkatePark.spring_frame(SkatePark.SPRING_STEPS - 12)[1], "speed": SkateBoard.RAIL_SPEED, "late_row": true,
+			"input": func(_t, _b): return Vector3.ZERO},
+		{"name": "spring_hop_out", "at": Vector3(SkatePark.SPRING_C.x + SkatePark.SPRING_R, 0.35, SkatePark.SPRING_C.z + SkatePark.SPRING_LEAD + 28.0), "dir": Vector3.FORWARD, "speed": 0.0, "late_row": true,
+			"input": func(t, b): return _spring_hop_in(t, b, 5.9, 6.3)},   # a hop in turn 2 that passes under the run-out's angle
 	]
 	var park_n := specs.filter(func(x): return not x.get("origin", false) and not x.get("late_row", false)).size()   # a "late_row" lane sits past the grid: it never moves the others (a new row moved every lane and broke the big pipe)
 	var gi := 0
@@ -270,6 +281,8 @@ func _ready() -> void:
 		b.drift_boosted.connect(func(tier): c.drifts.append({"tier": tier, "t": c.t, "speed": b.speed()}))
 		b.drift_charged.connect(func(tier): c.drift_t1.append({"tier": tier, "t": c.t}))
 		b.lip_popped.connect(func(g, q): c.lips.append({"grade": g, "q": q, "t": c.t}))
+		c.sp_pops = []                            # the pop velocity change (THE SPRING: straight up even when leaning)
+		b.popped.connect(func(_late): c.sp_pops.append({"dv": b.velocity - c.get("prev_v", b.velocity), "lean": b.rail_lean, "grind": b.grinding or b._g_cd > 0.0, "t": c.t}))
 		c.boost = sp.get("boost", func(_t, _b): return false)
 		c.grinds = []
 		c.grind_starts = []
@@ -314,7 +327,17 @@ func _physics_process(dt: float) -> void:
 			c.tbands[b.trail_band] = true
 		if c.t > 0.5:
 			c["min_speed"] = minf(c.get("min_speed", INF), b.speed())
-		if b.rail_hop:
+		if c.name.begins_with("spring"):             # THE SPRING: lean (visual), roll (physics), climb, hop line
+			var sp_l: Vector3 = b.global_position - c.lane - SkatePark.SPRING_C
+			var sp_off := absf(Vector2(sp_l.x, sp_l.z).length() - SkatePark.SPRING_R)
+			if b.grinding and b.grind_name == "SPRING" and sp_l.y > 1.5:
+				c["lean_max"] = maxf(c.get("lean_max", 0.0), absf(b.rail_lean))
+				c["roll_max"] = maxf(c.get("roll_max", 0.0), absf(b.board.x.y))
+			if b.rail_hop:
+				c["sp_hop_off"] = maxf(c.get("sp_hop_off", 0.0), sp_off)
+				c["sp_hop_ticks"] = c.get("sp_hop_ticks", 0) + 1
+			c["prev_v"] = b.velocity
+		if b.rail_hop and not c.name.begins_with("spring"):
 			c["hop_off_max"] = maxf(c.get("hop_off_max", 0.0), absf(b.global_position.x - c.lane.x - SkatePark.RAIL_X))
 			c["hop_ticks"] = c.get("hop_ticks", 0) + 1
 		if c.name == "rail_side" and not c.grinds.is_empty() and not b.grinding:
@@ -439,6 +462,15 @@ func _set_layer(n: Node, bits: int) -> void:
 
 func _lz3(b: SkateBoard) -> Vector3:
 	return (b.global_position - b.get_parent().global_position).snapped(Vector3(0.1, 0.1, 0.1))
+
+## THE SPRING hop lane: on the spring, one hop low in turn 1 (stick neutral); else the rail approach.
+func _spring_hop_in(t: float, b: SkateBoard, lo := 2.0, hi := 2.4) -> Vector3:
+	if b.rail_hop:
+		b.set_meta("hopped", true)
+	if b.grinding:
+		var y: float = b.global_position.y - (b.get_parent() as Node3D).global_position.y
+		return Vector3(0, 0, 1.0 if not b.has_meta("hopped") and y > lo and y < hi else 0.0)
+	return _rail_run(t, b, SkatePark.SPRING_C.z + SkatePark.SPRING_LEAD + 7.0, false, 0.0, false)
 
 func _lz(b: SkateBoard) -> float:
 	return b.global_position.z - b.get_parent().global_position.z
@@ -758,6 +790,28 @@ func _checks_pass4() -> void:
 	check(rs_flat.size() == 1 and rs.get("side_off_max", 0.0) > 1.0, "RAIL HOP: the stick held at the jump = jump OFF to that side")
 	check(SkateBoard.rail_speed_step(5.0, 0.0, 0.1, 1.0) > 5.0 and SkateBoard.rail_speed_step(SkateBoard.RAIL_SPEED, 0.3, 1.0, 1.0) == SkateBoard.RAIL_SPEED and SkateBoard.rail_speed_step(30.0, -0.2, 0.1, 1.0) > 30.0, "RAIL SPEED: a slow grind is pulled up to it; uphill never drops under it; downhill gains")
 	check(_case("grind_flat").max_speed >= SkateBoard.RAIL_SPEED * 0.98, "RAIL SPEED: a slow entry rides the rail at rail speed (faster grinds)")
+
+	# --- THE SPRING (T 2026-12-08): a tall helix rail; the rider LEANS (visual only), the jump does not ---
+	var spr := _case("spring_ride")
+	var sph := _case("spring_hop")
+	var spt := _case("spring_top")
+	var spr_on: Array = spr.grind_starts.filter(func(x): return x.name == "SPRING")
+	var sph_on: Array = sph.grind_starts.filter(func(x): return x.name == "SPRING")
+	var spt_on: Array = spt.grind_starts.filter(func(x): return x.name == "SPRING")
+	var sph_pop: Array = sph.sp_pops.filter(func(x): return x.grind)
+	print("spring: ride starts %d peak %.1f m lean %.0f deg roll %.3f bails %d | hop starts %s pops %s off %.3f m ticks %d | top starts %d lands %d grounded %s bails %d" % [spr_on.size(), spr.peak - spr.lane.y, rad_to_deg(spr.get("lean_max", 0.0)), spr.get("roll_max", -1.0), spr.bails, str(sph_on.map(func(x): return x.kind)), str(sph_pop.map(func(x): return [snappedf(x.dv.x, 0.01), snappedf(x.dv.y, 0.01), snappedf(x.dv.z, 0.01), snappedf(rad_to_deg(x.lean), 1)])), sph.get("sp_hop_off", -1.0), sph.get("sp_hop_ticks", 0), spt_on.size(), spt.lands.size(), str(spt.grounded_at_end), spt.bails])
+	check(spr_on.size() == 1 and spr.bails == 0 and spr.peak - spr.lane.y > 7.0, "THE SPRING: an ollie onto the foot rides it up (> 7 m in 9 s), no bail, no input")
+	check(spr.get("lean_max", 0.0) > 0.5 and spr.get("lean_max", 0.0) <= SkateBoard.RAIL_LEAN_MAX + 0.001, "RAIL LEAN: the rider leans into the helix (> 29 deg, capped at RAIL_LEAN_MAX)")
+	check(spr.get("roll_max", 1.0) < 0.02, "RAIL LEAN: ... VISUAL only: the physics board does not roll")
+	check(sph_pop.size() >= 1 and absf(sph_pop[0].lean) > 0.3 and Vector2(sph_pop[0].dv.x, sph_pop[0].dv.z).length() < 0.3 and sph_pop[0].dv.y > 3.0, "THE SPRING: a jump while LEANING pops straight UP (the lean does not tilt the jump)")
+	check(sph.get("sp_hop_ticks", 0) > 10 and sph.get("sp_hop_off", 1.0) < 0.1, "THE SPRING: the hop follows the CURVED rail (< 10 cm off the helix)")
+	check(sph_on.size() >= 2 and sph_on[1].kind == "50-50" and sph.bails == 0, "THE SPRING: ... and locks back on as a 50-50 (the board turns with the rail in the hop)")
+	check(spt_on.size() == 1 and spt.bails == 0 and spt.lands.size() >= 1, "THE SPRING: off the top run-out = one grind, then a landing (no endless re-lock on the turn below)")
+	check(spt.grounded_at_end, "THE SPRING: ... the run-out points INTO the park (the board is still on the floor at the end)")
+	var spo := _case("spring_hop_out")
+	var spo_on: Array = spo.grind_starts.filter(func(x): return x.name == "SPRING")
+	print("spring_hop_out: starts %s hop ticks %d off %.3f lands %s bails %d / hop lane lands %s" % [str(spo_on.map(func(x): return [x.kind, snappedf(x.t, 0.01)])), spo.get("sp_hop_ticks", 0), spo.get("sp_hop_off", -1.0), str(spo.lands.map(func(x): return [snappedf(x.t, 0.01), x.pos.snapped(Vector3.ONE * 0.1)])), spo.bails, str(_case("spring_hop").lands.map(func(x): return [snappedf(x.t, 0.01), x.pos.snapped(Vector3.ONE * 0.1)]))])
+	check(spo.get("sp_hop_ticks", 0) > 10 and spo_on.size() >= 2 and not spo.lands.any(func(x): return x.t > 1.0) and spo.bails == 0, "THE SPRING: a hop under the run-out's angle stays on ITS turn and locks back on (it once followed the run-out 2 turns up and fell)")
 
 	check(_case("grind_flat").b.flow > 0.0, "a grind fills FLOW")
 	print("sideways_bail: flow %.1f" % _case("sideways_bail").b.flow)

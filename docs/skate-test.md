@@ -242,6 +242,15 @@ T (2026-12-08): "Adjust the emission and flow of it to be like decomp riders how
   - The ribbons face the camera. They stop `TRAIL_CAM_NEAR` 2.5 m from the lens.
 - Check views: `--skview=side` (debug: 7 m to the side), the drift demo shows cyan -> green -> yellow -> slate (boost spent).
 
+## THE SPRING + RAIL LEAN (2026-12-08)
+T (2026-12-08): "Make a tall spring shaped rail for testing purposes, you should lean visually when on the rails but your jump isn't effecyed"
+- **THE SPRING** (`SkatePark.SPRING_*`, `spring_pts()`, `spring_frame(i)`): a helix rail on a mast with spokes, NE corner of the park (1x centre x 125, z -140). Lead-in 10 m straight at 0.55 m, 3 1/3 turns of R 8 m rising 4.5 m a turn (top 15.6 m; 31 m in the game park at K 2), then a 10 m straight run-out on the tangent. No posts (they would stab the turns below). Spot 7 "SPRING" (`--skspot=6`). Demo `--skdemo=spring`: ollie on, ride up, one hop halfway, off the top.
+- Why 3 1/3 turns: 3 whole turns left the run-out heading north; the landing rolled off the floor edge. Now it heads back into the park.
+- Why the run-out: it ends 4.8 m off the turn below. Without it, a fall from the top end is pulled by the air magnet back onto the last turn (an endless ride).
+- **RAIL LEAN** (`SkateBoard.RAIL_LEAN_K` 0.6, `RAIL_LEAN_MAX` 0.7 rad = 40 deg, `RAIL_LEAN_RATE` 8 /s; `rail_curve()`): on a curved line the drawn rider + deck lean into the curve by atan(v² x curvature / g) x K, capped. VISUAL ONLY: it turns the drawn basis (`_vis_basis`), never `board`. The pop uses `n` = UP, so a jump while leaning 40 deg goes straight up (test: pop dv = (0, 6.43, 0) at -40 deg). The lean eases out in the air.
+- **RAIL HOP on curves:** the board turns with the rail under the hop (the nose keeps its angle to the line), so a 50-50 re-locks as a 50-50 (before: a FEEBLE after a 90 deg turn). The hop tracks its own segment (`_hop_seg`, searches the next few only): a whole-rail search grabbed the run-out 2 turns up and the rider fell. The camera treats a hop as "on the line" (chase, follows the motion, rail stiffness): before, it stayed on the take-off heading and lost the rider.
+- Tests (213): ride (climbs, 1 lock, no bail), lean (> 29 deg, capped), physics roll 0, the pop is straight up while leaning, the hop follows the helix (0.068 m = the chord sag), re-locks as a 50-50, a hop under the run-out's angle stays on its turn (fails with the old search: 4.8 m off), the top exit lands and stays on the floor. A full ride is ~12 s at 1x, so the lanes test parts (ride / hop / dropped on the last half turn). 8 jitter seeds pass.
+
 ## RAIL PASS: easier, faster, trucks lock, in-line hop (2026-12-08)
 T (2026-12-08): "I also want grinding to be easier and faster like riders but with trucks that don't make you fall off, jumping keeps you in line with the rail tightly"
 - Riders shape studied (not copied): a rail has its own SET speed; you cannot fall off; a jump on a rail is a normal jump. Our rules below.

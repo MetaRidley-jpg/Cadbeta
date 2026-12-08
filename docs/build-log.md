@@ -896,6 +896,12 @@ T (2026-12-07): "You failed last night, continue"
 T (2026-12-07): "MP4 demos"
 - 4 demos, 12 s, 1280x720 30 fps H.264 + AAC: START, RAILS, MEGA, BIG PIPE (`build/mp4/`, not committed). Frames checked at 6 s. Recipe in `docs/skate-test.md`.
 
+## Skate: THE SPRING + RAIL LEAN (2026-12-08)
+T (2026-12-08): "Make a tall spring shaped rail for testing purposes, you should lean visually when on the rails but your jump isn't effecyed"
+- Built: THE SPRING (a 3 1/3-turn helix rail on a mast, top 31 m in the game park, spot 7, `--skdemo=spring`); RAIL LEAN (visual only, up to 40 deg into a curve); the hop turns with a curved rail; the camera stays in chase on a hop.
+- Bugs found + fixed: a hop on a curve re-locked as a FEEBLE (nose fixed while the rail turned 90 deg); the hop's whole-rail search grabbed the run-out 2 turns up (rider fell 3 s); the camera lost the rider in a curved hop; the first top exit rolled off the floor edge; a top fall without a run-out would re-lock forever.
+- Tests: skate 213 (7 new spring checks + 1 guard lane proven to fail on the old search), all suites pass (shell montage timing flake only under parallel load, 155/155 alone), 8 jitter seeds pass. Frames checked: the lean, the upright hop, the re-lock, the top exit, the PERFECT landing.
+
 ## Skate: RAIL PASS (easier, faster, trucks lock, in-line hop) (2026-12-08)
 T (2026-12-08): "I also want grinding to be easier and faster like riders but with trucks that don't make you fall off, jumping keeps you in line with the rail tightly"
 - Built: a wider magnet + stronger air pull, a RAIL SPEED floor (17 m/s x sk, slow entries pulled up), TRUCKS LOCK (no balance bail, bar hidden), RAIL HOP (a jump on a rail stays in line and locks back on), SIDE EXIT (stick held = jump off sideways; that rail is skipped until landing).

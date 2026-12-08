@@ -199,7 +199,7 @@ func _read_args() -> void:
 		elif a == "--skdemo" or a.begins_with("--skdemo="):
 			_demo = true
 			_demo_kind = a.trim_prefix("--skdemo").trim_prefix("=")
-			_spot = {"rails": 1, "riders": 1, "mega": 2, "bigpipe": 3, "low": 2, "sky": 4, "deck": 6, "drift": 7}.get(_demo_kind, 0)
+			_spot = {"spring": 6, "rails": 1, "riders": 1, "mega": 2, "bigpipe": 3, "low": 2, "sky": 4, "deck": 6, "drift": 7}.get(_demo_kind, 0)
 			if _demo_kind == "pin":
 				_start_flow = SkateBoard.FLOW_MAX       # THE PIN demo: a BOOST into THE ROLLERS
 			if _demo_kind == "riders":
@@ -520,6 +520,15 @@ func _demo_inputs(dt: float) -> Vector3:
 			return Vector3(0, balance_input(board), 0)
 		var z := board.global_position.z
 		return Vector3(1.0 if t < 1.6 * sk else 0.0, 0, 1.0 if t > 0.4 * sk and z > 2.0 * wk and t < 3.0 * sk else 0.0)
+	if _demo_kind == "spring":                      # THE SPRING: ollie onto the lead-in, ride up, ONE hop halfway
+		if board.rail_hop:
+			_demo_loop = 1
+		if board.grinding:
+			var hy := board.global_position.y
+			return Vector3(0, 0, 1.0 if _demo_loop == 0 and hy > 6.0 * wk and hy < 6.6 * wk else 0.0)
+		var sz := board.global_position.z
+		var rel := (SkatePark.SPRING_C.z + SkatePark.SPRING_LEAD + 7.0) * wk
+		return Vector3(1.0 if t < 1.6 * sk else 0.0, 0, 1.0 if t > 0.4 * sk and sz > rel and board.grounded and _demo_loop == 0 and t < 5.0 * sk else 0.0)
 	if _demo_kind == "mega":
 		var mspin := 1.0 if board.air_time > 0.3 and board.air_time < 0.3 + SkateBoard.wind_time(TAU, SkateBoard.SPIN_RATE) and not board.grounded and board.global_position.z < SkatePark.MEGA_KICK_Z * wk else 0.0
 		return Vector3(0, mspin, 0)
@@ -637,7 +646,7 @@ func _demo_side() -> float:
 func _camera_dir(dt: float) -> void:
 	var v := board.velocity
 	var h := Vector3(v.x, 0, v.z)
-	if (board.grounded or board.grinding) and h.length() > 1.0:
+	if (board.grounded or board.grinding or board.rail_hop) and h.length() > 1.0:   # a RAIL HOP is still on the line
 		_cam_dir = _cam_dir.slerp(h.normalized(), minf(1.0, (2.5 if board.drifting else 4.0) * dt)).normalized()   # a drift: the camera lags = swings out
 	elif board.grounded and h.length() <= 1.0 and v.length() < 0.5:
 		var nose := -board.board.z
@@ -676,7 +685,7 @@ func _camera(dt: float) -> void:
 	target -= d.cross(Vector3.UP) * _cam_drift * DRIFT_CAM_SWING   # out of the turn: see the slide
 	if board.vert_air:                              # vert: pull back and up, see the whole air
 		target += (Vector3.UP * 1.5 - d * 1.5) * sk
-	var air := not board.grounded and not board.grinding and board.bail_t <= 0.0
+	var air := not board.grounded and not board.grinding and not board.rail_hop and board.bail_t <= 0.0   # a hop: chase
 	var t_hit := time_to_ground(ground_below(board), board.velocity.y) if air else 0.0
 	cam_mode = cam_air_mode(air and not board.vert_air, board.set_arc, board.air_time, t_hit)
 	_pull = move_toward(_pull, 1.0 if cam_mode == "pull" else 0.0, dt / (MODE_IN if cam_mode == "pull" else MODE_OUT))
@@ -686,14 +695,14 @@ func _camera(dt: float) -> void:
 	target += (Vector3.UP * PULL_UP - d * PULL_BACK) * sk * pk
 	var vh := Vector3(board.velocity.x, 0, board.velocity.z)
 	target = target.lerp(p + Vector3.UP * HIGH_UP * sk - d * HIGH_BACK * sk, hk)
-	var follow_to: float = rig.follow * (CAM_RAIL_STIFF if board.grinding else 1.0)
+	var follow_to: float = rig.follow * (CAM_RAIL_STIFF if board.grinding or board.rail_hop else 1.0)
 	_cam_follow = lerpf(_cam_follow, follow_to, 1.0 - exp(-(FOLLOW_TIGHTEN if follow_to > _cam_follow else FOLLOW_LOOSEN) * dt))
 	_cam_target = _cam_target.lerp(target, 1.0 - exp(-_cam_follow * dt))
 	_cam_target.y = maxf(_cam_target.y, 0.6)
 	_shake = maxf(0.0, _shake - dt * 2.5)
 	var jolt := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * _shake * _shake * 0.35
 	cam.global_position = _cam_target + jolt
-	var lead_to: float = rig.lead if (board.grounded or board.grinding) else CAM_CALM.lead * 0.4
+	var lead_to: float = rig.lead if (board.grounded or board.grinding or board.rail_hop) else CAM_CALM.lead * 0.4
 	_cam_lead = lerpf(_cam_lead, lead_to, 1.0 - exp(-3.0 * dt))   # air: look back at the rider (big airs, flips)
 	var eye: Vector3 = p + Vector3.UP * rig.look_up
 	var look := eye + d * _cam_lead

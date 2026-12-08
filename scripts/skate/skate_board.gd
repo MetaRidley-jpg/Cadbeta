@@ -158,6 +158,10 @@ const GRIND_ASSIST_K := 9.0     # ... this hard (1/s) (was 6)
 const RAIL_SPEED := 17.0        # RAIL SPEED: a grind rides at least this fast (m/s, x sk; the bean: 106 km/h) ...
 const RAIL_ACCEL := 16.0        # ... and gets there at this (m/s², x sk): a slow entry is pulled up to it
 const GRIND_DASH_K := 1.4      # a GRIND DASH tops out at this x the rail speed (the rail speed is already fast)
+const RAIL_LEAN_K := 0.6        # RAIL LEAN (T: "lean visually when on the rails"): the drawn rider + deck lean
+const RAIL_LEAN_MAX := 0.7      # ... into a curved rail: atan(v² x curve / g) x K, capped (rad, 40 deg)
+const RAIL_LEAN_RATE := 8.0     # ... eased at this (1/s), in and out. VISUAL ONLY: `board`, the pop and the
+                                # landing never see it ("your jump isn't affected")
 const GRIND_BALANCE := false    # TRUCKS LOCK (T): no balance bail on a rail. true = the old pass-3 balance game
 const HOP_SIDE_IN := 0.5        # RAIL HOP: a jump off a rail with the stick past this = jump OFF to that side ...
 const HOP_SIDE_V := 4.0         # ... at this sideways speed (m/s, x sk). Else the hop stays IN LINE with the rail
@@ -354,6 +358,10 @@ var grinding := false
 var grind_kind := ""
 var grind_name := ""
 var balance := 0.0              # -1 .. 1 (past = bail, only with GRIND_BALANCE); else a style lean
+var rail_lean := 0.0            # RAIL LEAN now (rad, + = to the rider's right); visual only
+var _lean_axis := Vector3.FORWARD
+var _hop_seg := 0               # RAIL HOP: the segment the hop is over (tracked tick to tick)
+var _hop_dir := Vector3.ZERO     # RAIL HOP: the rail direction last tick (the board turns with it)
 var _side_rail := PackedVector3Array()   # a side exit skips this rail (magnet + lock) until the board lands
 var rail_hop := false           # RAIL HOP: in the air off a rail, held IN LINE with it (T: "tightly")
 var _hop_rail: PackedVector3Array
@@ -429,6 +437,7 @@ func place(pos: Vector3, facing: Vector3, speed := 0.0) -> void:
 	grinding = false
 	rail_hop = false
 	_side_rail = PackedVector3Array()
+	rail_lean = 0.0
 	balance = 0.0
 	balance_v = 0.0
 	_g_cd = 0.0
@@ -973,6 +982,7 @@ func _grind(dt: float) -> void:
 	if _jump_was and not in_jump:                 # a jump on the line
 		var side_in := in_turn
 		var hop_pts := _g_rail
+		var hop_seg := _g_seg
 		_end_grind(false)
 		n = Vector3.UP
 		_ollie()
@@ -982,6 +992,8 @@ func _grind(dt: float) -> void:
 		else:                                     # RAIL HOP: stay in line, lock back on
 			rail_hop = true
 			_hop_rail = hop_pts
+			_hop_dir = Vector3.ZERO
+			_hop_seg = hop_seg
 		return
 	if in_jump:
 		charge = minf(1.0, charge + dt * trick_k / CHARGE_TIME)
@@ -1011,6 +1023,31 @@ func _grind(dt: float) -> void:
 			return
 		break
 	_place_on_line()
+	var lt := _line_travel()                      # RAIL LEAN: into the curve of the line (visual)
+	_lean_axis = Vector3(lt.x, 0.0, lt.z).normalized() if Vector2(lt.x, lt.z).length() > 0.01 else _lean_axis
+	var lean_to := -clampf(atan(_g_speed * _g_speed * rail_curve(_g_rail, _g_seg, _g_dir) / G) * RAIL_LEAN_K, -RAIL_LEAN_MAX, RAIL_LEAN_MAX)
+	rail_lean = lerpf(rail_lean, lean_to, minf(1.0, RAIL_LEAN_RATE * dt))
+
+## Signed horizontal curvature (1/m, + = the line turns LEFT) of a grind line at segment `seg`,
+## travelled in direction `dir` (+1 / -1): the heading change to the next segment over the mean length.
+static func rail_curve(pts: PackedVector3Array, seg: int, dir: int) -> float:
+	if pts.size() < 3:
+		return 0.0
+	var i := seg
+	var j := seg + dir
+	if j < 0 or j > pts.size() - 2:               # the last segment: use the turn just behind it
+		j = seg
+		i = seg - dir
+		if i < 0 or i > pts.size() - 2:
+			return 0.0
+	var a := (pts[i + 1] - pts[i]) * dir
+	var b := (pts[j + 1] - pts[j]) * dir
+	var ah := Vector3(a.x, 0.0, a.z)
+	var bh := Vector3(b.x, 0.0, b.z)
+	if ah.length() < 0.001 or bh.length() < 0.001:
+		return 0.0
+	var turn := ah.signed_angle_to(bh, Vector3.UP)   # + = counter-clockwise from above = LEFT
+	return turn / ((ah.length() + bh.length()) * 0.5)
 
 ## RAIL SPEED step (Riders shape: a rail has a set speed): under RAIL_SPEED x sk the grind is pulled
 ## up to it at RAIL_ACCEL; over it, gravity along the line + light friction, never below it.
@@ -1028,8 +1065,9 @@ func _hop_hold() -> void:
 	var bc := Vector3.ZERO
 	var bd := Vector3.ZERO
 	var end := false
-	for i in _hop_rail.size() - 1:
-		var a := _hop_rail[i]
+	var bi := _hop_seg
+	for i in range(maxi(0, _hop_seg - 2), mini(_hop_rail.size() - 1, _hop_seg + 4)):   # near the LAST segment only:
+		var a := _hop_rail[i]                     # a spring stacks turns over each other (a whole-rail search grabbed the run-out 2 turns up)
 		var ab := _hop_rail[i + 1] - a
 		var t := (feet - a).dot(ab) / ab.length_squared()
 		var tc := clampf(t, 0.0, 1.0)
@@ -1037,12 +1075,18 @@ func _hop_hold() -> void:
 		var dd := Vector2(feet.x - c.x, feet.z - c.z).length()
 		if dd < best:
 			best = dd
+			bi = i
 			bc = c
 			bd = Vector3(ab.x, 0.0, ab.z).normalized()
 			end = (t < 0.0 and i == 0) or (t > 1.0 and i == _hop_rail.size() - 2)
 	if end or best == INF:
 		rail_hop = false
 		return
+	_hop_seg = bi
+	if _hop_dir.length() > 0.5:                   # the rail turns under the hop: the board turns WITH it
+		var yaw := _hop_dir.signed_angle_to(bd, Vector3.UP)   # (the nose keeps its angle to the line,
+		board = board.rotated(Vector3.UP, yaw).orthonormalized()   # so a 50-50 lands as a 50-50)
+	_hop_dir = bd
 	var off := Vector3(feet.x - bc.x, 0.0, feet.z - bc.z)
 	off -= bd * off.dot(bd)                       # sideways offset only
 	global_position -= off
@@ -1472,7 +1516,12 @@ func _build_visual() -> void:
 func _tick_visual(dt: float) -> void:
 	if _visual == null:
 		return
-	_vis_basis = _vis_basis.slerp(board, minf(1.0, 20.0 * dt)).orthonormalized()
+	if not grinding:
+		rail_lean = lerpf(rail_lean, 0.0, minf(1.0, RAIL_LEAN_RATE * dt))
+	var vis_to := board
+	if absf(rail_lean) > 0.001:                   # RAIL LEAN: the drawn board + rider only
+		vis_to = Basis(_lean_axis, rail_lean) * board
+	_vis_basis = _vis_basis.slerp(vis_to, minf(1.0, 20.0 * dt)).orthonormalized()
 	_wobble = maxf(0.0, _wobble - dt * 1.4)
 	var s := clampf(squash, 0.5, 1.5)
 	var tilt := sin(_wobble * 40.0) * 0.35 * _wobble   # SKETCHY: arms-out wobble
