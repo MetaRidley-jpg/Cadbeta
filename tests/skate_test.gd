@@ -707,8 +707,33 @@ func _checks_arcs() -> void:
 	var fov_mid := SkateTestScene.cam_fov(SkateTestScene.cam_speed_k(SkateBoard.PUMP_MAX * cs3, cs3))
 	var fov_hi := SkateTestScene.cam_fov(SkateTestScene.cam_speed_k(SkateBoard.CHAIN_MAX * cs3, cs3))
 	print("camera fov: slow %.1f pump max %.1f chain max %.1f" % [fov_lo, fov_mid, fov_hi])
-	check(fov_lo == SkateTestScene.FOV_SLOW and fov_hi == SkateTestScene.FOV_FAST and fov_lo < fov_mid and fov_mid < fov_hi, "camera: the FOV opens with speed (slow = FOV_SLOW, the top of a boost chain = FOV_FAST)")
-	check(SkateTestScene.CAM_BACK + SkateTestScene.CAM_BACK_FAST < SkateTestScene.CAM_BACK and SkateTestScene.CAM_BACK < 4.0, "camera: close in (under 4 m), and closer at speed (half a dolly zoom)")
+	var calm: Dictionary = SkateTestScene.CAM_CALM
+	var fast: Dictionary = SkateTestScene.CAM_FAST
+	check(fov_lo == calm.fov and fov_hi == fast.fov and fov_lo < fov_mid and fov_mid < fov_hi, "camera: the FOV opens with speed (slow = CAM_CALM.fov, the top of a boost chain = CAM_FAST.fov)")
+	check(fast.back < calm.back and calm.back < 4.0, "camera: close in (under 4 m), and closer at speed (half a dolly zoom)")
+	# --- the camera study (T: "the base game's camera is unnamed PowerPC assembly ... Figure it out") ---
+	var kq := SkateTestScene.cam_speed_k((SkateTestScene.CAM_SPEED_LO * 0.75 + SkateTestScene.CAM_SPEED_HI * 0.25) * cs3, cs3)
+	var rig_q := SkateTestScene.cam_rig(0.25)
+	var rig_ok := absf(kq - 0.25) < 0.001 and calm.keys().all(func(key): return absf(rig_q[key] - lerpf(calm[key], fast[key], 0.25)) < 0.001)
+	check(rig_ok and fast.follow > calm.follow, "camera study: speed blends EVERY rig field LINEARLY from CALM to FAST (a quarter of the band = a quarter of the blend)")
+	var sw_t := 0.0
+	var sw := Vector2.ZERO
+	while sw.x < 1.0 and sw_t < 3.0:
+		sw = SkateTestScene.swing_step(sw.x, sw.y, 1.0, 1.0 / 60.0)
+		sw_t += 1.0 / 60.0
+	var wind_t := sw_t
+	for _i in 60:
+		sw = SkateTestScene.swing_step(sw.x, sw.y, 1.0, 1.0 / 60.0)
+	var full_deg := SkateTestScene.swing_deg(sw.x, sw.y)
+	var un_t := 0.0
+	while sw.x > 0.0 and un_t < 3.0:
+		sw = SkateTestScene.swing_step(sw.x, sw.y, 0.0, 1.0 / 60.0)
+		un_t += 1.0 / 60.0
+	var tiny := SkateTestScene.swing_deg(SkateTestScene.SWING_DEAD * 0.5, 0.0)
+	var left := SkateTestScene.swing_deg(-1.0, 0.0)
+	print("camera swing: wind %.2f s, full %.1f deg, unwind %.2f s" % [wind_t, full_deg, un_t])
+	check(wind_t > 0.4 and wind_t < 1.0 and un_t < wind_t and absf(full_deg - SkateTestScene.SWING_DEG - SkateTestScene.SWING_EXTRA_DEG) < 0.01, "camera study: a held turn winds the swing up (then a 2nd stage), and it unwinds faster than it wound")
+	check(tiny == 0.0 and left == -SkateTestScene.SWING_DEG, "camera study: the swing has a dead zone, and it follows the turn's side")
 	var ddc := _case("deck_drop")             # the launch arc is ~3 s and the deck is 137 m: its own case
 	print("deck_drop: lands %s bails %d end %s" % [str(ddc.lands.map(func(x): return [snappedf(x.t, 0.01), snappedf(x.pos.y, 0.1), x.clean])), ddc.bails, str(_lz3(ddc.b))])
 	var drop: Array = ddc.lands.filter(func(x): return x.t > 0.5 and x.pos.y < 1.0)

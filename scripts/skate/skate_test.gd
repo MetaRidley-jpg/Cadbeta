@@ -16,21 +16,33 @@ const SHRINK := 3
 # the FOV wide and pulls the camera IN a little (half a dolly zoom: the rider keeps its size, the world
 # stretches). BOOST / DASH / LAUNCH punch the FOV. The camera carries along with the rider before it
 # smooths: no lag at speed (a lagging camera trails v / rate m: 6 m at 36 m/s, the opposite of close).
-const CAM_BACK := 3.6                           # m behind at a stand ...
-const CAM_BACK_FAST := -0.9                     # ... this much closer at top speed
-const CAM_UP := 2.0                             # over the rider's head: it looks OVER, the rider sits low in frame
-const CAM_LOOK_UP := 1.1                        # look point over the rider
-const CAM_LEAD := 2.5                           # look point ahead of the rider (m) ...
-const CAM_LEAD_FAST := 3.0                      # ... + this at top speed
-const FOV_SLOW := 56.0
-const FOV_FAST := 100.0                         # the FOV opens with speed (VERTICAL: about 127 deg across at 16:9)
+# THE CAMERA STUDY (T 2026-12-08: "the base game's camera is unnamed PowerPC assembly ... Figure it out"):
+# SHAPES read out of the Riders TE decomp assembly (docs/skate-test.md "Camera study"). Our own code and values.
+# 1 TWO RIGS: a CALM rig and a FAST rig. Speed blends EVERY field LINEARLY (distance, height, look point,
+#   look-ahead, FOV, follow stiffness). 2 STIFFNESS EASES: it loosens fast and tightens slowly.
+# 3 TURN SWING: a held turn winds the rig round (dead zone, cap); a long full turn adds a 2nd stage. The rig
+#   orbits OUT and looks INTO the turn; let go and it unwinds faster. 4 NO ROLL on a plain carve (the studied
+#   game banks only on its ride-along tracks); our drift banks slow in, fast out. 5 A RAIL = a stiffer follow.
+const CAM_CALM := {"back": 3.6, "up": 2.0, "look_up": 1.1, "lead": 2.5, "fov": 56.0, "follow": 6.0}
+const CAM_FAST := {"back": 2.7, "up": 1.7, "look_up": 1.0, "lead": 5.5, "fov": 100.0, "follow": 9.0}   # FOV VERTICAL: ~127 deg across at 16:9
+const CAM_RAIL_STIFF := 2.0                      # x follow stiffness on a rail (ride-along = stiffer)
+const FOLLOW_LOOSEN := 8.0                       # 1/s: the stiffness drops fast ...
+const FOLLOW_TIGHTEN := 1.5                      # ... and comes back slow (no snap after a landing)
+const SWING_DEG := 9.0                           # TURN SWING: full wind = this yaw (deg) ...
+const SWING_EXTRA_DEG := 5.0                     # ... + this after a long full turn (2nd stage)
+const SWING_WIND := 1.4                          # 1/s x |turn|: full wind in ~0.7 s of full turn
+const SWING_UNWIND := 2.5                        # 1/s: no turn = unwind (faster than the wind)
+const SWING_DEAD := 0.1                          # |swing| under this = no yaw (no twitch)
+const SWING_EXTRA_WIND := 1.6                    # 1/s while the swing sits at full
+const SWING_EXTRA_UNWIND := 4.8                  # 1/s once it leaves full
 const FOV_KICK := 12.0                          # BOOST / DASH / LAUNCH: a punch, eases out
-const CAM_SPEED_LO := 6.0                       # speed band (m/s, x sk) for the camera: under = calm ...
+const CAM_SPEED_LO := 6.0                       # speed band (m/s, x sk) for the rig blend: under = CALM ...
+const CAM_SPEED_HI := 25.0                      # ... over = FAST (SkateBoard.CHAIN_MAX: the top of a boost chain)
 const DRIFT_CAM_SWING := 1.3                   # DRIFT camera (our own model): swing this far OUT (m) ...
 const DRIFT_CAM_ROLL := 7.0                    # ... bank this far INTO the turn (deg) ...
+const DRIFT_ROLL_IN := 2.5                     # ... slowly (1/s) ...
+const DRIFT_ROLL_OUT := 10.0                   # ... and come back level fast
 const DRIFT_FOV_IN := 6.0                      # ... and squeeze the FOV (deg): the boost punch pays it back
-const TURN_CAM_ROLL := 2.0                     # a plain carve banks a little (deg, x speed)
-const CAM_SPEED_HI := 25.0                      # ... over = full (SkateBoard.CHAIN_MAX: the top of a boost chain)
 
 var board: SkateBoard
 var cam: Camera3D
@@ -48,7 +60,10 @@ var _dust: CPUParticles3D
 var _cam_target := Vector3.ZERO
 var _cam_prev_p := Vector3.ZERO                  # the rider last frame: the camera carries along first
 var _fov_kick := 0.0
-var _cam_lead := CAM_LEAD
+var _cam_lead: float = CAM_CALM.lead
+var _cam_follow: float = CAM_CALM.follow     # the follow stiffness now (eases to the rig's)
+var _swing := 0.0                                # TURN SWING -1 .. 1 (+ = right)
+var _swing2 := 0.0                               # its 2nd stage 0 .. 1
 var _demo_loop := 0
 var _cam_drift := 0.0                            # -1 .. 1: the drift's side, smoothed
 var _cam_roll := 0.0
@@ -104,7 +119,7 @@ func _ready() -> void:
 	board.launchers = layout.get("launchers", [])
 	world.add_child(board)
 	cam = Camera3D.new()
-	cam.fov = FOV_SLOW
+	cam.fov = CAM_CALM.fov
 	cam.far = 400.0 * wk
 	world.add_child(cam)
 	_reset()
@@ -263,7 +278,10 @@ func _reset() -> void:
 		board.place(pos, dir, sp.get("speed", 0.0))
 	var hd := Vector3(dir.x, 0, dir.z)
 	_cam_dir = hd.normalized() if hd.length() > 0.1 else Vector3(sp.wall_n.x, 0, sp.wall_n.z).normalized()
-	cam.global_position = pos - _cam_dir * CAM_BACK + Vector3.UP * CAM_UP
+	cam.global_position = pos - _cam_dir * CAM_CALM.back + Vector3.UP * CAM_CALM.up
+	_swing = 0.0
+	_swing2 = 0.0
+	_cam_follow = CAM_CALM.follow
 	_cam_target = cam.global_position
 	_cam_prev_p = pos
 	cam.look_at(pos + Vector3.UP, Vector3.UP)
@@ -482,42 +500,76 @@ func _camera(dt: float) -> void:
 		return
 	var p := board.render_pos()
 	var k := cam_speed_k(board.speed(), board.sk)
+	var rig := cam_rig(k)
+	var on := (board.grounded or board.grinding) and not board.drifting   # the drift has its own camera
+	var sw := swing_step(_swing, _swing2, board.in_turn if on else 0.0, dt)
+	_swing = sw.x
+	_swing2 = sw.y
+	var d := _cam_dir.rotated(Vector3.UP, -deg_to_rad(swing_deg(_swing, _swing2)))   # + = right: orbit out, look in
 	_cam_target += p - _cam_prev_p                  # carry along (no lag at speed), then smooth
 	_cam_prev_p = p
-	var target := p - _cam_dir * (CAM_BACK + CAM_BACK_FAST * k) + Vector3.UP * CAM_UP
+	var target: Vector3 = p - d * rig.back + Vector3.UP * rig.up
 	_cam_drift = lerpf(_cam_drift, board.drift_dir if board.drifting else 0.0, 1.0 - exp(-4.0 * dt))
-	target -= _cam_dir.cross(Vector3.UP) * _cam_drift * DRIFT_CAM_SWING   # out of the turn: see the slide
+	target -= d.cross(Vector3.UP) * _cam_drift * DRIFT_CAM_SWING   # out of the turn: see the slide
 	if board.vert_air:                              # vert: pull back and up, see the whole air
-		target += (Vector3.UP * 1.5 - _cam_dir * 1.5) * sk
-	_cam_target = _cam_target.lerp(target, 1.0 - exp(-6.0 * dt))
+		target += (Vector3.UP * 1.5 - d * 1.5) * sk
+	var follow_to: float = rig.follow * (CAM_RAIL_STIFF if board.grinding else 1.0)
+	_cam_follow = lerpf(_cam_follow, follow_to, 1.0 - exp(-(FOLLOW_TIGHTEN if follow_to > _cam_follow else FOLLOW_LOOSEN) * dt))
+	_cam_target = _cam_target.lerp(target, 1.0 - exp(-_cam_follow * dt))
 	_cam_target.y = maxf(_cam_target.y, 0.6)
 	_shake = maxf(0.0, _shake - dt * 2.5)
 	var jolt := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * _shake * _shake * 0.35
 	cam.global_position = _cam_target + jolt
-	var lead_to := CAM_LEAD + CAM_LEAD_FAST * k if (board.grounded or board.grinding) else CAM_LEAD * 0.4
+	var lead_to: float = rig.lead if (board.grounded or board.grinding) else CAM_CALM.lead * 0.4
 	_cam_lead = lerpf(_cam_lead, lead_to, 1.0 - exp(-3.0 * dt))   # air: look back at the rider (big airs, flips)
-	var look := p + Vector3.UP * CAM_LOOK_UP + _cam_dir * _cam_lead
+	var eye: Vector3 = p + Vector3.UP * rig.look_up
+	var look := eye + d * _cam_lead
 	if _track:                                      # K 3 doors are 7.5 m tall: never film the inside of a wing
-		var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * CAM_LOOK_UP, cam.global_position, board.collision_mask, [board.get_rid()])
+		var q := PhysicsRayQueryParameters3D.create(eye, cam.global_position, board.collision_mask, [board.get_rid()])
 		var hit := board.get_world_3d().direct_space_state.intersect_ray(q)
 		if not hit.is_empty():
-			cam.global_position = (hit.position as Vector3).lerp(p + Vector3.UP * CAM_LOOK_UP, 0.15)
-	var roll_to := -_cam_drift * DRIFT_CAM_ROLL - (board.in_turn * k * TURN_CAM_ROLL if board.grounded and not board.drifting else 0.0)
-	_cam_roll = lerpf(_cam_roll, roll_to, 1.0 - exp(-5.0 * dt))
+			cam.global_position = (hit.position as Vector3).lerp(eye, 0.15)
+	var roll_to := -_cam_drift * DRIFT_CAM_ROLL     # a plain carve does not bank (the study)
+	_cam_roll = lerpf(_cam_roll, roll_to, 1.0 - exp(-(DRIFT_ROLL_IN if absf(roll_to) > absf(_cam_roll) else DRIFT_ROLL_OUT) * dt))
 	if cam.global_position.distance_to(look) > 0.5:
 		cam.look_at(look, Vector3.UP)
 		cam.rotate_object_local(Vector3.BACK, deg_to_rad(_cam_roll))   # bank
 	_fov_kick *= exp(-3.0 * dt)
-	var fov_to := cam_fov(k) + _fov_kick - absf(_cam_drift) * DRIFT_FOV_IN
+	var fov_to: float = rig.fov + _fov_kick - absf(_cam_drift) * DRIFT_FOV_IN
 	cam.fov = lerpf(cam.fov, fov_to, 1.0 - exp(-(5.0 if fov_to > cam.fov else 2.0) * dt))   # opens fast, closes slow
 
-## The camera's speed share 0..1 (smooth): CAM_SPEED_LO .. CAM_SPEED_HI x the world speed scale.
+## The rig for a speed share k: every field of CAM_CALM lerped LINEARLY toward CAM_FAST.
+static func cam_rig(k: float) -> Dictionary:
+	var r := {}
+	for key in CAM_CALM:
+		r[key] = lerpf(CAM_CALM[key], CAM_FAST[key], k)
+	return r
+
+## TURN SWING step: (swing, stage 2) -> new (swing, stage 2). A held turn winds up; no turn unwinds faster.
+static func swing_step(s: float, s2: float, turn: float, dt: float) -> Vector2:
+	if absf(turn) >= SWING_DEAD:
+		s = clampf(s + turn * SWING_WIND * dt, -1.0, 1.0)
+	else:
+		s = move_toward(s, 0.0, SWING_UNWIND * dt)
+	if absf(s) >= 1.0 and absf(turn) >= SWING_DEAD:
+		s2 = minf(1.0, s2 + SWING_EXTRA_WIND * dt)
+	else:
+		s2 = maxf(0.0, s2 - SWING_EXTRA_UNWIND * dt)
+	return Vector2(s, s2)
+
+## The swing's yaw in degrees (+ = right). Under SWING_DEAD: none.
+static func swing_deg(s: float, s2: float) -> float:
+	if absf(s) < SWING_DEAD:
+		return 0.0
+	return signf(s) * (absf(s) * SWING_DEG + s2 * SWING_EXTRA_DEG)
+
+## The camera's speed share 0..1, LINEAR (the study): CAM_SPEED_LO .. CAM_SPEED_HI x the world speed scale.
 static func cam_speed_k(spd: float, s: float) -> float:
-	return smoothstep(CAM_SPEED_LO * s, CAM_SPEED_HI * s, spd)
+	return clampf((spd - CAM_SPEED_LO * s) / ((CAM_SPEED_HI - CAM_SPEED_LO) * s), 0.0, 1.0)
 
 ## The FOV for a speed share (before the BOOST / DASH / LAUNCH punch).
 static func cam_fov(k: float) -> float:
-	return lerpf(FOV_SLOW, FOV_FAST, k)
+	return lerpf(CAM_CALM.fov, CAM_FAST.fov, k)
 
 func _process(dt: float) -> void:
 	_camera(dt)

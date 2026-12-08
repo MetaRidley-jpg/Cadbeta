@@ -896,6 +896,12 @@ T (2026-12-07): "You failed last night, continue"
 T (2026-12-07): "MP4 demos"
 - 4 demos, 12 s, 1280x720 30 fps H.264 + AAC: START, RAILS, MEGA, BIG PIPE (`build/mp4/`, not committed). Frames checked at 6 s. Recipe in `docs/skate-test.md`.
 
+## Skate: the Riders camera, decoded from the assembly (2026-12-08)
+T (2026-12-08): "Camera: the base game's camera is unnamed PowerPC assembly with raw number tables. I could not read its behaviour reliably. I did not guess and call it Riders. Figure it out"
+- Decoded by hand from `asm/_Main/text.s` + `rodata` (a small decoder: functions split at prologues, constants and player fields named from `player.hpp`). Result + what stays unknown: `docs/skate-test.md` "Camera study".
+- Applied as SHAPES, our own values: two rigs (CALM / FAST) blended LINEARLY by speed in every field; the follow stiffness loosens fast, tightens slow; a TURN SWING (a held turn winds the rig round 9 deg, +5 deg after a long full turn; it unwinds faster); NO bank on a plain carve (the 2 deg carve roll is gone); our drift bank now goes in slow, out fast; a rail = a 2x stiffer follow.
+- Tests: skate 152 -> 155; all 10 suites pass. Frames checked: track demo before / after (the bend opens on the inside), drift demo.
+
 ## Skate: DRIFT + DRIFT BOOST, the drift camera (2026-12-08)
 T (2026-12-08): "Look how riders moves the camera, also add drifting" + "With boost after drift" + "Youre looking at zero gravity look at riders decomp"
 - DRIFT = S + A / D at speed (shapes from the Riders TE decomp: brake + direction, charge, overcharge, release = speed SET to a floor or a share of the excess ADDED). 0.9 s = DRIFT BOOST, 1.8 s = MAX. Drift camera (our own: the decomp's camera is unnamed assembly): swing out, bank in, FOV squeeze, boost punch.
