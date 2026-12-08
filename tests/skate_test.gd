@@ -306,6 +306,12 @@ func _physics_process(dt: float) -> void:
 		c.ys.append(b.global_position.y - c.lane.y)
 		if not b._trail_pts.is_empty():
 			c.tbands[b.trail_band] = true
+		if not b.grounded and not b.grinding and b.air_time > 0.3:      # Riders: in the air the streak is gone
+			c["air_ground_max"] = maxi(c.get("air_ground_max", 0), b._trail_pts.size())
+			c["air_line_max"] = maxi(c.get("air_line_max", 0), b._line_pts.size())
+		elif b.grounded and c.t > 1.0:
+			c["ground_line_max"] = maxi(c.get("ground_line_max", 0), b._line_pts.size())
+			c["ground_pts_max"] = maxi(c.get("ground_pts_max", 0), b._trail_pts.size())
 
 ## Local z of a board in its lane.
 ## --skjitter=SEED: nudge every start by up to JIT_M and its speed by up to JIT_M / 2 as a share (a margin audit:
@@ -918,6 +924,10 @@ func _checks_arcs() -> void:
 	check(tdb.has(3) and not tdb.has(5) and tdm.has(5) and tdm.has(0) and tdm.size() >= 5, "TRAIL: the drift charge climbs the bands (DRIFT BOOST = band 3, MAX = band 5)")
 	check(SkateBoard.energy_band(te_air) == 3 and te_full == 1.0 and SkateBoard.energy_band(te_full) == 5 and SkateBoard.energy_band(0.99) == 4, "TRAIL: trick energy (turns in the air + FLOW) climbs the bands; band 5 only when full")
 	check(SkateBoard.trail_strength(0.0) == SkateBoard.TRAIL_LO and SkateBoard.trail_strength(1.0) == 1.0 and SkateBoard.trail_strength(2.0) == 1.0, "TRAIL: strength is a straight line in energy, capped (Riders shape)")
+	var tca := _case("cannon_pop")
+	print("trail air: streak max %d (0 = gone) | hairline max %d of %d | ground: streak max %d of %d, hairline max %d" % [tca.get("air_ground_max", -1), tca.get("air_line_max", -1), SkateBoard.LINE_N, tca.get("ground_pts_max", -1), SkateBoard.TRAIL_N, tca.get("ground_line_max", -1)])
+	check(tca.get("air_ground_max", -1) == 0 and tca.get("air_line_max", 0) == SkateBoard.LINE_N, "TRAIL: in the air the ground streak is gone and the hairline traces the trick (Riders gameplay)")
+	check(tca.get("ground_pts_max", 0) == SkateBoard.TRAIL_N and tca.get("ground_line_max", -1) == 0, "TRAIL: on the ground the long streak runs and no hairline")
 
 	# --- pass 6: the charge DASH ---
 	var dc := _case("dash")

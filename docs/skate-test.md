@@ -242,6 +242,22 @@ T (2026-12-08): "Adjust the emission and flow of it to be like decomp riders how
   - The ribbons face the camera. They stop `TRAIL_CAM_NEAR` 2.5 m from the lens.
 - Check views: `--skview=side` (debug: 7 m to the side), the drift demo shows cyan -> green -> yellow -> slate (boost spent).
 
+## TRAIL from GAMEPLAY: streak + hairline (2026-12-08)
+T (2026-12-08): "We're getting there look at gameplay" + "No you need to find a video of good gameplay and watch it frame by frame"
+- **Footage read frame by frame:** an SGDQ 2016 Riders run (720p60) and a PS2 replay (172 s, replay cameras). Shapes only.
+- **What the gameplay shows (not the code):**
+  - ON THE GROUND: ONE streak, as wide as the board. A bright core, a coloured edge. Flat on the ground, see-through. LONG: it runs from the board past the camera to the screen bottom. After a landing it grows out of the board in about 3 frames.
+  - IN THE AIR: the ground streak is gone. A thin pale HAIRLINE from the board traces the spin as loops, about one turn long.
+  - From high above the streak reads as a thin white line; head-on, as a wide coloured band.
+- **Ours now** (`SkateBoard.TRAIL_*`, `LINE_*`):
+  - RIDE STREAK: one ribbon, `TRAIL_W` 0.3 m, flat on the ground (`TRAIL_LIFT` 0.03 m up), `TRAIL_N` 42 points = 0.7 s. No camera cut: it runs past the lens. 2 stepped bands ACROSS it: the edge = the band colour, the core (`TRAIL_CORE` 40 % of the width) = the band colour `TRAIL_CORE_WHITE` 0.6 to white. 3 stepped age bands along it. Per-point energy band colour (T's rule) and strength stay.
+  - AIR: the streak drains `TRAIL_DRAIN` 3 points a tick (gone in ~0.25 s). The HAIRLINE (`LINE_W` 0.05 m, camera-facing, `LINE_N` 24 = 0.4 s) comes from the board NOSE. Colour = the energy band, `LINE_WHITE` 0.65 to white. 2 age bands. It stops `TRAIL_CAM_NEAR` 2.5 m from the lens.
+  - `LINE_CARRY` 0.85: old hairline points move with the board by 85 % of its travel. Without it, 0.4 s at 25 m/s stretched the spin loops into a straight 10 m line (seen in frames). With it, the loops read as loops.
+  - Landing: the streak regrows from the board as points build up (fade-in `TRAIL_FADE_IN` 0.2 s).
+- **Removed:** the 2 tail-corner ribbons (`TRAIL_SPREAD`), the short TRICK preset (`TRAIL_N_AIR`). Riders has one wide ground streak, and no ground ribbon in the air.
+- **Tests:** in cannon_pop, after 0.3 s of air the streak has 0 points and the hairline is full (24); on the ground the streak is full (42) and no hairline.
+- **Not built (seen in the footage, possible follow-ups):** a white puff on landing; the low trick camera; per-axis degree counters; stacked trick-name words; motion blur at top speed.
+
 ## GROUND LOCK + TRAIL (2026-12-08)
 T (2026-12-08): "Create a ground lock that stops the small himps from creating tricks and makes them be wavy as you ride across them, and a trail emitting from behind the board"
 - **GROUND LOCK** (`SkateBoard._small_hop`, `_lock_hold`, `_lock_snap`; knobs `LOCK_T` 0.5 s, `LOCK_SAMPLES` 4, `LOCK_H` 0.35 m, `LOCK_SNAP` 0.5 m; `ground_lock` on by default). Only a take-off with NO ollie asks: a fling (convex floor), a crest gate, a roll-off past the snap. It samples the free arc (the kick included) at 4 points over `LOCK_T` x sqrt K. A ray at each point looks for ground within `LOCK_H` x K under the board. Ground meets the arc, or the arc stays low all the way = a small hop: the board keeps its speed along the floor and stays down (the deck follows the hump: wavy). Any point clears by more = a real air. Walls (n.y < `VERT_NY`) never lock.

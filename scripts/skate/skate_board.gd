@@ -108,18 +108,26 @@ const LOCK_H := 0.35            # a free air lower than this over the ground (m,
 const LOCK_SNAP := 0.5          # a roll-off is held only if the ground is this close below (m, x sqrt K)
 # TRAIL (T 2026-12-08: "a trail emitting from behind the board" + "Adjust the emission and flow of it
 # to be like decomp riders however the color for us will be tied to built up/charged momentum, it
-# will shift in bands to show you storing up drift or trick energy"). Riders shape (exhaust ribbon):
-# TWO emitters at the tail corners; strength = a linear map of the stored energy, capped; a fade-in
-# when emission starts. Ours: colour = stored ENERGY in 6 stepped bands, kept per point, so the
-# ribbon shows the charge history as stripes. Energy = the drift charge while drifting, else FLOW
-# + the turns of the trick in the air.
-const TRAIL_N := 27             # points (physics ticks): 0.45 s at 60 Hz (the RIDE preset)
-const TRAIL_N_AIR := 9          # the TRICK preset (Riders: a short set length in the air): 0.15 s. A
-                                # 0.45 s ribbon down a 25 m CANNON drop walled off the camera
-const TRAIL_W := 0.2            # each ribbon's width at the tail, full energy (m)
-const TRAIL_CAM_NEAR := 2.5     # the ribbon stops this close to the camera (m): a falling trail rose
-                                # into the lens as two walls
-const TRAIL_SPREAD := 0.1       # the 2 emitters: tail corners, +- this (m)
+# will shift in bands to show you storing up drift or trick energy" + "look at gameplay": Riders
+# gameplay video read frame by frame). Riders, as seen: ON THE GROUND one streak, board-wide, a bright
+# core with a coloured edge, flat on the ground, long (it runs past the camera); it grows out of the
+# board when it starts. IN THE AIR the streak is gone; a thin hairline from the board traces the
+# spin as loops (about one turn long). Ours: colour = stored ENERGY in 6 stepped bands, kept per
+# point (stripes = the charge history). Energy = the drift charge while drifting, else FLOW + the
+# turns of the trick in the air.
+const TRAIL_N := 42             # RIDE streak: points (physics ticks) = 0.7 s at 60 Hz
+const TRAIL_DRAIN := 3          # in the air the streak drains this many points a tick (gone in ~0.25 s)
+const TRAIL_W := 0.3            # streak width at the tail, full energy (m): the board's width
+const TRAIL_CORE := 0.4         # the light core band: this share of the width
+const TRAIL_CORE_WHITE := 0.6   # ... the band colour this far to white (2 stepped bands, no gradient)
+const TRAIL_LIFT := 0.03        # the streak sits this far over the ground (m)
+const LINE_N := 24              # AIR hairline: points = 0.4 s (about one turn at the top spin rate)
+const LINE_W := 0.05            # hairline width (m), turned to face the camera
+const LINE_WHITE := 0.65        # hairline: the band colour this far to white (Riders: near white)
+const LINE_CARRY := 0.85        # old hairline points move with the board by this share of its travel:
+								# 0 = a wake left in the world (a spin stretches flat at speed),
+								# 1 = a coil fixed to the board. 0.85 = the spin loops read as loops.
+const TRAIL_CAM_NEAR := 2.5     # the hairline stops this close to the camera (m)
 const TRAIL_MIN_V := 4.0        # no trail under this speed (m/s, x sqrt K)
 const TRAIL_LO := 0.45          # strength at zero energy (x width, x alpha); 1.0 at full
 const TRAIL_FADE_IN := 0.2      # emission start: fade in over this (s)
@@ -310,7 +318,9 @@ var lock_n := 0                 # ticks the lock held the board down (tests, deb
 var trail_on := true
 var _trail: MeshInstance3D
 var _trail_mesh: ImmediateMesh
-var _trail_pts: Array = []      # [pos, side, band, strength] newest first
+var _trail_pts: Array = []      # RIDE streak: [pos, side, band, strength] newest first
+var _line_pts: Array = []       # AIR hairline: [pos, band] newest first
+var _line_last := Vector3.ZERO  # board position at the last hairline point (for LINE_CARRY)
 var trail_band := 0             # the energy band (0 .. 5) the trail emits now
 var _trail_fade := 0.0          # 0 .. 1: emission fade-in
 var last_grade := ""
@@ -379,6 +389,7 @@ func place(pos: Vector3, facing: Vector3, speed := 0.0) -> void:
 	_flip_dir = 0.0
 	_flip_block = true                      # a stick held at a spawn never flips
 	_trail_pts.clear()
+	_line_pts.clear()
 	_no_snap = 0.0
 	_takeoff_y = pos.y
 	air_peak = pos.y
@@ -1376,7 +1387,10 @@ func _tick_visual(dt: float) -> void:
 ## TRAIL: one point per tick at the tail of the deck (flat to the deck), newest first. A jump in
 ## position (reset, spawn) or a bail clears it. Colour = state.
 func _trail_tail(pos: Vector3, b: Basis) -> Vector3:
-	return pos + b.y * (-RADIUS + 0.1) + b.z * 0.43
+	return pos + b.y * (-RADIUS + TRAIL_LIFT) + b.z * 0.43
+
+func _line_tip(pos: Vector3, b: Basis) -> Vector3:
+	return pos + b.y * (-RADIUS + 0.1) - b.z * 0.43    # the nose: it draws the loops of a spin
 
 ## Stored energy 0..1 and its band. Drifting: the drift charge (band edges TRAIL_DRIFT_AT, so DRIFT
 ## BOOST = band 3, MAX = band 5). Else FLOW + the trick in the air (half spins, whole flips).
@@ -1410,63 +1424,92 @@ func _trail_sample() -> void:
 		return
 	if not trail_on or bail_t > 0.0 or velocity.length() < TRAIL_MIN_V * sk:
 		_trail_pts.clear()
+		_line_pts.clear()
 		_trail_fade = 0.0
 		return
 	var tp := _trail_tail(global_position, _vis_basis)
 	if not _trail_pts.is_empty() and (tp - (_trail_pts[0][0] as Vector3)).length() > 4.0 * wk:
 		_trail_pts.clear()                        # a teleport: no ribbon across the map
+		_line_pts.clear()
 		_trail_fade = 0.0
-	_trail_fade = minf(1.0, _trail_fade + get_physics_process_delta_time() / TRAIL_FADE_IN)
 	trail_band = trail_band_now()
-	var st := trail_strength(trail_energy()) * _trail_fade
-	_trail_pts.push_front([tp, _vis_basis.x.normalized(), trail_band, st])
-	var keep := TRAIL_N if grounded or grinding else TRAIL_N_AIR
-	while _trail_pts.size() > keep:
-		_trail_pts.pop_back()
+	if grounded or grinding:                      # RIDE: the streak grows out of the board again
+		_line_pts.clear()
+		_trail_fade = minf(1.0, _trail_fade + get_physics_process_delta_time() / TRAIL_FADE_IN)
+		var st := trail_strength(trail_energy()) * _trail_fade
+		var sd := _vis_basis.x - n * _vis_basis.x.dot(n)
+		_trail_pts.push_front([tp, sd.normalized() if sd.length_squared() > 0.0001 else _vis_basis.x, trail_band, st])
+		while _trail_pts.size() > TRAIL_N:
+			_trail_pts.pop_back()
+	else:                                         # AIR: the streak drains; the hairline traces the trick
+		_trail_fade = 0.0
+		for _k in TRAIL_DRAIN:
+			if not _trail_pts.is_empty():
+				_trail_pts.pop_back()
+		if not _line_pts.is_empty():
+			var mv := (global_position - _line_last) * LINE_CARRY
+			for q in _line_pts:
+				q[0] = (q[0] as Vector3) + mv
+		_line_last = global_position
+		_line_pts.push_front([_line_tip(global_position, _vis_basis), trail_band])
+		while _line_pts.size() > LINE_N:
+			_line_pts.pop_back()
 
-## Two ribbons (the tail corners). Each point keeps the band it was laid in = colour stripes.
-## Along the length: 3 stepped bands of width + alpha (no smooth fade).
+## RIDE streak: flat on the ground, 2 stepped bands across (light core, band-colour edge), 3 stepped
+## age bands along (width + alpha). Each point keeps its energy band = colour stripes.
 func _trail_draw(p: Vector3) -> void:
 	if _trail_mesh == null:
 		return
 	_trail_mesh.clear_surfaces()
-	var m := _trail_pts.size()
-	if m < 3:
-		return
 	var vb := _visual.global_transform.basis
-	var head := _trail_tail(p, vb)
 	var cam := get_viewport().get_camera_3d()
-	if cam != null:                               # near-cut: stop at the first point by the lens
-		for i in range(1, m):
-			if ((_trail_pts[i][0] as Vector3) - cam.global_position).length() < TRAIL_CAM_NEAR:
-				m = i
-				break
-		if m < 3:
-			return
+	var m := _trail_pts.size()
+	var lm := _line_pts.size()
+	if m < 3 and lm < 3:
+		return
 	_trail_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	for side in [-1.0, 1.0]:
-		for i in m - 1:
-			var age := mini(2, i * 3 / (TRAIL_N - 1))
-			var st: float = _trail_pts[i][3]
-			var w: float = TRAIL_W * st * (1.0 - age / 3.0) * 0.5
-			var bc: Color = TRAIL_BANDS[_trail_pts[i][2]]
-			var c := Color(bc.r, bc.g, bc.b, (0.95 - age * 0.3) * st)
-			var a: Vector3 = (head if i == 0 else _trail_pts[i][0]) + (_trail_pts[i][1] as Vector3) * side * TRAIL_SPREAD
-			var b: Vector3 = (_trail_pts[i + 1][0] as Vector3) + (_trail_pts[i + 1][1] as Vector3) * side * TRAIL_SPREAD
-			var sa: Vector3 = _trail_pts[i][1]        # the width turns to face the camera (a flat ribbon
-			if cam != null:                           # was a hairline from the side)
-				var face := (b - a).cross(cam.global_position - a)
-				if face.length_squared() > 0.000001:
-					sa = face.normalized()
-			var sb := sa
-			_trail_mesh.surface_set_color(c)
-			_trail_mesh.surface_add_vertex(a - sa * w)
-			_trail_mesh.surface_add_vertex(a + sa * w)
-			_trail_mesh.surface_add_vertex(b + sb * w)
-			_trail_mesh.surface_add_vertex(a - sa * w)
-			_trail_mesh.surface_add_vertex(b + sb * w)
-			_trail_mesh.surface_add_vertex(b - sb * w)
+	if m >= 3:
+		var head := _trail_tail(p, vb) if grounded or grinding else (_trail_pts[0][0] as Vector3)
+		for layer in 2:                           # 0 = the edge band, 1 = the light core over it
+			for i in m - 1:
+				var age := mini(2, i * 3 / (TRAIL_N - 1))
+				var st: float = _trail_pts[i][3]
+				var w: float = TRAIL_W * st * (1.0 - age / 3.0) * 0.5 * (TRAIL_CORE if layer == 1 else 1.0)
+				var bc: Color = TRAIL_BANDS[_trail_pts[i][2]]
+				if layer == 1:
+					bc = bc.lerp(Color.WHITE, TRAIL_CORE_WHITE)
+				var c := Color(bc.r, bc.g, bc.b, (0.9 - age * 0.28) * st)
+				var a: Vector3 = head if i == 0 else _trail_pts[i][0]
+				var b: Vector3 = _trail_pts[i + 1][0]
+				var sa: Vector3 = _trail_pts[i][1]
+				var sb: Vector3 = _trail_pts[i + 1][1]
+				_quad(a, b, sa * w, sb * w, c)
+	if lm >= 3:                                   # AIR hairline: faces the camera, stops by the lens
+		var head2 := _line_tip(p, vb)
+		for i in lm - 1:
+			var a2: Vector3 = head2 if i == 0 else _line_pts[i][0]
+			var b2: Vector3 = _line_pts[i + 1][0]
+			if cam != null and (b2 - cam.global_position).length() < TRAIL_CAM_NEAR:
+				break
+			var face := Vector3.UP
+			if cam != null:
+				face = (b2 - a2).cross(cam.global_position - a2)
+			if face.length_squared() < 0.000001:
+				continue
+			var lc: Color = (TRAIL_BANDS[_line_pts[i][1]] as Color).lerp(Color.WHITE, LINE_WHITE)
+			lc.a = 0.9 if i < lm / 2 else 0.5         # 2 stepped age bands
+			var lw := face.normalized() * LINE_W * 0.5
+			_quad(a2, b2, lw, lw, lc)
 	_trail_mesh.surface_end()
+
+func _quad(a: Vector3, b: Vector3, wa: Vector3, wb: Vector3, c: Color) -> void:
+	_trail_mesh.surface_set_color(c)
+	_trail_mesh.surface_add_vertex(a - wa)
+	_trail_mesh.surface_add_vertex(a + wa)
+	_trail_mesh.surface_add_vertex(b + wb)
+	_trail_mesh.surface_add_vertex(a - wa)
+	_trail_mesh.surface_add_vertex(b + wb)
+	_trail_mesh.surface_add_vertex(b - wb)
 
 func _place_shadow(p: Vector3) -> void:
 	var space := get_world_3d().direct_space_state

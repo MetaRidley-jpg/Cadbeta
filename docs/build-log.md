@@ -896,6 +896,13 @@ T (2026-12-07): "You failed last night, continue"
 T (2026-12-07): "MP4 demos"
 - 4 demos, 12 s, 1280x720 30 fps H.264 + AAC: START, RAILS, MEGA, BIG PIPE (`build/mp4/`, not committed). Frames checked at 6 s. Recipe in `docs/skate-test.md`.
 
+## Skate: the TRAIL from Riders GAMEPLAY, frame by frame (2026-12-08)
+T (2026-12-08): "We're getting there look at gameplay" + "No you need to find a video of good gameplay and watch it frame by frame" + "If you can't download it just view it"
+- Footage: an SGDQ 2016 run (720p60) and a PS2 replay, from archive.org (YouTube is blocked here). Read frame by frame.
+- Seen: on the ground ONE board-wide streak, light core + coloured edge, flat, running past the camera. In the air the streak is gone; a thin pale hairline loops with the spin.
+- Built: the ride streak (0.3 m, flat, 0.7 s, no camera cut, 2 stepped bands across). In the air the streak drains in ~0.25 s; a 0.05 m camera-facing hairline from the nose, 0.4 s, `LINE_CARRY` 0.85 so loops read as loops (without it, frames showed a straight 10 m line). Energy-band colour rule kept.
+- Tests: skate 175 -> 177 (streak gone in the air + hairline full; streak full on the ground + no hairline). All 10 suites pass (shell montage timing failed once under parallel load, passed alone). Frames checked: streak to the screen bottom at 93 km/h, hairline loop in the CANNON air (chase + side), cyan drift streak regrown after the landing.
+
 ## Skate: the TRAIL, Riders emission + energy bands (2026-12-08)
 T (2026-12-08): "Adjust the emission and flow of it to be like decomp riders however the color for us will be tied to built up/charged momentum, it will shift in bands to show you storing up drift or trick energy"
 - Riders exhaust ribbon read from the TE source + asm (`GearExhaustTrail`, `EffectBoardRibbon_Task`), shapes only: 2 emitters at the tail corners; a RIDE preset and a TRICK preset (a short set length in the air); strength = a linear map of the air gauge, capped; a fade-in when emission starts; colour from a state hook.
