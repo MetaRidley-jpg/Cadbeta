@@ -242,6 +242,25 @@ T (2026-12-08): "Adjust the emission and flow of it to be like decomp riders how
   - The ribbons face the camera. They stop `TRAIL_CAM_NEAR` 2.5 m from the lens.
 - Check views: `--skview=side` (debug: 7 m to the side), the drift demo shows cyan -> green -> yellow -> slate (boost spent).
 
+## RIDERS GAMEPLAY PASS: feed, scrub, course reading, trick camera (2026-12-08)
+T (2026-12-08): "Everything except blur take more notes and deliberate with a sub agent first and make a todo list as well as show me the notes discussions and demos"
+Notes, the sub-agent review and my calls: `docs/riders-gameplay-notes.md`. Our own words, layout and pixel look.
+- **THE FEED** (`SkateFeed`, `scripts/skate/skate_feed.gd`; drawn by `SkateTestScene.FeedView`): HUD LANES, so nothing overwrites anything.
+  - WORDS: a staircase, left. One word per trick EVENT: the pop grade, LAUNCH, SPIN n, a flip, CATCH, a grind. A spin / flip word GROWS in place. Max `WORDS_MAX` 4; the oldest drops off the top. A new word steps in from the right in 4 hard steps behind 3 stepped speed bars. `DfPixText` styles `sk_*` (banded, slanted). Clears `WORDS_HOLD` 1 s after the landing. Words count only between `took_off` and `landed` (`in_air`): a ground-lock wobble once re-added old words.
+  - AXES: `SPIN n` / `FLIP n` lines, right. Live = coloured, FROZEN (no change for `AXIS_STILL` 0.15 s) = white.
+  - RANK: centre, "RANK" + the big letter + grade / air / height, `RANK_HOLD` 1.2 s. The combo BANK counts up (+0 -> total over `COUNT_T` 0.5 s) under it.
+  - BANNER: section / spot names (`DfPixText` "title"), `BANNER_COOL` 8 s per name. SIGN: a turn warning, top centre (black plate, yellow rim, 2 stepped chevrons, 2-step blink).
+  - The live combo line hides while words show (one trick read-out at a time).
+- **LANDING PUFF:** the dust fires on every clean landing after 0.2 s+ of air (size = impact), not only hard ones.
+- **TURN SCRUB** (`SkateBoard.SCRUB_*`; the speed shape "lose less speed"): a carve faster than `SCRUB_DEAD` 0.9 rad/s, HELD over `SCRUB_HOLD` 0.2 s, at `SCRUB_MIN_V` 12 x sk m/s+, loses `SCRUB_K` 1.0 x the speed per radian over the dead zone. AUTO does not push while scrubbing. Every bean curve at cruise is free (R 31 m+ = 0.84 rad/s); THE HAIRPIN costs 13 %; AUTO brings it back. Steering taps are free (the hold). Before: a carve kept ALL speed, so no line beat another.
+- **COURSE READING** (`SkateCourse`, `scripts/skate/skate_course.gd`):
+  - Hard turns are FOUND from the path shape (radius under `TURN_R` 27 m, 45 deg+). Today: THE HAIRPIN only. The SIGN shows `SIGN_LEAD` 0.9 s ahead; 3 chevron boards stand on the outside of each hard turn.
+  - SECTIONS (THE PIN, THE ROLLERS, LOW ROAD, SKY DECK, THE DECK, HIGH ROAD): a banner on entry. Each entry sits 11 m+ clear of every other road (a test: THE PIN at u 0.015 sat ON the main road and fired from it).
+  - BITS: 6 arcs x 8 small cyan gems across the road (edge -> centre -> edge = the line). A bit = `BIT_FLOW` 2 FLOW; a WHOLE arc = `ARC_FLOW` 12 more + "FULL ARC!". Arcs come back `ARC_BACK` 12 s after the last pick. No currency.
+- **TRICK CAMERA** (`SkateTestScene.cam_air_mode`, `PULL_*`, `HIGH_*`): no cuts. A FREE air PULLS OUT (2.2 m back, 1.6 m up, x sk) after 0.3 s. A SET ARC air (LAUNCH, CANNON) rises to a HIGH SHOT (6 m up, 3 m back, x sk) that looks down the line 0.6 s ahead. Both hand back to the chase `CAM_HANDBACK` 0.75 s before the predicted touchdown (a ray down + the fall time). Tested: 0.75 s on THE CANNON.
+- **NOT built (challenged in the deliberation, waiting for T):** fly hoops, countdown + running start, fixed-camera replay; water spray (no water yet). Blur: not built (T).
+- Tests: skate 177 -> 199. Jitter 8 / 8 after the scrub.
+
 ## TRAIL from GAMEPLAY: streak + hairline (2026-12-08)
 T (2026-12-08): "We're getting there look at gameplay" + "No you need to find a video of good gameplay and watch it frame by frame"
 - **Footage read frame by frame:** an SGDQ 2016 Riders run (720p60) and a PS2 replay (172 s, replay cameras). Shapes only.

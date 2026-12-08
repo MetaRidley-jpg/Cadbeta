@@ -30,10 +30,10 @@ const ARC_SWING := 0.36         # ... and swings this share of ROAD_W either sid
 const ARCS := [["main", -1.75, 1.0], ["main", -0.45, -1.0], ["main", 0.35, 1.0], ["main", 2.05, -1.0],
 		["pin", 0.45, 1.0], ["low", -0.2, -1.0]]
 ## [name, path, u]
-const SECTIONS := [["THE PIN", "pin", 0.015], ["THE ROLLERS", "pin", 0.56], ["LOW ROAD", "low", -0.53],
+const SECTIONS := [["THE PIN", "pin", 0.1], ["THE ROLLERS", "pin", 0.56], ["LOW ROAD", "low", -0.53],
 		["SKY DECK", "sky", PI - 0.08], ["THE DECK", "deck", 0.04], ["HIGH ROAD", "main", -0.2]]
 
-var turns: Array = []           # [{pos, dir, side (-1 left / +1 right), deg, r}]
+var turns: Array = []           # [{pos, dir, side (-1 left / +1 right), deg, r, end, run (the turn's own path points)}]
 var sections: Array = []        # [{name, pos, dir}]
 var arcs: Array = []            # [{bits: [{pos, taken}], back}]
 var bits_taken := 0             # total picked (HUD)
@@ -103,7 +103,7 @@ static func find_turns(pts: PackedVector3Array) -> Array:
 				var d := pts[run_start] - pts[run_start - 1]
 				d.y = 0.0
 				out.append({"pos": pts[run_start], "dir": d.normalized(), "side": int(run_sgn), "deg": run_deg, "r": run_rmin,
-					"end": pts[i]})
+					"end": pts[i], "run": pts.slice(run_start - 1, i + 1)})
 			run_start = -1
 	return out
 

@@ -308,6 +308,14 @@ func _physics_process(dt: float) -> void:
 			c.tbands[b.trail_band] = true
 		if c.t > 0.5:
 			c["min_speed"] = minf(c.get("min_speed", INF), b.speed())
+		if c.name.begins_with("cannon_"):              # TRICK CAMERA modes along a real air
+			var cm_air := not b.grounded and not b.grinding and b.bail_t <= 0.0
+			var cm := SkateTestScene.cam_air_mode(cm_air and not b.vert_air, b.set_arc, b.air_time, SkateTestScene.time_to_ground(SkateTestScene.ground_below(b), b.velocity.y) if cm_air else 0.0)
+			if not c.has("cam_modes"):
+				c["cam_modes"] = {}
+			c.cam_modes[cm] = true
+			if cm != "chase":
+				c["cam_last_mode_t"] = c.t
 		if not b.grounded and not b.grinding and b.air_time > 0.3:      # Riders: in the air the streak is gone
 			c["air_ground_max"] = maxi(c.get("air_ground_max", 0), b._trail_pts.size())
 			c["air_line_max"] = maxi(c.get("air_line_max", 0), b._line_pts.size())
@@ -988,6 +996,17 @@ func _checks_arcs() -> void:
 	check(fd_b1 and not fd_b2 and fd_b3, "FEED: a banner does not repeat within its cooldown")
 	check(SkateTestScene.puff_on_land(true, {"impact": 1.0, "air": 0.5}) and not SkateTestScene.puff_on_land(true, {"impact": 1.0, "air": 0.1}) and SkateTestScene.puff_on_land(false, {"impact": 5.0, "air": 1.0}), "LANDING PUFF: every clean landing after a real air (+ any hard landing)")
 
+	# --- TRICK CAMERA: pull-out on free airs, high shot on SET ARC airs, chase before touchdown ---
+	var tc_pop := _case("cannon_pop")
+	var tc_roll := _case("cannon_roll")
+	var tc_land: Array = tc_pop.lands.filter(func(l): return l.info.get("air", 0.0) > 1.0)
+	var tc_gap: float = (tc_land[0].t - tc_pop.get("cam_last_mode_t", INF)) if not tc_land.is_empty() else -1.0
+	print("trick cam: cannon_pop modes %s, chase %.2f s before touchdown | cannon_roll modes %s" % [str(tc_pop.get("cam_modes", {}).keys()), tc_gap, str(tc_roll.get("cam_modes", {}).keys())])
+	check(tc_pop.cam_modes.has("high") and not tc_pop.cam_modes.has("pull"), "TRICK CAMERA: a SET ARC air (THE CANNON) rises to the HIGH SHOT")
+	check(tc_roll.cam_modes.has("pull") and not tc_roll.cam_modes.has("high"), "TRICK CAMERA: a free air (can carve) only PULLS OUT behind, never the high shot")
+	check(tc_gap >= 0.4, "TRICK CAMERA: back to the chase at least 0.4 s before the touchdown")
+	check(SkateTestScene.cam_air_mode(false, true, 2.0, 5.0) == "chase" and SkateTestScene.time_to_ground(0.0, 0.0) == 0.0 and absf(SkateTestScene.time_to_ground(SkateBoard.G * SkateBoard.FALL_K * 0.5, 0.0) - 1.0) < 0.001, "TRICK CAMERA: on the ground = chase; the fall-time maths")
+
 	# --- COURSE READING: hard turns, the SIGN, sections, BIT arcs (docs/riders-gameplay-notes.md) ---
 	var cr_paths := {"main": SkateTrack.dense("main", -PI, PI - 0.002), "low": SkateTrack.dense("low", SkateTrack.LOW_U[0], SkateTrack.LOW_U[1]),
 		"sky": SkateTrack.dense("sky", SkateTrack.SKY_U[0], SkateTrack.SKY_U[1]), "deck": SkateTrack.dense("deck", 0.0, 1.0), "pin": SkateTrack.dense("pin", 0.0, 1.0)}
@@ -1031,6 +1050,19 @@ func _checks_arcs() -> void:
 	var cr_h1 := cr.sections_hit(cr_s.pos, cr_s.dir * 20.0)
 	var cr_h2 := cr.sections_hit(cr_s.pos + cr_s.dir, cr_s.dir * 20.0)
 	check(cr_h1 == [cr_s.name] and cr_h2.is_empty(), "COURSE: a section banner fires once per entry")
+	var cr_sec_worst := INF
+	var cr_sec_txt := []
+	for cr_sd in SkateCourse.SECTIONS:                     # an entry must sit clear of every OTHER road (no false banner)
+		var cr_sp3 := SkateTrack.point(cr_sd[1], cr_sd[2])
+		for cr_pn in cr_paths:
+			if cr_pn != cr_sd[1]:
+				var cr_so := INF
+				for cr_q in cr_paths[cr_pn]:
+					cr_so = minf(cr_so, cr_sp3.distance_to(cr_q))
+				cr_sec_worst = minf(cr_sec_worst, cr_so)
+				cr_sec_txt.append("%s/%s %.0f" % [cr_sd[0], cr_pn, cr_so])
+	print("course sections: " + ", ".join(cr_sec_txt))
+	check(cr_sec_worst > SkateCourse.SECTION_R + 2.0, "COURSE: every section entry sits clear of the other roads (worst %.1f m)" % cr_sec_worst)
 
 	# --- pass 6: the charge DASH ---
 	var dc := _case("dash")

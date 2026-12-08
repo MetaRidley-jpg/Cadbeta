@@ -896,6 +896,14 @@ T (2026-12-07): "You failed last night, continue"
 T (2026-12-07): "MP4 demos"
 - 4 demos, 12 s, 1280x720 30 fps H.264 + AAC: START, RAILS, MEGA, BIG PIPE (`build/mp4/`, not committed). Frames checked at 6 s. Recipe in `docs/skate-test.md`.
 
+## Skate: RIDERS GAMEPLAY PASS (feed, scrub, course reading, trick camera) (2026-12-08)
+T (2026-12-08): "Everything except blur take more notes and deliberate with a sub agent first and make a todo list as well as show me the notes discussions and demos"
+- More footage notes (4 tricks, 3 sign / start sequences, a 30 s overview) in `docs/riders-gameplay-notes.md`. Correction found: the rank shows at LANDING, not at the lip.
+- A read-only sub-agent audited all 12 items against the code; its calls + mine are a table in the notes. 3 items challenged (hoops, countdown, replay): not built, waiting for T.
+- Built: THE FEED (word staircase, axis counters, rank lane + bank count-up, banners, turn sign), landing puff on every landing, TURN SCRUB, hard-turn finder + chevron boards, section banners, BIT arcs, trick camera (pull-out / high shot, hand-back before touchdown).
+- Bugs found in frames and fixed: old words came back after landing (ground-lock wobble), the HUD chevron pointed the wrong way, the high shot was too far (rider ~6 px), chevron boards stood across the hairpin (placed on the chord), "THE PIN" banner fired from the main road.
+- Tests: skate 177 -> 199. All 10 suites pass (shell montage timing failed twice under parallel load; passes alone). Jitter 8 / 8.
+
 ## Skate: the TRAIL from Riders GAMEPLAY, frame by frame (2026-12-08)
 T (2026-12-08): "We're getting there look at gameplay" + "No you need to find a video of good gameplay and watch it frame by frame" + "If you can't download it just view it"
 - Footage: an SGDQ 2016 run (720p60) and a PS2 replay, from archive.org (YouTube is blocked here). Read frame by frame.

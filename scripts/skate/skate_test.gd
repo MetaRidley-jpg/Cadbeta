@@ -42,7 +42,25 @@ const DRIFT_CAM_SWING := 1.3                   # DRIFT camera (our own model): s
 const DRIFT_CAM_ROLL := 7.0                    # ... bank this far INTO the turn (deg) ...
 const DRIFT_ROLL_IN := 2.5                     # ... slowly (1/s) ...
 const DRIFT_ROLL_OUT := 10.0                   # ... and come back level fast
-const DRIFT_FOV_IN := 6.0                      # ... and squeeze the FOV (deg): the boost punch pays it back
+const DRIFT_FOV_IN := 6.0
+## TRICK CAMERA (Riders gameplay frames + the sub-agent review, docs/riders-gameplay-notes.md): no
+## cuts (a cut hides the yaw you must fix before landing). A FREE air (it can carve) PULLS OUT
+## behind and up; a SET ARC air (LAUNCH / CANNON: its line is fixed) rises to a HIGH SHOT that looks
+## DOWN on the rider and the landing ahead. Both hand back to the chase CAM_HANDBACK s before the
+## predicted touchdown (a ray down + the fall time), so the landing is always seen from behind.
+const PULL_BACK := 2.2                         # free air: this much further back (m, x sk) ...
+const PULL_UP := 1.6                           # ... and up
+const PULL_AFTER := 0.3                        # ... after this long in the air (s)
+const HIGH_UP := 6.0                           # SET ARC air: the high shot sits this high over the rider (m, x sk) ...
+const HIGH_BACK := 3.0                         # ... this far behind ...
+const HIGH_LOOK := 0.6                         # ... and looks at where the rider will be in this long (s)
+const HIGH_AFTER := 0.25
+const CAM_HANDBACK := 0.75                     # back to the chase this long before touchdown (s): 0.4 + the blend
+const MODE_IN := 0.5                           # blend in (s)
+const MODE_OUT := 0.3                          # blend out (s)
+var cam_mode := "chase"                        # chase / pull / high (tests, HUD debug)
+var _pull := 0.0
+var _high := 0.0                      # ... and squeeze the FOV (deg): the boost punch pays it back
 
 var board: SkateBoard
 var cam: Camera3D
@@ -356,10 +374,13 @@ func _build_course(world: Node3D) -> void:
 	var flip_mat := cmat.duplicate()
 	flip_mat.uv1_scale = Vector3(-1, 1, 1)      # the same art, pointing the other way
 	for t in course.turns:
-		for i in 3:                               # 3 boards along the outside of the turn's first half
-			var k := (i + 0.5) / 3.0 * 0.5
-			var p: Vector3 = (t.pos as Vector3).lerp(t.end, k)
-			var d: Vector3 = t.dir
+		var run: PackedVector3Array = t.run
+		for i in 3:                               # 3 boards on the outside of the turn's first half, along the road
+			var j := clampi(int(run.size() * (0.12 + i * 0.16)), 1, run.size() - 2)
+			var p: Vector3 = run[j]
+			var d: Vector3 = run[j + 1] - run[j - 1]
+			d.y = 0.0
+			d = d.normalized()
 			var right := d.cross(Vector3.UP).normalized()
 			var q := MeshInstance3D.new()
 			var qm := QuadMesh.new()
@@ -367,7 +388,7 @@ func _build_course(world: Node3D) -> void:
 			q.mesh = qm
 			q.material_override = cmat if t.side < 0 else flip_mat
 			world.add_child(q)
-			var at: Vector3 = p - right * t.side * (SkateTrack.ROAD_W * 0.5 + 2.0) * (1.0 + i * 0.6) + Vector3.UP * 1.6
+			var at: Vector3 = p - right * t.side * (SkateTrack.ROAD_W * 0.5 + 2.5) + Vector3.UP * 1.6
 			q.global_position = at
 			q.look_at(at + d, Vector3.UP)          # the face looks back at the rider coming in
 
@@ -653,6 +674,16 @@ func _camera(dt: float) -> void:
 	target -= d.cross(Vector3.UP) * _cam_drift * DRIFT_CAM_SWING   # out of the turn: see the slide
 	if board.vert_air:                              # vert: pull back and up, see the whole air
 		target += (Vector3.UP * 1.5 - d * 1.5) * sk
+	var air := not board.grounded and not board.grinding and board.bail_t <= 0.0
+	var t_hit := time_to_ground(ground_below(board), board.velocity.y) if air else 0.0
+	cam_mode = cam_air_mode(air and not board.vert_air, board.set_arc, board.air_time, t_hit)
+	_pull = move_toward(_pull, 1.0 if cam_mode == "pull" else 0.0, dt / (MODE_IN if cam_mode == "pull" else MODE_OUT))
+	_high = move_toward(_high, 1.0 if cam_mode == "high" else 0.0, dt / (MODE_IN if cam_mode == "high" else MODE_OUT))
+	var pk := _pull * _pull * (3.0 - 2.0 * _pull)   # eased blends
+	var hk := _high * _high * (3.0 - 2.0 * _high)
+	target += (Vector3.UP * PULL_UP - d * PULL_BACK) * sk * pk
+	var vh := Vector3(board.velocity.x, 0, board.velocity.z)
+	target = target.lerp(p + Vector3.UP * HIGH_UP * sk - d * HIGH_BACK * sk, hk)
 	var follow_to: float = rig.follow * (CAM_RAIL_STIFF if board.grinding else 1.0)
 	_cam_follow = lerpf(_cam_follow, follow_to, 1.0 - exp(-(FOLLOW_TIGHTEN if follow_to > _cam_follow else FOLLOW_LOOSEN) * dt))
 	_cam_target = _cam_target.lerp(target, 1.0 - exp(-_cam_follow * dt))
@@ -664,6 +695,7 @@ func _camera(dt: float) -> void:
 	_cam_lead = lerpf(_cam_lead, lead_to, 1.0 - exp(-3.0 * dt))   # air: look back at the rider (big airs, flips)
 	var eye: Vector3 = p + Vector3.UP * rig.look_up
 	var look := eye + d * _cam_lead
+	look = look.lerp(p + vh * HIGH_LOOK, hk)        # the high shot looks down the line, ahead of the rider
 	if _track:                                      # K 3 doors are 7.5 m tall: never film the inside of a wing
 		var q := PhysicsRayQueryParameters3D.create(eye, cam.global_position, board.collision_mask, [board.get_rid()])
 		var hit := board.get_world_3d().direct_space_state.intersect_ray(q)
@@ -677,6 +709,31 @@ func _camera(dt: float) -> void:
 	_fov_kick *= exp(-3.0 * dt)
 	var fov_to: float = rig.fov + _fov_kick - absf(_cam_drift) * DRIFT_FOV_IN
 	cam.fov = lerpf(cam.fov, fov_to, 1.0 - exp(-(5.0 if fov_to > cam.fov else 2.0) * dt))   # opens fast, closes slow
+
+## The camera mode in the air: "pull" (a free air), "high" (a SET ARC air), "chase" near touchdown / on the ground.
+static func cam_air_mode(air: bool, set_arc: bool, air_t: float, t_hit: float) -> String:
+	if not air or t_hit < CAM_HANDBACK:
+		return "chase"
+	if set_arc:
+		return "high" if air_t >= HIGH_AFTER else "chase"
+	return "pull" if air_t >= PULL_AFTER else "chase"
+
+## Height (m) of the board over the ground under it (a ray straight down); INF = nothing under it.
+static func ground_below(b: SkateBoard) -> float:
+	var from := b.global_position
+	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 200.0, b.collision_mask, [b.get_rid()])
+	var hit := b.get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return INF
+	return from.y - (hit.position as Vector3).y - SkateBoard.RADIUS
+
+## Seconds until a fall of h metres at vertical speed vy (+ = up) lands (falling gravity; the apex
+## hang makes the real air a bit longer, so this hands back EARLY, never late).
+static func time_to_ground(h: float, vy: float) -> float:
+	if h == INF:
+		return INF
+	var g := SkateBoard.G * SkateBoard.FALL_K
+	return (vy + sqrt(maxf(0.0, vy * vy + 2.0 * g * maxf(h, 0.0)))) / g
 
 ## The rig for a speed share k: every field of CAM_CALM lerped LINEARLY toward CAM_FAST.
 static func cam_rig(k: float) -> Dictionary:
@@ -1080,5 +1137,5 @@ class FeedView extends Control:
 	func _chevron(c: Vector2, dir: int) -> void:
 		const B := 12.0
 		for r in range(-3, 4):
-			var x := c.x - dir * (3 - absi(r)) * B * 0.7
+			var x := c.x + dir * (3 - absi(r)) * B * 0.7   # the tip (row 0) points the turn's way
 			draw_rect(Rect2(x - B * 0.5, c.y + r * B - B * 0.5, B, B), Color(1, 0.85, 0.15))
