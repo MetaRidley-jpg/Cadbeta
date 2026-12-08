@@ -86,6 +86,8 @@ static var _track_toggle := -1                  # key T: survives the scene relo
 var _route := PackedVector3Array()              # track demos: the line the autopilot follows
 var _rush_bar: RushBar
 var _overview := false                          # --skview=top: a fixed camera high over the track
+var _sideview := false                          # --skview=side: a debug camera 7 m to the board's side (trail checks)
+var _side_dir := Vector3.ZERO
 var wk := SkatePark.DEFAULT_K                   # pass 6: park scale
 var sk := sqrt(SkatePark.DEFAULT_K)
 
@@ -166,6 +168,8 @@ func _read_args() -> void:
 			_track = true
 		elif a == "--skview=top":
 			_overview = true
+		elif a == "--skview=side":
+			_sideview = true
 		elif a == "--skdemo" or a.begins_with("--skdemo="):
 			_demo = true
 			_demo_kind = a.trim_prefix("--skdemo").trim_prefix("=")
@@ -537,6 +541,15 @@ func _camera(dt: float) -> void:
 		cam.look_at(Vector3(0, 0, 15), Vector3.UP)
 		return
 	var p := board.render_pos()
+	if _sideview:                                 # debug: from the side, the travel line slowly followed
+		var vh := Vector3(board.velocity.x, 0, board.velocity.z)
+		if vh.length() > 1.0:
+			_side_dir = vh.normalized() if _side_dir == Vector3.ZERO else _side_dir.slerp(vh.normalized(), minf(1.0, 1.5 * dt)).normalized()
+		var sd := _side_dir.cross(Vector3.UP) if _side_dir != Vector3.ZERO else Vector3.RIGHT
+		cam.fov = 60.0
+		cam.global_position = p + sd * 7.0 + Vector3.UP * 3.0 - _side_dir * 2.0
+		cam.look_at(p - _side_dir * 2.5, Vector3.UP)
+		return
 	var k := cam_speed_k(board.speed(), board.sk)
 	var rig := cam_rig(k)
 	var on := (board.grounded or board.grinding) and not board.drifting   # the drift has its own camera

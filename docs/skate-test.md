@@ -231,6 +231,17 @@ T (2026-12-07): "Higher and wider more exaggerated" + "It should be a big gap yo
 - **Measured (tests):** a pop at 15 / 30 / 36 m/s peaks 25.6 m and lands on the deck clean. No pop at 15 / 22 m/s peaks 3.0-3.4 m, under the deck. The 18 m ledge drop at 28 m/s lands clean on the road past the dent (`deck_drop` case).
 - Demo `--skdemo=deck`: LAUNCH! + DOUBLE BACKFLIP = X RANK PERFECT, 2.8 s, 22.6 m; then a late pop off the ledge + FRONTFLIP.
 
+## TRAIL: Riders emission, energy bands (2026-12-08)
+T (2026-12-08): "Adjust the emission and flow of it to be like decomp riders however the color for us will be tied to built up/charged momentum, it will shift in bands to show you storing up drift or trick energy"
+- **Riders shape** (TE `src/cosmetics/player/exhaustTrail.cpp`, `include/riders/gear.hpp` `GearExhaustTrail`; asm `EffectBoardRibbon_Task`): per board, a RIDE preset and a TRICK preset. Each preset: emitter offsets (2 at the tail corners), a width per emitter, a set trail length (the trick preset is short). Each frame the ribbon strength = (air gauge / max air) mapped on a straight line, capped at full. Some movement states switch an emitter off. A fade value rises at a fixed rate when emission starts; the colour blends from a base to a second colour by it. A hook picks the colour from the gear state (rings, type).
+- **Ours** (`SkateBoard.TRAIL_*`, `trail_energy()`, `trail_band_now()`, `energy_band()`, `trail_strength()`):
+  - Emission: 2 ribbons at the tail corners (`TRAIL_SPREAD` 0.1 m), one point per physics tick. RIDE = `TRAIL_N` 27 (0.45 s), TRICK (air) = `TRAIL_N_AIR` 9 (0.15 s). Fade-in `TRAIL_FADE_IN` 0.2 s. Cleared on a bail, reset or teleport; none under `TRAIL_MIN_V` 4 m/s x sqrt K.
+  - Strength = `lerp(TRAIL_LO 0.45, 1, energy)`: width (`TRAIL_W` 0.2 m) and alpha.
+  - Colour = ENERGY BAND (`TRAIL_BANDS`, 6 steps). Drifting: the drift charge, band edges `TRAIL_DRIFT_AT` (0, 0.3, 0.6, 0.9 = DRIFT BOOST, 1.35, 1.8 = MAX). Else FLOW / FLOW_MAX + in the air `TRAIL_SPIN_E` 0.1 per half spin + `TRAIL_FLIP_E` 0.2 per flip. Band 5 only at full.
+  - Each point keeps its band: the ribbon shows the charge history as STRIPES. Along the length: 3 stepped age bands of width + alpha.
+  - The ribbons face the camera. They stop `TRAIL_CAM_NEAR` 2.5 m from the lens.
+- Check views: `--skview=side` (debug: 7 m to the side), the drift demo shows cyan -> green -> yellow -> slate (boost spent).
+
 ## GROUND LOCK + TRAIL (2026-12-08)
 T (2026-12-08): "Create a ground lock that stops the small himps from creating tricks and makes them be wavy as you ride across them, and a trail emitting from behind the board"
 - **GROUND LOCK** (`SkateBoard._small_hop`, `_lock_hold`, `_lock_snap`; knobs `LOCK_T` 0.5 s, `LOCK_SAMPLES` 4, `LOCK_H` 0.35 m, `LOCK_SNAP` 0.5 m; `ground_lock` on by default). Only a take-off with NO ollie asks: a fling (convex floor), a crest gate, a roll-off past the snap. It samples the free arc (the kick included) at 4 points over `LOCK_T` x sqrt K. A ray at each point looks for ground within `LOCK_H` x K under the board. Ground meets the arc, or the arc stays low all the way = a small hop: the board keeps its speed along the floor and stays down (the deck follows the hump: wavy). Any point clears by more = a real air. Walls (n.y < `VERT_NY`) never lock.
@@ -324,7 +335,7 @@ The layout below is the 1x layout. The game builds it at K = 2 (pass 6): multipl
 CSG shapes with collision; each ramp = a 2D side profile pushed out sideways (`_ramp`, `_kicker`, `_quarter`).
 Start (0, 0, 0) facing north (-Z). Kicker (z -20), small kicker (x 12, z -60), GAP (x -14: launch ramp 1.6 m, 4 m gap, landing deck + down ramp), BANK / funbox (x -35), HALF PIPE (x 30, runs along X), quarter pipes at both ends (z -110, z +20). Quarter pipes: radius 3.4 m, 86 deg at the top.
 
-## Tests: `bash tools/run_tests.sh skate` (172 checks, ~12 s, in the CI gate)
+## Tests: `bash tools/run_tests.sh skate` (175 checks, ~12 s, in the CI gate)
 Track pass adds (track lanes each on their own physics layer): HIGH ROAD reached + stays on the road; LOW ROAD passes DOOR 2 riding with the spin; the hub = DOOR SLAM; the pad crests the SKY DECK; no hops on any track ride without ollies; RUSH makes later 180s faster; CATCH saves a 90-degree landing, a 0.35 s early tap does not; a bail keeps half the RUSH. Jitter audit: 8 seeds, 121 / 121 each (before the no-hop check).
 Pass 6 adds: a full charge dashes to DASH_HI; a brake tap does not dash; the dash at k=2 is x1.41; SCALE TWINS (flat ollie, kicker, quarter pipe at k=2): height x2 and air x1.41 (+-12 %), clean landing. Jitter audit: 8 seeds, 108 / 108 each.
 Pass 5 adds: a soft brake in the air does not fast fall; a full-rail grind exit lands rank A or better. Margin audit: `godot --headless --path . res://tests/skate_test.tscn -- --fresh --skjitter=SEED`.

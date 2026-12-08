@@ -106,11 +106,28 @@ const LOCK_T := 0.5             # the arc is sampled this far ahead (s, x sqrt K
 const LOCK_SAMPLES := 4
 const LOCK_H := 0.35            # a free air lower than this over the ground (m, x K) is ridden
 const LOCK_SNAP := 0.5          # a roll-off is held only if the ground is this close below (m, x sqrt K)
-# TRAIL (T 2026-12-08: "a trail emitting from behind the board"): a flat ribbon from the tail,
-# 3 stepped bands (width + colour), coloured by state: cruise / boost / drift tier / grind.
-const TRAIL_N := 27             # points (physics ticks): 0.45 s at 60 Hz
-const TRAIL_W := 0.3            # ribbon width at the tail (m)
-const TRAIL_MIN_V := 4.0        # no trail under this speed (m/s)
+# TRAIL (T 2026-12-08: "a trail emitting from behind the board" + "Adjust the emission and flow of it
+# to be like decomp riders however the color for us will be tied to built up/charged momentum, it
+# will shift in bands to show you storing up drift or trick energy"). Riders shape (exhaust ribbon):
+# TWO emitters at the tail corners; strength = a linear map of the stored energy, capped; a fade-in
+# when emission starts. Ours: colour = stored ENERGY in 6 stepped bands, kept per point, so the
+# ribbon shows the charge history as stripes. Energy = the drift charge while drifting, else FLOW
+# + the turns of the trick in the air.
+const TRAIL_N := 27             # points (physics ticks): 0.45 s at 60 Hz (the RIDE preset)
+const TRAIL_N_AIR := 9          # the TRICK preset (Riders: a short set length in the air): 0.15 s. A
+                                # 0.45 s ribbon down a 25 m CANNON drop walled off the camera
+const TRAIL_W := 0.2            # each ribbon's width at the tail, full energy (m)
+const TRAIL_CAM_NEAR := 2.5     # the ribbon stops this close to the camera (m): a falling trail rose
+                                # into the lens as two walls
+const TRAIL_SPREAD := 0.1       # the 2 emitters: tail corners, +- this (m)
+const TRAIL_MIN_V := 4.0        # no trail under this speed (m/s, x sqrt K)
+const TRAIL_LO := 0.45          # strength at zero energy (x width, x alpha); 1.0 at full
+const TRAIL_FADE_IN := 0.2      # emission start: fade in over this (s)
+const TRAIL_BANDS := [Color(0.3, 0.36, 0.72), Color(0.05, 0.75, 1.0), Color(0.15, 0.9, 0.3),
+		Color(1.0, 0.82, 0.05), Color(1.0, 0.42, 0.05), Color(1.0, 0.1, 0.7)]   # energy bands 0 .. 5 (strong: the bean road is white)
+const TRAIL_DRIFT_AT := [0.0, 0.3, 0.6, 0.9, 1.35, 1.8]   # drift charge (s) per band: T1 = band 3, T2 = band 5
+const TRAIL_SPIN_E := 0.1      # trick energy per half turn of spin in the air (x FLOW_MAX share)
+const TRAIL_FLIP_E := 0.2      # ... per whole flip
 const KICK_VY_K := 1.35         # off a kicker lip: vertical speed x this (exaggerated)
 const KICK_VY_MIN := 1.5        # ... only when leaving upward faster than this (m/s)
 const VERT_VY_K := 1.3          # vert air: vertical speed x this (exaggerated)
@@ -293,8 +310,9 @@ var lock_n := 0                 # ticks the lock held the board down (tests, deb
 var trail_on := true
 var _trail: MeshInstance3D
 var _trail_mesh: ImmediateMesh
-var _trail_pts: Array = []      # [pos, side] newest first
-var _trail_col := Color(0.3, 0.95, 1.0)
+var _trail_pts: Array = []      # [pos, side, band, strength] newest first
+var trail_band := 0             # the energy band (0 .. 5) the trail emits now
+var _trail_fade := 0.0          # 0 .. 1: emission fade-in
 var last_grade := ""
 var pumping := false             # this tick added pump speed (HUD)
 var rails: Array = []           # grind lines, WORLD coords: {"name", "kind", "pts": PackedVector3Array}
@@ -1360,28 +1378,54 @@ func _tick_visual(dt: float) -> void:
 func _trail_tail(pos: Vector3, b: Basis) -> Vector3:
 	return pos + b.y * (-RADIUS + 0.1) + b.z * 0.43
 
+## Stored energy 0..1 and its band. Drifting: the drift charge (band edges TRAIL_DRIFT_AT, so DRIFT
+## BOOST = band 3, MAX = band 5). Else FLOW + the trick in the air (half spins, whole flips).
+func trail_energy() -> float:
+	if drifting:
+		return clampf(drift_t / DRIFT_T2, 0.0, 1.0)
+	var e := flow / FLOW_MAX
+	if not grounded:
+		e += floorf(absf(air_spin) / PI) * TRAIL_SPIN_E + floorf(absf(air_flip) / TAU) * TRAIL_FLIP_E
+	return clampf(e, 0.0, 1.0)
+
+func trail_band_now() -> int:
+	if drifting:
+		var bd := 0
+		for i in TRAIL_DRIFT_AT.size():
+			if drift_t >= TRAIL_DRIFT_AT[i]:
+				bd = i
+		return bd
+	return energy_band(trail_energy())
+
+## Energy 0..1 -> band 0..5 (full = 5 only when full).
+static func energy_band(e: float) -> int:
+	return mini(5, int(floorf(clampf(e, 0.0, 1.0) * 5.0 + 0.0001)))
+
+## Riders shape: strength is a straight line in energy, capped (our floor TRAIL_LO).
+static func trail_strength(e: float) -> float:
+	return lerpf(TRAIL_LO, 1.0, clampf(e, 0.0, 1.0))
+
 func _trail_sample() -> void:
 	if _trail == null:
 		return
 	if not trail_on or bail_t > 0.0 or velocity.length() < TRAIL_MIN_V * sk:
 		_trail_pts.clear()
+		_trail_fade = 0.0
 		return
 	var tp := _trail_tail(global_position, _vis_basis)
 	if not _trail_pts.is_empty() and (tp - (_trail_pts[0][0] as Vector3)).length() > 4.0 * wk:
 		_trail_pts.clear()                        # a teleport: no ribbon across the map
-	_trail_pts.push_front([tp, _vis_basis.x.normalized()])
-	if _trail_pts.size() > TRAIL_N:
+		_trail_fade = 0.0
+	_trail_fade = minf(1.0, _trail_fade + get_physics_process_delta_time() / TRAIL_FADE_IN)
+	trail_band = trail_band_now()
+	var st := trail_strength(trail_energy()) * _trail_fade
+	_trail_pts.push_front([tp, _vis_basis.x.normalized(), trail_band, st])
+	var keep := TRAIL_N if grounded or grinding else TRAIL_N_AIR
+	while _trail_pts.size() > keep:
 		_trail_pts.pop_back()
-	if grinding:
-		_trail_col = Color(1.0, 0.7, 0.25)
-	elif boost_t > 0.0:
-		_trail_col = Color(1.0, 0.35, 0.85)
-	elif drifting and drift_tier > 0:
-		_trail_col = [Color(0.9, 0.92, 1), Color(0.3, 0.95, 1), Color(1, 0.35, 0.9)][drift_tier].lerp(Color(1, 1, 0.5), 0.3)
-	else:
-		_trail_col = Color(0.3, 0.95, 1.0)
 
-## 3 stepped bands, no smooth fade (T: chunky bands): width 1 / 0.66 / 0.33, alpha 0.9 / 0.6 / 0.3.
+## Two ribbons (the tail corners). Each point keeps the band it was laid in = colour stripes.
+## Along the length: 3 stepped bands of width + alpha (no smooth fade).
 func _trail_draw(p: Vector3) -> void:
 	if _trail_mesh == null:
 		return
@@ -1389,23 +1433,39 @@ func _trail_draw(p: Vector3) -> void:
 	var m := _trail_pts.size()
 	if m < 3:
 		return
-	var head := _trail_tail(p, _visual.global_transform.basis)
+	var vb := _visual.global_transform.basis
+	var head := _trail_tail(p, vb)
+	var cam := get_viewport().get_camera_3d()
+	if cam != null:                               # near-cut: stop at the first point by the lens
+		for i in range(1, m):
+			if ((_trail_pts[i][0] as Vector3) - cam.global_position).length() < TRAIL_CAM_NEAR:
+				m = i
+				break
+		if m < 3:
+			return
 	_trail_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in m - 1:
-		var band := mini(2, i * 3 / (TRAIL_N - 1))
-		var w := TRAIL_W * (1.0 - band / 3.0) * 0.5
-		var c := Color(_trail_col.r, _trail_col.g, _trail_col.b, 0.9 - band * 0.3)
-		var a: Vector3 = head if i == 0 else _trail_pts[i][0]
-		var b: Vector3 = _trail_pts[i + 1][0]
-		var sa: Vector3 = _trail_pts[i][1]
-		var sb: Vector3 = _trail_pts[i + 1][1]
-		_trail_mesh.surface_set_color(c)
-		_trail_mesh.surface_add_vertex(a - sa * w)
-		_trail_mesh.surface_add_vertex(a + sa * w)
-		_trail_mesh.surface_add_vertex(b + sb * w)
-		_trail_mesh.surface_add_vertex(a - sa * w)
-		_trail_mesh.surface_add_vertex(b + sb * w)
-		_trail_mesh.surface_add_vertex(b - sb * w)
+	for side in [-1.0, 1.0]:
+		for i in m - 1:
+			var age := mini(2, i * 3 / (TRAIL_N - 1))
+			var st: float = _trail_pts[i][3]
+			var w: float = TRAIL_W * st * (1.0 - age / 3.0) * 0.5
+			var bc: Color = TRAIL_BANDS[_trail_pts[i][2]]
+			var c := Color(bc.r, bc.g, bc.b, (0.95 - age * 0.3) * st)
+			var a: Vector3 = (head if i == 0 else _trail_pts[i][0]) + (_trail_pts[i][1] as Vector3) * side * TRAIL_SPREAD
+			var b: Vector3 = (_trail_pts[i + 1][0] as Vector3) + (_trail_pts[i + 1][1] as Vector3) * side * TRAIL_SPREAD
+			var sa: Vector3 = _trail_pts[i][1]        # the width turns to face the camera (a flat ribbon
+			if cam != null:                           # was a hairline from the side)
+				var face := (b - a).cross(cam.global_position - a)
+				if face.length_squared() > 0.000001:
+					sa = face.normalized()
+			var sb := sa
+			_trail_mesh.surface_set_color(c)
+			_trail_mesh.surface_add_vertex(a - sa * w)
+			_trail_mesh.surface_add_vertex(a + sa * w)
+			_trail_mesh.surface_add_vertex(b + sb * w)
+			_trail_mesh.surface_add_vertex(a - sa * w)
+			_trail_mesh.surface_add_vertex(b + sb * w)
+			_trail_mesh.surface_add_vertex(b - sb * w)
 	_trail_mesh.surface_end()
 
 func _place_shadow(p: Vector3) -> void:

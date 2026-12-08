@@ -247,7 +247,7 @@ func _ready() -> void:
 		b.flow = sp.get("flow", 0.0)
 		var c := {"name": sp.name, "b": b, "input": sp.input, "t": 0.0, "lands": [], "takeoffs": [],
 			"bails": 0, "peak": -INF, "min_y": INF, "max_speed": 0.0, "xs": [], "zs": [], "start": b.global_position,
-			"lane": lane.position, "grounded_at_end": false, "door_hits": 0, "ys": [], "nose0": -b.board.z, "pops": [], "vel_05": Vector3.ZERO}
+			"lane": lane.position, "grounded_at_end": false, "door_hits": 0, "ys": [], "nose0": -b.board.z, "pops": [], "vel_05": Vector3.ZERO, "tbands": {}}
 		b.landed.connect(func(clean, info): c.lands.append({"clean": clean, "info": info, "t": c.t, "pos": b.global_position - lane.position}))
 		b.took_off.connect(func(vert): c.takeoffs.append({"vert": vert, "t": c.t, "pos": b.global_position - lane.position, "v": b.velocity, "hang": b.hang_k}))
 		c.bail_ts = []
@@ -304,6 +304,8 @@ func _physics_process(dt: float) -> void:
 		c.xs.append(b.global_position.x - c.lane.x)
 		c.zs.append(b.global_position.z - c.lane.z)
 		c.ys.append(b.global_position.y - c.lane.y)
+		if not b._trail_pts.is_empty():
+			c.tbands[b.trail_band] = true
 
 ## Local z of a board in its lane.
 ## --skjitter=SEED: nudge every start by up to JIT_M and its speed by up to JIT_M / 2 as a share (a margin audit:
@@ -898,6 +900,24 @@ func _checks_arcs() -> void:
 	check(lr_y[1] - lr_y[0] > SkateTrack.ROLL_H * 0.8, "GROUND LOCK: the ride is WAVY (the board rides up and down the rollers)")
 	var lk_kick := _case("cannon_roll")
 	check(lk_kick.peak - lk_kick.lane.y > 10.0 and lk_kick.b.ground_lock, "GROUND LOCK: a kicker roll-off still flies")
+
+	# --- TRAIL: Riders emission shape, colour = stored energy in bands (T 2026-12-08) ---
+	var tdb: Array = _case("drift_boost").tbands.keys()
+	var tdm: Array = _case("drift_max").tbands.keys()
+	tdb.sort()
+	tdm.sort()
+	var tbo := SkateBoard.new()
+	tbo.grounded = false
+	tbo.air_spin = TAU * 2.0
+	tbo.air_flip = -TAU
+	var te_air := tbo.trail_energy()
+	tbo.flow = SkateBoard.FLOW_MAX
+	var te_full := tbo.trail_energy()
+	tbo.free()
+	print("trail: drift_boost bands %s | drift_max bands %s | 720 + backflip energy %.2f (band %d) | strength %.2f..%.2f" % [str(tdb), str(tdm), te_air, SkateBoard.energy_band(te_air), SkateBoard.trail_strength(0.0), SkateBoard.trail_strength(1.0)])
+	check(tdb.has(3) and not tdb.has(5) and tdm.has(5) and tdm.has(0) and tdm.size() >= 5, "TRAIL: the drift charge climbs the bands (DRIFT BOOST = band 3, MAX = band 5)")
+	check(SkateBoard.energy_band(te_air) == 3 and te_full == 1.0 and SkateBoard.energy_band(te_full) == 5 and SkateBoard.energy_band(0.99) == 4, "TRAIL: trick energy (turns in the air + FLOW) climbs the bands; band 5 only when full")
+	check(SkateBoard.trail_strength(0.0) == SkateBoard.TRAIL_LO and SkateBoard.trail_strength(1.0) == 1.0 and SkateBoard.trail_strength(2.0) == 1.0, "TRAIL: strength is a straight line in energy, capped (Riders shape)")
 
 	# --- pass 6: the charge DASH ---
 	var dc := _case("dash")

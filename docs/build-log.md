@@ -896,6 +896,14 @@ T (2026-12-07): "You failed last night, continue"
 T (2026-12-07): "MP4 demos"
 - 4 demos, 12 s, 1280x720 30 fps H.264 + AAC: START, RAILS, MEGA, BIG PIPE (`build/mp4/`, not committed). Frames checked at 6 s. Recipe in `docs/skate-test.md`.
 
+## Skate: the TRAIL, Riders emission + energy bands (2026-12-08)
+T (2026-12-08): "Adjust the emission and flow of it to be like decomp riders however the color for us will be tied to built up/charged momentum, it will shift in bands to show you storing up drift or trick energy"
+- Riders exhaust ribbon read from the TE source + asm (`GearExhaustTrail`, `EffectBoardRibbon_Task`), shapes only: 2 emitters at the tail corners; a RIDE preset and a TRICK preset (a short set length in the air); strength = a linear map of the air gauge, capped; a fade-in when emission starts; colour from a state hook.
+- Ours: 2 ribbons at the tail corners (+- 0.1 m), 0.45 s on the ground, 0.15 s in the air. Width + alpha = 45 % .. 100 % of stored energy; 0.2 s fade-in. Colour = stored energy in 6 STEPPED bands (slate, cyan, green, yellow, orange, magenta), kept per point: the ribbon shows the charge history as stripes. Energy = the drift charge while drifting (band 3 = DRIFT BOOST, band 5 = MAX), else FLOW + the trick in the air (0.1 per half spin, 0.2 per flip).
+- Found: a flat ribbon is a hairline from the side; the ribbons now face the camera. A falling trail (the CANNON drop) rose into the lens as two pink walls: the air preset is short and the ribbon stops 2.5 m from the camera. Pale bands vanished on the white road: stronger colours.
+- Debug camera `--skview=side` (7 m to the board's side) for trail checks.
+- Tests (+3): drift charge climbs bands 0 .. 3 (boost) and 0 .. 5 (max); 720 + backflip = band 3, band 5 only when full; strength is linear and capped. Skate 172 -> 175. All 10 suites pass.
+
 ## Skate: GROUND LOCK + board TRAIL (2026-12-08)
 T (2026-12-08): "Create a ground lock that stops the small himps from creating tricks and makes them be wavy as you ride across them, and a trail emitting from behind the board"
 - GROUND LOCK (`SkateBoard.LOCK_*`, `ground_lock`): a take-off with no ollie (a fling over a hump, a crest gate, a roll-off) first samples its arc 4 times over 0.5 s x sqrt K. If it never clears the ground by more than 0.35 m x K (1 m on the bean), the board stays down and rides the hump: no air, no trick, a wavy ride. Kickers, copings, ledges, the CANNON and big crest airs still fly. The ollie never asks.
