@@ -21,6 +21,12 @@ const STYLES := {
 	"score_h": {"bands": ["fffbe0", "fff07a", "ffd23a", "f0a020"], "out": "12101a", "out2": "12101a", "shadow": "0a0818"},
 	"dim": {"bands": ["8a84a8", "6a6488", "524c70"], "out": "12101a", "out2": "", "shadow": "0a0818"},
 	"pill": {"bands": ["ffffff", "e8e0ff"], "out": "", "out2": "", "shadow": "2a1060"},
+	# SKATE FEED (docs/riders-gameplay-notes.md): one band set per word kind / rank
+	"sk_spin": {"bands": ["ffffff", "b8f6ff", "5ce0ff", "1ea0d8"], "out": "12101a", "out2": "", "shadow": "0a0818"},
+	"sk_flip": {"bands": ["ffffff", "ffc8f0", "ff7ad8", "d83aa8"], "out": "12101a", "out2": "", "shadow": "0a0818"},
+	"sk_move": {"bands": ["ffffff", "e0d0ff", "b48cff", "7a4cd8"], "out": "12101a", "out2": "", "shadow": "0a0818"},
+	"sk_pop": {"bands": ["ffffff", "d0ffd8", "74f088", "2eb84a"], "out": "12101a", "out2": "", "shadow": "0a0818"},
+	"sk_x": {"bands": ["ffffff", "ffd0f4", "ff5ad8", "c0189a"], "out": "fff6d0", "out2": "12101a", "shadow": "0a0818"},
 }
 
 static var _cache := {}

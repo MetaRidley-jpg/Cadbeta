@@ -929,6 +929,55 @@ func _checks_arcs() -> void:
 	check(tca.get("air_ground_max", -1) == 0 and tca.get("air_line_max", 0) == SkateBoard.LINE_N, "TRAIL: in the air the ground streak is gone and the hairline traces the trick (Riders gameplay)")
 	check(tca.get("ground_pts_max", 0) == SkateBoard.TRAIL_N and tca.get("ground_line_max", -1) == 0, "TRAIL: on the ground the long streak runs and no hairline")
 
+	# --- THE FEED (T 2026-12-08: "Everything except blur ..."; docs/riders-gameplay-notes.md) ---
+	var fdb := SkateBoard.new()
+	var fd := SkateFeed.new()
+	fd.attach(fdb)
+	fdb.grounded = false
+	fdb.lip_popped.emit("PERFECT", 1.0)                  # the real order: the pop grade, then the take-off
+	fdb.took_off.emit(false)
+	fdb.launched.emit()
+	var fd_spin_words := 0
+	for _i in 60:                                       # a 720
+		fdb.air_spin += deg_to_rad(12.0)
+		fd.tick(1.0 / 60.0, fdb)
+		fd_spin_words = maxi(fd_spin_words, fd.words.filter(func(w): return w.kind == "spin").size())
+	var fd_mid_axes := []
+	for _i in 20:                                       # then a backflip, the spin held
+		fdb.air_flip -= deg_to_rad(18.0)
+		fd.tick(1.0 / 60.0, fdb)
+		if _i == 12:
+			fd_mid_axes = fd.axes.map(func(a): return [a.name, a.frozen])
+	var fd_texts: Array = fd.words.map(func(w): return w.text)
+	fdb.caught.emit()                                    # a 5th word: the oldest drops off the top
+	var fd_texts5: Array = fd.words.map(func(w): return w.text)
+	fdb.grounded = true
+	fdb.landed.emit(true, {"air": 3.0, "height": 20.0, "rank": "X", "grade": "PERFECT", "impact": 2.0})
+	var fd_rank := fd.rank_t > 0.0 and fd.rank == "X" and not fd.words.is_empty()
+	for _i in 66:
+		fd.tick(1.0 / 60.0, fdb)
+	var fd_cleared := fd.words.is_empty() and fd.axes.is_empty()
+	fd.bank(1000, 2)
+	fd.tick(0.25, fdb)
+	var fd_half := fd.bank_shown()
+	fd.tick(0.5, fdb)
+	var fd_full := fd.bank_shown()
+	var fd_b1 := fd.show_banner("THE PIN")
+	var fd_b2 := fd.show_banner("THE PIN")
+	for _i in 9:
+		fd.tick(1.0, fdb)
+	var fd_b3 := fd.show_banner("THE PIN")
+	fdb.free()
+	print("feed: words %s -> %s | spin words max %d | mid axes %s | rank %s cleared %s | bank %d / %d | banner %s %s %s" % [str(fd_texts), str(fd_texts5), fd_spin_words, str(fd_mid_axes), fd_rank, fd_cleared, fd_half, fd_full, fd_b1, fd_b2, fd_b3])
+	check(fd_texts == ["PERFECT POP", "LAUNCH", "SPIN 720", "BACKFLIP"], "FEED: one word per trick event, in order (pop grade, LAUNCH, spin, flip)")
+	check(fd_spin_words == 1, "FEED: a spin GROWS in place (one word, never one per 180)")
+	check(fd_texts5.size() == SkateFeed.WORDS_MAX and fd_texts5[0] == "LAUNCH" and fd_texts5[-1] == "CATCH", "FEED: past 4 words the oldest drops off the top")
+	check(fd_mid_axes == [["SPIN", true], ["FLIP", false]], "FEED: axis counters: the spin line FREEZES when it stops, the flip line counts live under it")
+	check(fd_rank and fd_cleared, "FEED: the rank shows at the landing; the words clear 1 s after it")
+	check(fd_half > 300 and fd_half < 700 and fd_full == 1000, "FEED: the combo bank COUNTS UP to the total and never past it")
+	check(fd_b1 and not fd_b2 and fd_b3, "FEED: a banner does not repeat within its cooldown")
+	check(SkateTestScene.puff_on_land(true, {"impact": 1.0, "air": 0.5}) and not SkateTestScene.puff_on_land(true, {"impact": 1.0, "air": 0.1}) and SkateTestScene.puff_on_land(false, {"impact": 5.0, "air": 1.0}), "LANDING PUFF: every clean landing after a real air (+ any hard landing)")
+
 	# --- pass 6: the charge DASH ---
 	var dc := _case("dash")
 	print("dash: max speed %.2f (DASH_HI %.1f)" % [dc.max_speed, SkateBoard.DASH_HI])

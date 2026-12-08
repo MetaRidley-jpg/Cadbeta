@@ -75,6 +75,8 @@ var score := SkateScore.new()
 var _spot := 0
 var _spot_custom := false
 var _combo_lbl: Label
+var feed := SkateFeed.new()                     # THE FEED: words, axes, rank, banner, sign (docs/riders-gameplay-notes.md)
+var _feed_view: FeedView
 var _bal: BalanceBar
 var _keys_was := {}
 var _flow_bar: FlowBar
@@ -140,19 +142,17 @@ func _ready() -> void:
 			_demo_land_t = _demo_t)
 	board.bailed.connect(func(): _popup("BAIL!", Color(1, 0.35, 0.3)))
 	score.attach(board)
-	score.banked.connect(func(pts, _names, mult): _popup("+%d\nX%d COMBO" % [pts, mult], Color(0.45, 1, 0.55)))
+	score.banked.connect(func(pts, _names, mult): feed.bank(pts, mult))
 	score.lost.connect(func(_names): _popup("COMBO LOST", Color(1, 0.35, 0.3)))
-	board.lip_popped.connect(func(g, _q): _popup("%s POP" % g, LIP_COL.get(g, Color.WHITE)))
+	feed.attach(board)                              # the pop grade, LAUNCH, spins, flips, CATCH, grinds = WORDS
 	board.boosted.connect(func(): _popup("GRIND DASH!" if board.grind_dashed else ("BOOST CHAIN X%d!" % (board.boost_chain + 1) if board.boost_chain > 0 else "BOOST!"), Color(0.4, 0.9, 1)))
 	board.dashed.connect(func(c): _popup("DASH!" if c < 1.0 else "MAX DASH!", Color(1, 0.8, 0.3)))
 	board.door_hit.connect(func(): _popup("DOOR SLAM!", Color(1, 0.35, 0.3)))
-	board.launched.connect(func(): _popup("LAUNCH!", Color(0.75, 0.55, 1)))
 	for sg in [board.boosted, board.launched]:
 		sg.connect(func(): _fov_kick = FOV_KICK)
 	board.dashed.connect(func(c): _fov_kick = FOV_KICK * c)
 	board.drift_boosted.connect(func(tier): _fov_kick = FOV_KICK * (0.8 if tier == 1 else 1.2))
 	board.drift_boosted.connect(func(tier): _popup("DRIFT BOOST!" if tier == 1 else "MAX DRIFT BOOST!", Color(0.3, 0.95, 1) if tier == 1 else Color(1, 0.35, 0.9)))
-	board.caught.connect(func(): _popup("CAUGHT!", Color(1, 0.85, 0.3)))
 	score.rush_max.connect(func(): _popup("MAX RUSH!", Color(1, 0.5, 0.8)))
 	board.flow = _start_flow
 	_hook_sound()
@@ -251,6 +251,11 @@ func _build_hud() -> void:
 	_combo_lbl.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_combo_lbl.position.y -= 150
 	add_child(_combo_lbl)
+	_feed_view = FeedView.new()
+	_feed_view.feed = feed
+	_feed_view.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_feed_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_feed_view)
 	_rush_bar = RushBar.new()
 	_rush_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_rush_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -305,6 +310,7 @@ func _physics_process(dt: float) -> void:
 	_input_to_board(dt)
 	board.step(dt)
 	score.tick(dt, board)
+	feed.tick(dt, board)
 	_camera_dir(dt)
 
 ## Landing dust: one reused burst of chunky cubes.
@@ -391,7 +397,7 @@ func _go_spot(i: int) -> void:
 	_spot = i
 	_spot_custom = false
 	_reset()
-	_popup(layout.spots[i].name, Color(0.6, 0.85, 1))
+	feed.show_banner(layout.spots[i].name)
 
 ## Grind balance autopilot (demos + tests): lean against the balance.
 static func balance_input(b: SkateBoard) -> float:
@@ -643,10 +649,11 @@ func _process(dt: float) -> void:
 		state = "FAKIE"
 	var lines := "%d KM/H  %s" % [roundi(board.speed() * 3.6), state]
 	if not board.grounded and not board.grinding and board.bail_t <= 0.0:
-		lines += "\nAIR %.1fS  %.1fM  %d" % [board.air_time, board.air_peak - board._takeoff_y, roundi(absf(rad_to_deg(board.air_spin)))]
+		lines += "\nAIR %.1fS  %.1fM" % [board.air_time, board.air_peak - board._takeoff_y]
 	lines += "\nSCORE %d" % score.score
 	_hud.text = lines
 	_combo_lbl.text = score.live_text(board)
+	_combo_lbl.visible = feed.words.is_empty()       # one trick read-out at a time (phone: no HUD pile-up)
 	_sound_loops()
 	_flow_bar.value = board.flow
 	_rush_bar.value = score.rush
@@ -693,16 +700,19 @@ func _exit_tree() -> void:
 func _on_landed(clean: bool, info: Dictionary) -> void:
 	if OS.get_cmdline_user_args().has("--skdbg"):
 		print("DBG land t %.2f clean %s %s pos %s n %s" % [_demo_t, clean, str(info), board.global_position.snapped(Vector3.ONE * 0.1), board.n.snapped(Vector3.ONE * 0.01)])
-	if info.impact > 4.0:                           # hard landings jolt the camera + kick dust
+	if info.impact > 4.0:                           # hard landings jolt the camera
 		_shake = clampf(info.impact * 0.06, 0.0, 0.9)
+	if puff_on_land(clean, info):                   # LANDING PUFF (Riders gameplay: every landing), size = impact
 		_dust.global_position = board.global_position + Vector3.DOWN * (SkateBoard.RADIUS - 0.05)
 		_dust.amount = clampi(int(info.impact * 2.0), 8, 24)
 		_dust.restart()
-	if not clean or info.air < 0.35:
-		return
-	var s := SkateScore.trick_name(info, wk)
-	var col: Color = RANK_COL.get(info.rank, Color(1, 0.92, 0.35))
-	_popup("%s RANK\n%s  %s\n%.1fS  %.1fM" % [info.rank, s, info.grade, info.air, info.height], col)
+		puffs += 1
+
+var puffs := 0                                   # landing puffs fired (tests)
+
+## A puff on every clean landing after a real air, and on any hard landing.
+static func puff_on_land(clean: bool, info: Dictionary) -> bool:
+	return info.impact > 4.0 or (clean and info.air >= 0.2)
 
 func _popup(text: String, c: Color) -> void:
 	_pop.text = text
@@ -889,3 +899,100 @@ class FlowBar extends Control:
 			draw_rect(Rect2(x0 + i * CW, y0, CW - 4, H), c)
 		var nx := x0 + SkateBoard.BOOST_COST / SkateBoard.FLOW_MAX * CELLS * CW - 3
 		draw_rect(Rect2(nx, y0 - 9, 4, H + 18), Color(1, 1, 1, 0.9))
+
+## THE FEED drawn (SkateFeed has the logic). Lanes, in UI units (1280 tall):
+## WORDS = a staircase, left; AXES = live degree lines, right; RANK + BANK = centre; BANNER = centre
+## top; SIGN = top centre. Words, rank and banner are DfPixText (banded, slanted, cached textures).
+class FeedView extends Control:
+	var feed: SkateFeed
+	const PX := 3.0                     # one texture px = 3 UI units (the 1/3-res world pixel)
+	const WORD_S := 2                   # word font scale (font px -> texture px)
+	const WORD_X := 36.0
+	const WORD_Y := 400.0
+	const WORD_DY := 78.0               # staircase: each word one line lower ...
+	const WORD_DX := 54.0               # ... and this much further right
+	const SLIDE := 420.0                # a new word starts this far right and steps in
+	const RANK_Y := 400.0
+	const AXIS_Y := 420.0
+	const AXIS_DY := 70.0
+	const SIGN_Y := 24.0
+	const SIGN_S := 120.0
+	const STYLE := {"pop": "sk_pop", "move": "sk_move", "spin": "sk_spin", "flip": "sk_flip", "grind": "name"}
+	const RANK_STYLE := {"C": "dim", "B": "rank", "A": "sk_pop", "A+": "sk_pop", "S": "rank_gold", "S+": "rank_gold", "X": "sk_x"}
+
+	func _process(_dt: float) -> void:
+		queue_redraw()
+
+	func _tex_at(tx: Texture2D, p: Vector2, a := 1.0) -> Vector2:
+		var sz := tx.get_size() * PX
+		draw_texture_rect(tx, Rect2(p, sz), false, Color(1, 1, 1, a))
+		return sz
+
+	func _draw() -> void:
+		if feed == null:
+			return
+		var f := DfPix.font()
+		var fs := DfPix.size(54)
+		# WORDS: the staircase. A new word steps in from the right (4 hard steps) behind stepped speed bars.
+		for i in feed.words.size():
+			var w: Dictionary = feed.words[i]
+			var k := clampf(w.age / SkateFeed.WORD_IN, 0.0, 1.0)
+			var step := floorf(k * 4.0) / 4.0             # 4 hard steps, no smooth slide
+			var p := Vector2(WORD_X + i * WORD_DX + (1.0 - step) * SLIDE, WORD_Y + i * WORD_DY)
+			var sz := _tex_at(DfPixText.tex(w.text, WORD_S, STYLE.get(w.kind, "name")), p)
+			if w.age < SkateFeed.WORD_IN * 2.0:           # speed bars trail to the right, then cut off
+				var c: Color = w.col
+				for j in 3:
+					var bl: float = [150.0, 100.0, 60.0][j] * (1.0 - step * 0.5)
+					draw_rect(Rect2(p.x + sz.x + 12.0, p.y + sz.y * (0.25 + j * 0.22), bl, 9.0), Color(c.r, c.g, c.b, [0.9, 0.6, 0.35][j]))
+		# AXES: one line per axis, live = bright, frozen = white.
+		for i in feed.axes.size():
+			var ax: Dictionary = feed.axes[i]
+			var t := "%s %d" % [ax.name, roundi(ax.deg)]
+			var col := Color(1, 1, 1, 0.9) if ax.frozen else (SkateFeed.COL_SPIN if ax.name == "SPIN" else SkateFeed.COL_FLIP)
+			var tw := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			var ap := Vector2(size.x - 60.0 - tw, AXIS_Y + i * AXIS_DY)
+			draw_rect(Rect2(ap.x - 15.0, ap.y - fs * 0.8, tw + 30.0, fs * 1.05), Color(0, 0, 0, 0.45))
+			draw_string(f, ap, t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+		# RANK: "RANK" + the big letter + the trick line; the BANK count-up under it.
+		var ry := RANK_Y
+		if feed.rank_t > 0.0:
+			var a := 1.0 if feed.rank_t > 0.3 else 0.5     # 2 hard steps out, no fade ramp
+			var lt := DfPixText.tex(feed.rank, 6, RANK_STYLE.get(feed.rank, "name"))
+			var lsz := lt.get_size() * PX
+			var rw := f.get_string_size("RANK", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			var x0 := size.x * 0.5 - (lsz.x + rw + 24.0) * 0.5
+			draw_string(f, Vector2(x0, ry + lsz.y * 0.55), "RANK", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.85 * a))
+			_tex_at(lt, Vector2(x0 + rw + 24.0, ry), a)
+			ry += lsz.y + 12.0
+			var lw := f.get_string_size(feed.rank_line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			draw_string(f, Vector2(size.x * 0.5 - lw * 0.5, ry + fs * 0.8), feed.rank_line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.85 * a))
+			ry += fs * 1.2
+		else:
+			ry += 180.0
+		if feed.bank_t >= 0.0:
+			var bt := DfPixText.tex("+%d" % feed.bank_shown(), 3, "score")
+			var bsz := bt.get_size() * PX
+			_tex_at(bt, Vector2(size.x * 0.5 - bsz.x * 0.5, ry))
+			var mt := "X%d COMBO" % feed.bank_mult
+			var mw := f.get_string_size(mt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			draw_string(f, Vector2(size.x * 0.5 - mw * 0.5, ry + bsz.y + fs), mt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.45, 1, 0.55))
+		# BANNER: a section / spot name, big, centre top.
+		if feed.banner_t > 0.0:
+			var bn := DfPixText.tex(feed.banner, 4, "title")
+			var bns := bn.get_size() * PX
+			_tex_at(bn, Vector2(size.x * 0.5 - bns.x * 0.5, 270.0), 1.0 if feed.banner_t > 0.3 else 0.5)
+		# SIGN: a turn warning, top centre. A black plate, a yellow rim, 2 stepped chevrons; blinks in 2 hard steps.
+		if feed.sign_dir != 0 and int(Time.get_ticks_msec() / 160) % 3 != 2:
+			var c0 := Vector2(size.x * 0.5 - SIGN_S * 0.5, SIGN_Y)
+			draw_rect(Rect2(c0, Vector2(SIGN_S, SIGN_S)), Color(1, 0.85, 0.15))
+			draw_rect(Rect2(c0 + Vector2(9, 9), Vector2(SIGN_S - 18, SIGN_S - 18)), Color(0.07, 0.06, 0.1))
+			for j in 2:
+				_chevron(c0 + Vector2(SIGN_S * (0.38 + j * 0.26), SIGN_S * 0.5), feed.sign_dir)
+
+	## One chevron of square blocks pointing left (-1) or right (+1).
+	func _chevron(c: Vector2, dir: int) -> void:
+		const B := 12.0
+		for r in range(-3, 4):
+			var x := c.x - dir * (3 - absi(r)) * B * 0.7
+			draw_rect(Rect2(x - B * 0.5, c.y + r * B - B * 0.5, B, B), Color(1, 0.85, 0.15))
