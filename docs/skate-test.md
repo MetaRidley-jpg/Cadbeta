@@ -231,6 +231,13 @@ T (2026-12-07): "Higher and wider more exaggerated" + "It should be a big gap yo
 - **Measured (tests):** a pop at 15 / 30 / 36 m/s peaks 25.6 m and lands on the deck clean. No pop at 15 / 22 m/s peaks 3.0-3.4 m, under the deck. The 18 m ledge drop at 28 m/s lands clean on the road past the dent (`deck_drop` case).
 - Demo `--skdemo=deck`: LAUNCH! + DOUBLE BACKFLIP = X RANK PERFECT, 2.8 s, 22.6 m; then a late pop off the ledge + FRONTFLIP.
 
+## GROUND LOCK + TRAIL (2026-12-08)
+T (2026-12-08): "Create a ground lock that stops the small himps from creating tricks and makes them be wavy as you ride across them, and a trail emitting from behind the board"
+- **GROUND LOCK** (`SkateBoard._small_hop`, `_lock_hold`, `_lock_snap`; knobs `LOCK_T` 0.5 s, `LOCK_SAMPLES` 4, `LOCK_H` 0.35 m, `LOCK_SNAP` 0.5 m; `ground_lock` on by default). Only a take-off with NO ollie asks: a fling (convex floor), a crest gate, a roll-off past the snap. It samples the free arc (the kick included) at 4 points over `LOCK_T` x sqrt K. A ray at each point looks for ground within `LOCK_H` x K under the board. Ground meets the arc, or the arc stays low all the way = a small hop: the board keeps its speed along the floor and stays down (the deck follows the hump: wavy). Any point clears by more = a real air. Walls (n.y < `VERT_NY`) never lock.
+- Shape check: a kicker throws vy x `KICK_VY_K`, so its arc clears fast: it flies. A ledge drop clears the ground below at once: it flies. A roller crest at 31 m/s (gate lift 2 m/s) stays within 1 m of the falling roller: ridden.
+- **TRAIL** (`SkateBoard._trail_*`, `TRAIL_N` 27, `TRAIL_W` 0.3 m, `TRAIL_MIN_V` 4 m/s x sqrt K): an ImmediateMesh ribbon, rebuilt each frame from one point per physics tick at the deck tail, flat to the deck. 3 stepped bands, no gradient. Colour = state (cruise cyan, dash magenta, drift tier, grind orange). `trail_on` turns it off.
+- Tests (+3): see the build log. The lock-off twin lane was dropped (a knife edge, and it moved the quarter-pipe twin).
+
 ## Trick system study + TRICK WIND-UP (2026-12-08)
 T (2026-12-08): "Tricks need to start slower and get faster again look at riders were studying the system as a whole not bits"
 T (2026-12-08, before): "Make it better and faster and demo more extreme things test make it fun"
@@ -317,7 +324,7 @@ The layout below is the 1x layout. The game builds it at K = 2 (pass 6): multipl
 CSG shapes with collision; each ramp = a 2D side profile pushed out sideways (`_ramp`, `_kicker`, `_quarter`).
 Start (0, 0, 0) facing north (-Z). Kicker (z -20), small kicker (x 12, z -60), GAP (x -14: launch ramp 1.6 m, 4 m gap, landing deck + down ramp), BANK / funbox (x -35), HALF PIPE (x 30, runs along X), quarter pipes at both ends (z -110, z +20). Quarter pipes: radius 3.4 m, 86 deg at the top.
 
-## Tests: `bash tools/run_tests.sh skate` (169 checks, ~12 s, in the CI gate)
+## Tests: `bash tools/run_tests.sh skate` (172 checks, ~12 s, in the CI gate)
 Track pass adds (track lanes each on their own physics layer): HIGH ROAD reached + stays on the road; LOW ROAD passes DOOR 2 riding with the spin; the hub = DOOR SLAM; the pad crests the SKY DECK; no hops on any track ride without ollies; RUSH makes later 180s faster; CATCH saves a 90-degree landing, a 0.35 s early tap does not; a bail keeps half the RUSH. Jitter audit: 8 seeds, 121 / 121 each (before the no-hop check).
 Pass 6 adds: a full charge dashes to DASH_HI; a brake tap does not dash; the dash at k=2 is x1.41; SCALE TWINS (flat ollie, kicker, quarter pipe at k=2): height x2 and air x1.41 (+-12 %), clean landing. Jitter audit: 8 seeds, 108 / 108 each.
 Pass 5 adds: a soft brake in the air does not fast fall; a full-rail grind exit lands rank A or better. Margin audit: `godot --headless --path . res://tests/skate_test.tscn -- --fresh --skjitter=SEED`.

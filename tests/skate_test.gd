@@ -183,6 +183,11 @@ func _ready() -> void:
 			"input": func(_t, b): return _cannon_in(b, true)},
 		{"name": "cannon_roll", "track": [["pin", 0.04, 1.0]], "speed": 26.0, "auto": true, "origin": true,
 			"input": func(_t, b): return _cannon_in(b, false)},
+		# GROUND LOCK (T 2026-12-08: "stops the small humps from creating tricks ... wavy"): the rollers just
+		# over the crest gate: ridden (wavy). lock_n > 0 = the lock held a take-off down. (A lock-off twin
+		# lane sat on a knife edge at 31 m/s and its extra bodies moved the quarter-pipe twin result.)
+		{"name": "lock_rollers", "track": [["pin", 0.6, 1.0], ["main", SkateTrack.PIN_U[1], -0.6]], "speed": 31.0, "auto": true, "origin": true,
+			"input": func(_t, b): return _pin_in(b, 0.0)},
 	]
 	var park_n := specs.filter(func(x): return not x.get("origin", false)).size()
 	var gi := 0
@@ -204,6 +209,7 @@ func _ready() -> void:
 		var b := SkateBoard.new()
 		b.set_world_scale(kk)
 		b.auto_accel = sp.get("auto", false)
+		b.ground_lock = sp.get("lock", true)
 		if on_track:
 			var rt := SkateTrack.route(sp.track)
 			b.set_meta("route", rt)
@@ -880,6 +886,19 @@ func _checks_arcs() -> void:
 	check(not cp_land.is_empty() and cp_land.pos.z < SkateTrack.PIPE_Z[0] and cp_land.pos.z > SkateTrack.PIPE_Z[1] - 20.0, "THE CANNON: the arc drops you into THE PIPE")
 	check(crc.launches.is_empty() and crc.peak < cpc.peak - 10.0 and crc.bails == 0, "THE CANNON: no pop = a plain kicker air (10 m+ lower), no launch")
 
+	var lrc := _case("lock_rollers")
+	var in_roll := func(x): return x.pos.z > SkateTrack.ROLL_Z[0] and x.pos.z < SkateTrack.ROLL_Z[1]
+	var lr_air: Array = lrc.takeoffs.filter(in_roll)
+	var lr_y := [INF, -INF]
+	for i in lrc.zs.size():
+		if lrc.zs[i] > SkateTrack.ROLL_Z[0] and lrc.zs[i] < SkateTrack.ROLL_Z[1] and lrc.xs[i] > SkateTrack.PIN_X + SkateTrack.PIN_R:
+			lr_y = [minf(lr_y[0], lrc.ys[i]), maxf(lr_y[1], lrc.ys[i])]
+	print("lock_rollers: airs %d | lock ticks %d | ride y %.2f..%.2f | bails %d" % [lr_air.size(), lrc.b.lock_n, lr_y[0], lr_y[1], lrc.bails])
+	check(lr_air.is_empty() and lrc.b.lock_n > 0 and lrc.bails == 0, "GROUND LOCK: small crest hops are ridden (no air, no trick)")
+	check(lr_y[1] - lr_y[0] > SkateTrack.ROLL_H * 0.8, "GROUND LOCK: the ride is WAVY (the board rides up and down the rollers)")
+	var lk_kick := _case("cannon_roll")
+	check(lk_kick.peak - lk_kick.lane.y > 10.0 and lk_kick.b.ground_lock, "GROUND LOCK: a kicker roll-off still flies")
+
 	# --- pass 6: the charge DASH ---
 	var dc := _case("dash")
 	print("dash: max speed %.2f (DASH_HI %.1f)" % [dc.max_speed, SkateBoard.DASH_HI])
@@ -902,7 +921,7 @@ func _checks_arcs() -> void:
 		var h2: float = c2.peak - c2.start.y
 		var a1: float = l1.info.air if not l1.is_empty() else 0.0
 		var a2: float = l2.info.air if not l2.is_empty() else 0.0
-		print("twin %s: height %.2f -> %.2f (x%.2f)  air %.2f -> %.2f (x%.2f)  clean %s" % [pair[0], h1, h2, h2 / maxf(h1, 0.01), a1, a2, a2 / maxf(a1, 0.01), str(l2.get("clean", false))])
+		print("twin %s: height %.2f -> %.2f (x%.2f)  air %.2f -> %.2f (x%.2f)  clean %s  lock %d / %d" % [pair[0], h1, h2, h2 / maxf(h1, 0.01), a1, a2, a2 / maxf(a1, 0.01), str(l2.get("clean", false)), c1.b.lock_n, c2.b.lock_n])
 		check(h2 / maxf(h1, 0.01) > 1.75 and h2 / maxf(h1, 0.01) < 2.25, "scale twin %s: height x2 (+-12 %%)" % pair[0])
 		check(a2 / maxf(a1, 0.01) > 1.25 and a2 / maxf(a1, 0.01) < 1.58, "scale twin %s: air time x1.41 (+-12 %%)" % pair[0])
 		check(not l2.is_empty() and l2.clean and c2.bails == 0, "scale twin %s: lands clean" % pair[0])

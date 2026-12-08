@@ -896,6 +896,14 @@ T (2026-12-07): "You failed last night, continue"
 T (2026-12-07): "MP4 demos"
 - 4 demos, 12 s, 1280x720 30 fps H.264 + AAC: START, RAILS, MEGA, BIG PIPE (`build/mp4/`, not committed). Frames checked at 6 s. Recipe in `docs/skate-test.md`.
 
+## Skate: GROUND LOCK + board TRAIL (2026-12-08)
+T (2026-12-08): "Create a ground lock that stops the small himps from creating tricks and makes them be wavy as you ride across them, and a trail emitting from behind the board"
+- GROUND LOCK (`SkateBoard.LOCK_*`, `ground_lock`): a take-off with no ollie (a fling over a hump, a crest gate, a roll-off) first samples its arc 4 times over 0.5 s x sqrt K. If it never clears the ground by more than 0.35 m x K (1 m on the bean), the board stays down and rides the hump: no air, no trick, a wavy ride. Kickers, copings, ledges, the CANNON and big crest airs still fly. The ollie never asks.
+- Why height, not time: a 0.5 m roller hop lasted 1 s (the roller falls away under it). A time rule let it through.
+- TRAIL: a flat ribbon from the deck tail, 27 ticks (0.45 s), 3 stepped bands (width 1 / 0.66 / 0.33, alpha 0.9 / 0.6 / 0.3; no smooth fade). Colour = state: cruise cyan, dash magenta, drift tier, grind orange. Cleared on a bail, a reset or a jump of 4 m x K.
+- Tests (+3): crest hops at 31 m/s are ridden (lock held 6 ticks, no air), the ride is wavy (y 0.4 .. 1.6 m), a kicker roll-off still flies. Skate 169 -> 172. All 10 suites pass; jitter 8 / 8.
+- Found: a lock-OFF twin lane (31 m/s) sat on a knife edge, and its extra bodies moved the 1x quarter-pipe twin result on seed 2 (solver order). The lane was dropped. The quarter-pipe air-time twin check is fragile to the lane count.
+
 ## Skate: the Riders trick system (whole) + TRICK WIND-UP, THE CANNON, faster cruise (2026-12-08)
 T (2026-12-08): "Tricks need to start slower and get faster again look at riders were studying the system as a whole not bits"
 T (2026-12-08, before): "Make it better and faster and demo more extreme things test make it fun"

@@ -97,6 +97,20 @@ const CATCH_FLOW := 10.0        # a save costs this much FLOW
 const DOOR_BAIL := 6.0          # x sk: a revolving-door wing hit harder than this (m/s, into it) = bail           # (one button brakes AND launches: braking costs speed, the dash pays it back)
 const FAST_FALL_IN := 0.7       # pass 5: ... only past this much brake (a carve with a little down
                                 # on the phone stick must not cut the air short)
+# GROUND LOCK (T 2026-12-08: "a ground lock that stops the small humps from creating tricks and
+# makes them be wavy as you ride across them"): a take-off with no ollie (a fling over a hump, a
+# crest, a roll-off) first samples its arc LOCK_T x sqrt K ahead. If it never clears the ground by
+# more than LOCK_H x K, it is a small hop: stay down and ride the hump. Kickers, copings, ledges
+# and big crests still fly. Pops (the ollie) never ask.
+const LOCK_T := 0.5             # the arc is sampled this far ahead (s, x sqrt K)
+const LOCK_SAMPLES := 4
+const LOCK_H := 0.35            # a free air lower than this over the ground (m, x K) is ridden
+const LOCK_SNAP := 0.5          # a roll-off is held only if the ground is this close below (m, x sqrt K)
+# TRAIL (T 2026-12-08: "a trail emitting from behind the board"): a flat ribbon from the tail,
+# 3 stepped bands (width + colour), coloured by state: cruise / boost / drift tier / grind.
+const TRAIL_N := 27             # points (physics ticks): 0.45 s at 60 Hz
+const TRAIL_W := 0.3            # ribbon width at the tail (m)
+const TRAIL_MIN_V := 4.0        # no trail under this speed (m/s)
 const KICK_VY_K := 1.35         # off a kicker lip: vertical speed x this (exaggerated)
 const KICK_VY_MIN := 1.5        # ... only when leaving upward faster than this (m/s)
 const VERT_VY_K := 1.3          # vert air: vertical speed x this (exaggerated)
@@ -274,6 +288,13 @@ var _catch_t := 0.0
 var _catch_lock := 0.0
 var _wobble := 0.0
 var _shadow: MeshInstance3D
+var ground_lock := true         # GROUND LOCK on (a knob; tests switch it per case)
+var lock_n := 0                 # ticks the lock held the board down (tests, debug)
+var trail_on := true
+var _trail: MeshInstance3D
+var _trail_mesh: ImmediateMesh
+var _trail_pts: Array = []      # [pos, side] newest first
+var _trail_col := Color(0.3, 0.95, 1.0)
 var last_grade := ""
 var pumping := false             # this tick added pump speed (HUD)
 var rails: Array = []           # grind lines, WORLD coords: {"name", "kind", "pts": PackedVector3Array}
@@ -339,6 +360,7 @@ func place(pos: Vector3, facing: Vector3, speed := 0.0) -> void:
 	flipping = false
 	_flip_dir = 0.0
 	_flip_block = true                      # a stick held at a spawn never flips
+	_trail_pts.clear()
 	_no_snap = 0.0
 	_takeoff_y = pos.y
 	air_peak = pos.y
@@ -426,6 +448,7 @@ func _process(_dt: float) -> void:
 	var p := render_pos()
 	_visual.global_transform = Transform3D(_vis_prev_basis.slerp(_vis_basis, f).orthonormalized(), p)
 	_place_shadow(p)
+	_trail_draw(p)
 
 # ------------------------------------------------------------------ ground
 func _ground(dt: float) -> void:
@@ -990,7 +1013,7 @@ func _move(dt: float) -> void:
 		if is_on_floor():
 			var fn := _floor_n()
 			_seam_guard(pre_v, fn)
-			if _flung(fn, pre_v, dt) or _crest(pre_v):
+			if (_flung(fn, pre_v, dt) or _crest(pre_v)) and not _lock_hold(fn):
 				_take_off()                       # keep the old normal: a coping fling = vert air
 				if not vert_air:
 					_coyote = COYOTE
@@ -998,6 +1021,8 @@ func _move(dt: float) -> void:
 				_lip_release()
 			else:
 				n = fn
+		elif _lock_snap():
+			pass                                  # GROUND LOCK: a small drop under a hump crest
 		else:
 			_take_off()                           # rolled off a lip: a late pop is still allowed
 			if not vert_air:
@@ -1027,6 +1052,56 @@ func _seam_guard(pre_v: Vector3, fn: Vector3) -> void:
 		return
 	velocity = pre_t
 	seam_saves += 1
+
+## GROUND LOCK: would this free air be a small hop? Project the arc LOCK_AIR x sqrt K ahead (the
+## kick included); ground under that point (within LOCK_GAP) = yes. Never on a wall (vert air).
+func _small_hop(fn: Vector3) -> bool:
+	if not ground_lock or bail_t > 0.0 or fn.y < VERT_NY or n.y < VERT_NY:
+		return false
+	var vy := velocity.y
+	if vy > KICK_VY_MIN * sk:
+		vy *= KICK_VY_K
+	var vh := Vector3(velocity.x, 0.0, velocity.z)
+	var hmax := LOCK_H * wk
+	var space := get_world_3d().direct_space_state
+	for k in range(1, LOCK_SAMPLES + 1):
+		var t := LOCK_T * sk * k / LOCK_SAMPLES
+		var p := global_position + vh * t + Vector3.UP * (vy * t - 0.5 * G * t * t)
+		var top := Vector3(p.x, maxf(global_position.y, p.y) + 0.5, p.z)
+		var q := PhysicsRayQueryParameters3D.create(top, p - Vector3.UP * (RADIUS + hmax))
+		q.collision_mask = collision_mask
+		q.exclude = [get_rid()]
+		var hit := space.intersect_ray(q)
+		if hit.is_empty():
+			return false                          # over the line: it clears the ground by more than LOCK_H
+		if (hit.position as Vector3).y > p.y - RADIUS:
+			return true                           # the ground meets the arc: a hop
+	return true                                   # a low glide all the way: ride it
+
+## GROUND LOCK on a fling / crest: stay down, keep the speed along the floor (it rides the hump).
+func _lock_hold(fn: Vector3) -> bool:
+	if not _small_hop(fn):
+		return false
+	velocity -= fn * velocity.dot(fn)
+	lock_n += 1
+	return true
+
+## GROUND LOCK on a roll-off: the snap missed, but the ground is just below = put the board on it.
+func _lock_snap() -> bool:
+	if not _small_hop(n):
+		return false
+	var q := PhysicsRayQueryParameters3D.create(global_position, global_position - Vector3.UP * (RADIUS + LOCK_SNAP * sk))
+	q.collision_mask = collision_mask
+	q.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty() or (hit.normal as Vector3).y < VERT_NY:
+		return false
+	var hn: Vector3 = hit.normal
+	global_position = (hit.position as Vector3) + hn * RADIUS
+	velocity -= hn * velocity.dot(hn)
+	n = hn
+	lock_n += 1
+	return true
 
 ## The surface turns away under us (convex) faster than gravity can hold us on it.
 ## THE CRESTS: over a crest zone faster than its v_min = an air (speed = air: vy grows with the
@@ -1208,6 +1283,18 @@ func _build_visual() -> void:
 	_sparks.initial_velocity_max = 4.0
 	_sparks.gravity = Vector3.DOWN * 12.0
 	add_child(_sparks)
+	_trail_mesh = ImmediateMesh.new()              # TRAIL: rebuilt each frame (27 points)
+	_trail = MeshInstance3D.new()
+	_trail.mesh = _trail_mesh
+	_trail.top_level = true
+	_trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var tm := StandardMaterial3D.new()
+	tm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	tm.vertex_color_use_as_albedo = true
+	tm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	tm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_trail.material_override = tm
+	add_child(_trail)
 	var deck := MeshInstance3D.new()
 	var dm := BoxMesh.new()
 	dm.size = Vector3(0.26, 0.05, 0.86)
@@ -1262,10 +1349,64 @@ func _tick_visual(dt: float) -> void:
 		if _spark_mat:
 			_spark_mat.albedo_color = Color(1, 0.75, 0.25) if grinding else ([Color(0.9, 0.92, 1), Color(0.3, 0.95, 1), Color(1, 0.35, 0.9)][drift_tier])
 		_sparks.global_position = global_position - Vector3.UP * RADIUS
+	_trail_sample()
 	if bail_t <= 0.0:
 		_body_pivot.basis = Basis(Vector3.FORWARD, tilt).scaled(Vector3(1.0 / sqrt(s), s, 1.0 / sqrt(s)))
 	else:
 		_body_pivot.basis = _body_pivot.basis.orthonormalized()
+
+## TRAIL: one point per tick at the tail of the deck (flat to the deck), newest first. A jump in
+## position (reset, spawn) or a bail clears it. Colour = state.
+func _trail_tail(pos: Vector3, b: Basis) -> Vector3:
+	return pos + b.y * (-RADIUS + 0.1) + b.z * 0.43
+
+func _trail_sample() -> void:
+	if _trail == null:
+		return
+	if not trail_on or bail_t > 0.0 or velocity.length() < TRAIL_MIN_V * sk:
+		_trail_pts.clear()
+		return
+	var tp := _trail_tail(global_position, _vis_basis)
+	if not _trail_pts.is_empty() and (tp - (_trail_pts[0][0] as Vector3)).length() > 4.0 * wk:
+		_trail_pts.clear()                        # a teleport: no ribbon across the map
+	_trail_pts.push_front([tp, _vis_basis.x.normalized()])
+	if _trail_pts.size() > TRAIL_N:
+		_trail_pts.pop_back()
+	if grinding:
+		_trail_col = Color(1.0, 0.7, 0.25)
+	elif boost_t > 0.0:
+		_trail_col = Color(1.0, 0.35, 0.85)
+	elif drifting and drift_tier > 0:
+		_trail_col = [Color(0.9, 0.92, 1), Color(0.3, 0.95, 1), Color(1, 0.35, 0.9)][drift_tier].lerp(Color(1, 1, 0.5), 0.3)
+	else:
+		_trail_col = Color(0.3, 0.95, 1.0)
+
+## 3 stepped bands, no smooth fade (T: chunky bands): width 1 / 0.66 / 0.33, alpha 0.9 / 0.6 / 0.3.
+func _trail_draw(p: Vector3) -> void:
+	if _trail_mesh == null:
+		return
+	_trail_mesh.clear_surfaces()
+	var m := _trail_pts.size()
+	if m < 3:
+		return
+	var head := _trail_tail(p, _visual.global_transform.basis)
+	_trail_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in m - 1:
+		var band := mini(2, i * 3 / (TRAIL_N - 1))
+		var w := TRAIL_W * (1.0 - band / 3.0) * 0.5
+		var c := Color(_trail_col.r, _trail_col.g, _trail_col.b, 0.9 - band * 0.3)
+		var a: Vector3 = head if i == 0 else _trail_pts[i][0]
+		var b: Vector3 = _trail_pts[i + 1][0]
+		var sa: Vector3 = _trail_pts[i][1]
+		var sb: Vector3 = _trail_pts[i + 1][1]
+		_trail_mesh.surface_set_color(c)
+		_trail_mesh.surface_add_vertex(a - sa * w)
+		_trail_mesh.surface_add_vertex(a + sa * w)
+		_trail_mesh.surface_add_vertex(b + sb * w)
+		_trail_mesh.surface_add_vertex(a - sa * w)
+		_trail_mesh.surface_add_vertex(b + sb * w)
+		_trail_mesh.surface_add_vertex(b - sb * w)
+	_trail_mesh.surface_end()
 
 func _place_shadow(p: Vector3) -> void:
 	var space := get_world_3d().direct_space_state
