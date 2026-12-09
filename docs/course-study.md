@@ -33,7 +33,7 @@ Rule (T): "do not copy code only study and apply I want it to be my own game". S
 | P7 | A TECHNICAL BLOCK of tight corners | C (+ B wiggles, F wiggles) | 4 right angles in a row, open radius (a flow test, not a brake test). |
 | rhythm | an air every ~10-15 s; 1 tunnel a lap (A, B, C); a trick ramp in the first ~5 s; laps 41-57 s | all | trick spots ~300-400 m apart at cruise; 1 calm tube; 1 early kit |
 
-## THE CIRCUIT (built)
+## THE CIRCUIT (built; REPLACED by THE LANDFORM below)
 `SkateCircuit` (`scripts/skate/skate_circuit.gd`, extends `SkateTrack`: it reuses the road sweep, kerbs, materials, cubes). Open it: `--skcircuit`, `?skate&circuit` on the web, key T (park > bean > circuit), demo `--skdemo=circuit` (one lap on AUTO), `--skcircuit --skview=top` (the whole map from above).
 
 - **PLAN** = a turtle: straights, arcs (radius + degrees), "straight until x / z", heights at piece ends (smoothstep), named MARKS. 1 m points. The lap is ONE open polyline: it starts on the ground UNDER THE LEDGE and ends at THE LEDGE, so the whole road is one slab (no seams).
@@ -52,7 +52,7 @@ Rule (T): "do not copy code only study and apply I want it to be my own game". S
 - Bit arcs: 5 (START, PLAZA, THE S, THE TUBE, SOUTH RUN). Section banners: 6.
 - Autopilot: `SkateCircuit.steer_seq` keeps a PROGRESS index (the bridge sits over START: a whole-route search grabbed the road 12 m away) and never looks across the ledge jump (it aimed back under the ledge and swerved off the lip).
 
-## ENHANCE: more to do (2026-12-09)
+## ENHANCE: more to do (2026-12-09; REPLACED by THE LANDFORM below)
 T (2026-12-09): "Enhance the course" (picked: "More to do")
 - Audit of the demo lap first: 4 airs in 58 s; from the plaza air to THE KICK (~17 s) and on the way back to START (~13 s) there was nothing to do. The study's rhythm: an air every ~10-15 s.
 - **S RAIL** (`RAILS`): a curved rail on the left of THE S (S +6 .. +92 m). Ollie onto it after the plaza air: a ~66 m grind at rail speed. `S_OUT` 70 m of straight after THE S: the rail exit at 34 m/s flies ~50 m (with 0 m it landed in the first block corner).
@@ -62,10 +62,21 @@ T (2026-12-09): "Enhance the course" (picked: "More to do")
 - The demo lap uses all of it: the S RAIL grind, both pipe walls, and a boost over THE HUMP on lap 2.
 - Tests: SHARED circuit lanes (`"share"`: a 2nd board on an earlier lane's map and physics layer, on a far part of the lap; the 32 layers were nearly full). S RAIL grind 50 m+; a pipe-wall air, back on the road; THE HUMP ridden at cruise, one clean air on a boost, a small air at the boost cap; the hump crest holds the road at CHAIN_MAX.
 
+## THE LANDFORM: the circuit rebuilt on a solid (2026-12-09)
+T (2026-12-09): "I think elevation changes is what's bothering me we need way more. Structure the stage cut out of a cut and oval put together instead and then use that elevated cut shape as a guide for the stage design following riders rules as well. I think this is a good scheme" (picked: "3D landform"; map: "Integegrate/slash" = rebuild THE CIRCUIT)
+- **The shape**: ONE solid = a CUBE (THE BLOCK, `CUBE_C` / `CUBE_HALF`, a 24 m roof, faces `CUBE_RUN` 10 m) fused with an OVAL DOME (`DOME_C` / `DOME_R`, `DOME_H` 32 m). land = max(cube, dome). The road is CARVED into it.
+- **The carve** (`SkateCircuit.land()`, a 2 m heightmap, ~0.2 s): per road piece, a CUT where the land is higher (a curved foot `CUT_A`, then slope `CUT_K` 1.6) and a FILL where the land is a little lower (`FILL_K` 1, up to `FILL_MAX` 8 m; higher = a bridge with pillars). The lower road wins where two cuts meet. Collision = `HeightMapShape3D`.
+- **The lap** (2114 m, 67.8 s at cruise, a figure 8): THE DROP (22 m off the dome's edge) > THE BLOCKS > THE KICK > THE RISE (a 6 m crest) > THE TRENCH (a sunken half-pipe at -4 m, cut through the dome, walls + TRENCH RAIL) > START > THE CLIMB (a cut up the cube, 0 > 24 m, CLIMB RAIL) > THE PLAZA (on the roof: kickers + 2 rails) > THE HAIRPIN > THE ROOF (crosses the top of THE CLIMB at grade) > THE SADDLE (24 > 18 m, a bridge 22 m over THE TRENCH) > THE DOME (31 m, DOME RAIL over the top) > THE LEDGE.
+- **Elevation**: height -4 .. 31 m (was 0 .. 12). Climb a lap 47 m (was 13). 6 height legs + THE DROP. Deepest cut 27.6 m.
+- **Riders rules kept**: every crest holds v2/R < g at CHAIN_MAX (worst 15.1 vs 16); roads that overlap are level (THE ROOF over THE CLIMB) or 12 m+ apart (THE SADDLE over THE TRENCH); 120 m straight after each kicker; ONE signed turn (THE HAIRPIN); the ledge drop comes right after the highest point.
+- **Cut**: THE S + S RAIL, THE TUBE, THE BRIDGE, SOUTH PIPE + SOUTH RAIL, THE HUMP. Their kit moved: the pipe walls -> THE TRENCH, the boost-only crest -> THE RISE (+ a gate on THE DOME), the long rail -> DOME RAIL.
+- **Found while building**: a 32 cm step where THE ROOF crossed a climb that still rose (the climb's flat top now runs to x 25); a pipe-wall air landed behind the wall in a gap (the land behind the walls is filled to the wall top); the autopilot weave steered off the saddle bridge (it now checks height).
+
 ## Knobs
-`PLAN` (the shape), `S_OUT` 70, `SOUTH_WALL`, `HUMP_*`, `PLAZA_W` 44, `LEDGE_H` 12, `TUBE_L` 100, `TUBE_H` 9, `DROP_VY` 14, `DROP_H` [26, 30], `C_KICKERS`, `RAILS`, `C_SPOTS`, `C_ARCS`, `C_SECTIONS`.
+`PLAN` (the shape), `CUBE_*`, `DOME_*` (the solid), `CUT_K` 1.6, `CUT_A`, `FILL_K` 1, `FILL_MAX` 8 (the carve), `ROOF_H` 24, `LEDGE_H` 22, `SADDLE_Y` 18, `DOME_Y` 31, `RISE_H` 6, `TRENCH_Y` -4, `CLIMB_L` 175, `DROP_VY` 14, `DROP_H` [26, 30], `C_KICKERS`, `RAILS`, `TRENCH_WALL`, `CRESTS` + `CREST_FLY` 36 / `CREST_VY` 2 / `CREST_VY_MAX` 8, `C_SPOTS`, `C_ARCS`, `C_SECTIONS`.
 
 ## Tests (skate suite)
 - The plan closes (THE LEDGE ends 12 m over the road start). A lap is 40-70 s at cruise. Every crest holds at CHAIN_MAX (v2/R 9.2 < g 16). THE CLIMB is 17 m+ clear of roads below. ONE hard turn a lap (THE HAIRPIN). No spot in a kicker.
 - Rides on AUTO, no bail, on the road: THE BLOCKS, THE HAIRPIN, START under THE BRIDGE (no hop), THE LEDGE rolled off (clean, 1.6 s), THE LEDGE popped (one set arc, clean on the straight, 2.6 s).
 - The test lanes now use 27 of 32 physics layers (a check guards it).
+- LANDFORM (2026-12-09): the plan closes; lap 40-70 s; 6+ height legs + 40 m climb; overlapping roads level or 12 m+ apart; the carved land never covers the road; a 20 m+ cut; one signed turn; AUTO lanes on every section; THE ROOF crosses THE CLIMB's top with no hop; THE DROP roll vs pop; DOME RAIL 100 m+ over the top; a TRENCH wall air; THE RISE crest: no air at cruise, one clean air on a boost, small at the cap. Skate 255 -> 259. Lanes past their end mark keep a +150 m route.

@@ -105,6 +105,8 @@ var _start_flow := 0.0
 var _demo_lands := 0
 var _demo_land_t := 0.0
 var _track := false                             # THE BEAN track (--sktrack, ?skate&track, key T)
+var _dbg := false                               # --skdbg
+var _dbg_next := 0.0
 var _circuit := false                           # THE CIRCUIT test map (--skcircuit, ?skate&circuit, key T: park > bean > circuit); sets _track too
 var _cst := {}                                  # THE CIRCUIT demo: the autopilot's progress (SkateCircuit.steer_seq)
 static var _track_toggle := -1                  # key T: survives the scene reload
@@ -170,7 +172,8 @@ func _ready() -> void:
 		course.arc_done.connect(func(): _popup("FULL ARC!", Color(0.45, 0.95, 1)))
 		course.bit_taken.connect(func(): Sfx.play("tap", -14.0))
 	board.landed.connect(_on_landed)
-	if OS.get_cmdline_user_args().has("--skdbg"):
+	_dbg = OS.get_cmdline_user_args().has("--skdbg")
+	if _dbg:
 		board.took_off.connect(func(vert): print("DBG off t %.2f vert %s pos %s v %s n %s walls %d" % [_demo_t, vert, board.global_position.snapped(Vector3.ONE * 0.01), board.velocity.snapped(Vector3.ONE * 0.1), board.n.snapped(Vector3.ONE * 0.01), board.get_slide_collision_count()]))
 	board.landed.connect(func(c, info):
 		if c and info.air > 0.3:
@@ -540,22 +543,25 @@ func _demo_inputs(dt: float) -> Vector3:
 		var z := board.global_position.z
 		return Vector3(1.0 if t < 1.6 * sk else 0.0, 0, 1.0 if t > 0.4 * sk and z > 2.0 * wk and t < 3.0 * sk else 0.0)
 	if _demo_kind == "circuit":                     # THE CIRCUIT: a whole lap on AUTO: steer, pop at every kicker lip + THE LEDGE, a 360 in each LAUNCH air
-		var clp := board.global_position          # ENHANCE kit (T: "Enhance the course"): S RAIL, SOUTH PIPE, THE HUMP
+		var clp := board.global_position          # the kit: DOME RAIL, the TRENCH pipe walls, a crest boost
 		var cside := 0.0
 		var cjump := 0.0
-		var si := SkateCircuit.at("THE S", 6.0)
+		var si := SkateCircuit.at(SkateCircuit.RAILS[4][1], SkateCircuit.RAILS[4][2])   # DOME RAIL's start
 		var s_al := (clp - SkateCircuit.pos(si)).dot(SkateCircuit.dir(si))
-		if Vector2(clp.x - SkateCircuit.pos(si).x, clp.z - SkateCircuit.pos(si).z).length() < 110.0 and s_al > -45.0 and s_al < 95.0:
-			cside = -5.5                                 # line up under S RAIL, ollie onto it
+		if Vector2(clp.x - SkateCircuit.pos(si).x, clp.z - SkateCircuit.pos(si).z).length() < 110.0 and absf(clp.y - SkateCircuit.pos(si).y) < 8.0 and s_al > -45.0 and s_al < 150.0:
+			cside = -5.5                                 # line up under DOME RAIL, ollie onto it
 			cjump = 1.0 if board.grounded and s_al > -9.0 and s_al < -3.0 else 0.0
-		var wi := SkateCircuit.at("SOUTH RUN", 30.0)
+		var wi := SkateCircuit.at("THE TRENCH", 110.0)
 		var w_al := (clp - SkateCircuit.pos(wi)).dot(SkateCircuit.dir(wi))
-		if Vector2(clp.x - SkateCircuit.pos(wi).x, clp.z - SkateCircuit.pos(wi).z).length() < 60.0 and w_al > -20.0 and w_al < 30.0:
-			cside = 14.0 if fmod(_demo_t, 3.0) < 1.5 else -14.0   # up one pipe wall, then the other
-		var hi := SkateCircuit.at("THE HUMP")
+		if Vector2(clp.x - SkateCircuit.pos(wi).x, clp.z - SkateCircuit.pos(wi).z).length() < 60.0 and absf(clp.y - SkateCircuit.pos(wi).y) < 6.0 and w_al > -20.0 and w_al < 0.0:   # (THE SADDLE crosses 22 m over it)
+			cside = -14.0                                # up ONE pipe wall (a weave into both at 36 m/s flew along a wall top)
+		var hi := SkateCircuit.at(SkateCircuit.CRESTS[0][0], SkateCircuit.CRESTS[0][1])   # THE RISE's top
 		var h_al := (clp - SkateCircuit.pos(hi)).dot(SkateCircuit.dir(hi))
-		_demo_boost = board.grounded and board.boost_t <= 0.0 and board.speed() < SkateBoard.AUTO_CRUISE * sk * 1.05 and h_al > -30.0 and h_al < 5.0 and absf(clp.x - SkateCircuit.pos(hi).x) < 10.0 and board.speed() > 25.0   # a boost = THE HUMP air
+		_demo_boost = board.grounded and board.boost_t <= 0.0 and board.speed() < SkateBoard.AUTO_CRUISE * sk * 1.05 and h_al > -30.0 and h_al < 5.0 and Vector2(clp.x - SkateCircuit.pos(hi).x, clp.z - SkateCircuit.pos(hi).z).length() < 40.0 and absf(clp.y - SkateCircuit.pos(hi).y) < 6.0 and board.speed() > 25.0   # a boost = a crest air
 		var cturn := SkateCircuit.steer_seq(board, _route, Vector3.ZERO, _cst, cside, 10)
+		if _dbg and _demo_t >= _dbg_next:            # --skdbg: a lap trace (1 line a second)
+			_dbg_next = floorf(_demo_t) + 1.0
+			print("DBG lap t %.0f idx %d pos %s v %.1f %s%s" % [_demo_t, _cst.get("i", 0), clp.snapped(Vector3.ONE * 0.1), board.speed(), "G" if board.grounded else "A", " GRIND" if board.grinding else ""])
 		if not board.grounded:
 			return Vector3(0, 1.0 if board.set_arc and board.air_time > 0.15 and absf(board.air_spin) < TAU - 0.1 and board.velocity.y > -6.0 * sk else 0.0, 0)   # spin on LAUNCH airs only: a free air spin bends the line (off the high road)
 		var lips: Array = layout.kickers.map(func(k): return {"lip": k.lip, "dir": k.dir, "l": SkateTrack.KICK_L})
@@ -708,8 +714,8 @@ func _camera(dt: float) -> void:
 	if _overview:
 		cam.fov = 62.0
 		if _circuit:                                # THE CIRCUIT is long (north-south): straight down from high up
-			cam.global_position = Vector3(-35, 620, -215)
-			cam.look_at(Vector3(-35, 0, -216), Vector3.UP)
+			cam.global_position = Vector3(-55, 720, -190)
+			cam.look_at(Vector3(-55, 0, -191), Vector3.UP)
 			return
 		cam.global_position = Vector3(0, 215, 205)
 		cam.look_at(Vector3(0, 0, 15), Vector3.UP)

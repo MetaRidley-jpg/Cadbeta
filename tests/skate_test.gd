@@ -231,34 +231,37 @@ func _ready() -> void:
 		{"name": "speed_rush", "at": Vector3(-60, 0.35, 40), "dir": Vector3.FORWARD, "speed": 0.0, "auto": true, "late_row": true, "rush": SkateScore.RUSH_MAX,
 			"input": func(_t, _b): return Vector3.ZERO},
 		# THE CIRCUIT (T 2026-12-09: "study multiple courses and create one test map"): ride its pieces on AUTO
-		{"name": "circ_blocks", "circuit": ["THE BLOCKS", -10.0, "THE HAIRPIN", 60.0], "speed": 22.0, "auto": true, "late_row": true,
+		{"name": "circ_blocks", "circuit": ["THE BLOCKS", -10.0, "THE RISE", 40.0], "speed": 22.0, "auto": true, "late_row": true,
 			"input": func(t, b): return _circ_in(t, b, "")},
-		{"name": "circ_hairpin", "circuit": ["THE HAIRPIN", -30.0, "THE CLIMB", 40.0], "speed": 22.0, "auto": true, "late_row": true,
+		{"name": "circ_hairpin", "circuit": ["THE HAIRPIN", -30.0, "THE SADDLE", 40.0], "speed": 22.0, "auto": true, "late_row": true,
 			"input": func(t, b): return _circ_in(t, b, "")},
-		{"name": "circ_drop", "circuit": ["THE BRIDGE", 40.0, "SOUTH RUN", 100.0], "speed": 26.0, "auto": true, "late_row": true,
+		{"name": "circ_drop", "circuit": ["THE DOME", 40.0, "THE BLOCKS", 30.0], "speed": 26.0, "auto": true, "late_row": true,
 			"input": func(t, b): return _circ_in(t, b, "")},
-		{"name": "circ_drop_pop", "circuit": ["THE BRIDGE", 40.0, "SOUTH RUN", 100.0], "speed": 26.0, "auto": true, "late_row": true,
+		{"name": "circ_drop_pop", "circuit": ["THE DOME", 40.0, "THE BLOCKS", 30.0], "speed": 26.0, "auto": true, "late_row": true,
 			"input": func(t, b): return _circ_in(t, b, "pop")},
-		{"name": "circ_start", "circuit": ["START", 0.0, "THE S", 0.0], "speed": 0.0, "auto": true, "late_row": true,
+		{"name": "circ_start", "circuit": ["START", 0.0, "THE PLAZA", 0.0], "speed": 0.0, "auto": true, "late_row": true,
 			"input": func(t, b): return _circ_in(t, b, "")},
 		# FLIP CARRY (T 2026-12-09: "held forward and back buttons dont carry into tricks"): brake held from the ramp
 		{"name": "kicker_held_brake", "at": Vector3(0, 0.35, 0), "dir": Vector3.FORWARD, "speed": 6.0, "late_row": true,
 			"input": func(t, b): return Vector3(-1.0 if (b.global_position.z - (b.get_parent() as Node3D).global_position.z < SkatePark.KICKER.z - SkatePark.KICKER_L + 0.6 or not b.grounded) and t < 4.0 else (1.0 if t < 4.0 else 0.0), 0, 0)},
-		{"name": "circ_plaza_pop", "circuit": ["THE PLAZA", -40.0, "THE BLOCKS", 20.0], "speed": 26.0, "auto": true, "late_row": true,
+		{"name": "circ_plaza_pop", "circuit": ["THE PLAZA", -40.0, "THE HAIRPIN", 20.0], "speed": 26.0, "auto": true, "late_row": true,
 			"input": func(t, b): return _circ_in(t, b, "kick")},
-		{"name": "circ_kick_pop", "circuit": ["THE KICK", 0.0, "THE TUBE", 150.0], "speed": 24.0, "auto": true, "late_row": true,
+		{"name": "circ_kick_pop", "circuit": ["THE KICK", 0.0, "THE TRENCH", 40.0], "speed": 24.0, "auto": true, "late_row": true,
 			"input": func(t, b): return _circ_in(t, b, "kick")},
 		# ENHANCE (T 2026-12-09: "Enhance the course" -> "More to do"). SHARED lanes: each rides a part of the
 		# map far from the lane it shares (no new physics layer).
-		{"name": "circ_s_rail", "share": "circ_drop", "circuit": ["THE S", -40.0, "THE HAIRPIN", -10.0], "speed": 26.0, "auto": true, "late_row": true,
-			"input": func(t, b): return _circ_in(t, b, "srail")},
-		{"name": "circ_south_wall", "share": "circ_kick_pop", "circuit": ["SOUTH RUN", -10.0, "START", -20.0], "speed": 26.0, "auto": true, "late_row": true,
+		# THE LANDFORM (T 2026-12-09: "a cube and oval put together"): the kit moved onto the carved solid.
+		{"name": "circ_dome_rail", "share": "circ_blocks", "circuit": ["THE SADDLE", 40.0, "THE DOME", 80.0], "speed": 26.0, "auto": true, "late_row": true,
+			"input": func(t, b): return _circ_in(t, b, "drail")},
+		{"name": "circ_trench_wall", "share": "circ_hairpin", "circuit": ["THE TRENCH", 50.0, "START", -10.0], "speed": 26.0, "auto": true, "late_row": true,
 			"input": func(t, b): return _circ_in(t, b, "wall")},
-		{"name": "circ_hump", "share": "circ_blocks", "circuit": ["THE HUMP", -10.0, "THE S", 40.0], "speed": SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K), "auto": true, "late_row": true,
+		{"name": "circ_crest", "share": "circ_plaza_pop", "circuit": ["THE RISE", -10.0, "THE TRENCH", 20.0], "speed": SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K), "auto": true, "late_row": true,
 			"input": func(t, b): return _circ_in(t, b, "")},
-		{"name": "circ_hump_boost", "share": "circ_hairpin", "circuit": ["THE HUMP", 0.0, "THE S", 40.0], "speed": SkateCircuit.HUMP_FLY + 10.0, "auto": true, "late_row": true,
+		{"name": "circ_crest_boost", "share": "circ_drop_pop", "circuit": ["THE RISE", 30.0, "THE TRENCH", 20.0], "speed": SkateCircuit.CREST_FLY + 10.0, "auto": true, "late_row": true,
 			"input": func(t, b): return _circ_in(t, b, "")},
-		{"name": "circ_hump_max", "share": "circ_kick_pop", "circuit": ["THE HUMP", 0.0, "THE S", 40.0], "speed": SkateBoard.CHAIN_MAX * sqrt(SkateTrack.K), "auto": true, "late_row": true,
+		{"name": "circ_crest_max", "share": "circ_start", "circuit": ["THE RISE", 30.0, "THE TRENCH", 20.0], "speed": SkateBoard.CHAIN_MAX * sqrt(SkateTrack.K), "auto": true, "late_row": true,
+			"input": func(t, b): return _circ_in(t, b, "")},
+		{"name": "circ_roof", "share": "circ_kick_pop", "circuit": ["THE ROOF", 40.0, "THE SADDLE", 60.0], "speed": SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K), "auto": true, "late_row": true,
 			"input": func(t, b): return _circ_in(t, b, "")},
 	]
 	var park_n := specs.filter(func(x): return not x.get("origin", false) and not x.get("late_row", false)).size()   # a "late_row" lane sits past the grid: it never moves the others (a new row moved every lane and broke the big pipe)
@@ -296,7 +299,8 @@ func _ready() -> void:
 			sp.at = rt[0] + Vector3.UP * 0.35
 			sp.dir = Vector3(rt[1].x - rt[0].x, 0, rt[1].z - rt[0].z).normalized()
 		if on_circ:
-			var crt := SkateCircuit.route_idx(SkateCircuit.at(sp.circuit[0], sp.circuit[1]), SkateCircuit.at(sp.circuit[2], sp.circuit[3]))
+			var c_n: int = SkateCircuit.plan().pts.size()
+			var crt := SkateCircuit.route_idx(SkateCircuit.at(sp.circuit[0], sp.circuit[1]), (SkateCircuit.at(sp.circuit[2], sp.circuit[3]) + 150) % c_n)   # +150 m: a lane that runs past its mark stays on a route (steer + off-road check)
 			b.set_meta("route", crt)
 			b.set_meta("cst", {})
 			b.set_meta("layout", layout)
@@ -531,17 +535,17 @@ func _circ_in(_t: float, b: SkateBoard, mode: String) -> Vector3:
 	var lp0 := b.global_position - org
 	var side := 0.0
 	var jump := 0.0
-	if mode == "srail":                          # S RAIL: line up under it, ollie onto it once before THE S
-		var si := SkateCircuit.at("THE S", 6.0)
+	if mode == "drail":                          # DOME RAIL: line up under it, ollie onto it once before its start
+		var si := SkateCircuit.at(SkateCircuit.RAILS[4][1], SkateCircuit.RAILS[4][2])
 		var s_al := (lp0 - SkateCircuit.pos(si)).dot(SkateCircuit.dir(si))
-		side = -5.5 if s_al > -45.0 and s_al < 95.0 else 0.0
+		side = -5.5 if s_al > -45.0 and s_al < 150.0 else 0.0
 		jump = 1.0 if b.grounded and s_al > -9.0 and s_al < -3.0 and not b.get_meta("popped", false) else 0.0
 		if jump > 0.0:
 			b.set_meta("popped", true)
-	if mode == "wall":                           # SOUTH WALL: steer up the wall once, mid-way
-		var wi := SkateCircuit.at("SOUTH RUN", 30.0)
+	if mode == "wall":                           # THE TRENCH: steer up its right wall once, mid-way (TRENCH RAIL is on the left)
+		var wi := SkateCircuit.at("THE TRENCH", 110.0)
 		var w_al := (lp0 - SkateCircuit.pos(wi)).dot(SkateCircuit.dir(wi))
-		side = (14.0 if fmod(_t, 3.0) < 1.5 else -14.0) if w_al > -20.0 and w_al < 30.0 else 0.0   # like THE PIN pipe lane; back in the middle 40 m before the walls end
+		side = 14.0 if w_al > -20.0 and w_al < 0.0 else 0.0
 	var turn := SkateCircuit.steer_seq(b, b.get_meta("route"), org, b.get_meta("cst"), side)
 	if mode == "pop" and b.grounded:
 		var li := SkateCircuit.at("THE LEDGE")
@@ -1416,7 +1420,7 @@ func _checks_circuit() -> void:
 	var cp: PackedVector3Array = SkateCircuit.plan().pts
 	var c_le := cp[cp.size() - 1]
 	var c_st := cp[0]
-	check(Vector2(c_le.x - c_st.x, c_le.z - c_st.z).length() < 12.0 and absf(c_le.y - c_st.y - SkateCircuit.LEDGE_H) < 0.05, "CIRCUIT: the plan closes: THE LEDGE ends 12 m over the start of the road below")
+	check(Vector2(c_le.x - c_st.x, c_le.z - c_st.z).length() < 12.0 and absf(c_le.y - c_st.y - SkateCircuit.LEDGE_H) < 0.05, "CIRCUIT: the plan closes: THE LEDGE ends %d m over the start of the road below" % int(SkateCircuit.LEDGE_H))
 	var lap := 0.0
 	for i in range(1, cp.size()):
 		lap += cp[i].distance_to(cp[i - 1])
@@ -1424,18 +1428,52 @@ func _checks_circuit() -> void:
 	var c_vmax := SkateBoard.CHAIN_MAX * sqrt(SkateTrack.K)
 	var c_ypp := 0.0
 	for i in range(1, cp.size() - 1):
-		c_ypp = maxf(c_ypp, absf(cp[i + 1].y - 2.0 * cp[i].y + cp[i - 1].y) / pow(SkateCircuit.PLAN_STEP, 2.0))
+		c_ypp = maxf(c_ypp, -(cp[i + 1].y - 2.0 * cp[i].y + cp[i - 1].y) / pow(SkateCircuit.PLAN_STEP, 2.0))
 	print("circuit: lap %.0f m = %.1f s at cruise; worst crest v2/R %.1f at %.0f m/s (g %.0f)" % [lap, lap_t, c_vmax * c_vmax * c_ypp, c_vmax, SkateBoard.G])
 	check(lap_t > 40.0 and lap_t < 70.0, "CIRCUIT: a lap at cruise takes 40-70 s (the study: 41-56 s laps at race speed)")
 	check(c_vmax * c_vmax * c_ypp < SkateBoard.G, "CIRCUIT: every crest holds the board down even at CHAIN_MAX (v2/R < g)")
-	var c_clear := INF                              # a road changes height only 17 m clear of every other road
-	for i in cp.size():
-		if cp[i].y < 1.0 or cp[i].y > SkateCircuit.LEDGE_H - 0.5:
-			continue
-		for j in range(0, cp.size(), 2):
-			if absi(i - j) > 60 and cp[j].y < cp[i].y - 2.0:
-				c_clear = minf(c_clear, Vector2(cp[i].x - cp[j].x, cp[i].z - cp[j].z).length())
-	check(c_clear > 17.0, "CIRCUIT: THE CLIMB is 17 m+ clear of every road below it (%.0f m)" % c_clear)
+	# THE LANDFORM (T 2026-12-09: "elevation changes ... we need way more"): the road's height legs (4 m+ hysteresis)
+	var legs := []
+	var ext := cp[0].y
+	var dirn := 0
+	for q in cp:
+		if dirn >= 0 and q.y > ext:
+			ext = q.y
+			dirn = 1 if dirn == 0 and ext > cp[0].y + 4.0 else dirn
+		elif dirn <= 0 and q.y < ext:
+			ext = q.y
+		if dirn >= 0 and q.y < ext - 4.0:
+			legs.append(ext)
+			ext = q.y
+			dirn = -1
+		elif dirn <= 0 and q.y > ext + 4.0:
+			legs.append(ext)
+			ext = q.y
+			dirn = 1
+	legs.append(ext)
+	var climb := 0.0
+	for i in range(1, cp.size()):
+		climb += maxf(0.0, cp[i].y - cp[i - 1].y)
+	print("circuit landform: height turning points %s, climb a lap %.0f m, height %.0f..%.0f m" % [str(legs.map(func(x): return snappedf(x, 0.1))), climb, Array(cp).map(func(q): return q.y).min(), Array(cp).map(func(q): return q.y).max()])
+	check(legs.size() >= 6 and climb > 40.0, "CIRCUIT LANDFORM: 6+ height legs a lap (+ THE DROP) and a 40 m+ climb (the flat map: 4 turns, 13 m)")
+	var c_bad := 0                                  # roads that overlap in plan: LEVEL (a junction) or 12 m+ apart (a bridge)
+	var c_bad_at := Vector3.ZERO
+	for i in range(0, cp.size(), 2):
+		for j in range(i + 60, cp.size(), 2):
+			if Vector2(cp[i].x - cp[j].x, cp[i].z - cp[j].z).length() < SkateTrack.ROAD_W:
+				var dy := absf(cp[i].y - cp[j].y)
+				if dy > 0.3 and dy < 12.0:
+					c_bad += 1
+					c_bad_at = cp[i]
+	check(c_bad == 0, "CIRCUIT: where two roads overlap they are level (THE ROOF over THE CLIMB's top) or 12 m+ apart (THE SADDLE over THE TRENCH) (%d bad, at %s)" % [c_bad, str(c_bad_at)])
+	var c_cover := -INF                             # the carved land never covers the road
+	var c_cut := 0.0
+	for q in cp:
+		c_cover = maxf(c_cover, SkateCircuit.land_at(q.x, q.z) - q.y)
+		c_cut = maxf(c_cut, SkateCircuit.land_h(q.x, q.z) - q.y)
+	print("circuit land: worst land over the road %.2f m, deepest cut %.1f m" % [c_cover, c_cut])
+	check(c_cover < 0.0, "CIRCUIT LANDFORM: the carved land stays under the road everywhere")
+	check(c_cut > 20.0, "CIRCUIT LANDFORM: the road is CARVED into the solid (a cut 20 m+ deep: THE TRENCH, THE CLIMB)")
 	var c_turns := SkateCourse.find_turns(cp)
 	var c_hp := SkateCircuit.pos(SkateCircuit.at("THE HAIRPIN"))
 	check(c_turns.size() == 1 and (c_turns[0].pos as Vector3).distance_to(c_hp) < 10.0, "CIRCUIT: ONE signed hard turn a lap, THE HAIRPIN (the study: 1-2 signs a lap; found %d)" % c_turns.size())
@@ -1452,25 +1490,34 @@ func _checks_circuit() -> void:
 		var cc := _case(cn)
 		print("%s: bails %d, off road %.1f m at %s, speed end %.1f, lands %s, launches %d" % [cn, cc.bails, cc.get("circ_off", 0.0), str(cc.get("circ_off_at", Vector3.ZERO)), cc.b.speed(), str(cc.lands.map(func(x): return [x.pos.snapped(Vector3.ONE * 0.1), x.clean, snappedf(x.info.air, 0.01)])), cc.launches.size()])
 		check(cc.bails == 0 and cc.get("circ_off", 0.0) < SkateTrack.ROAD_W * 0.5, "CIRCUIT %s: ridden on AUTO, no bail, on the road" % cn)
-	var cs := _case("circ_start")
-	var cs_top := -INF                              # START straight only (before THE PLAZA kicker)
-	var cs_hop: Array = cs.takeoffs.filter(func(x): return x.pos.z > -130.0)
-	for i in cs.zs.size():
-		if cs.zs[i] > -130.0:
-			cs_top = maxf(cs_top, cs.ys[i])
-	check(cs_hop.is_empty() and cs_top < 2.0 and cs.zs[cs.zs.size() - 1] < -130.0, "CIRCUIT: START runs UNDER THE BRIDGE (no hop, nothing hit, through to THE PLAZA)")
+	var cs := _case("circ_start")                   # START > THE CLIMB (0 > 24 m in a cut), from a standstill
+	var cs_top: float = cs.ys.max()
+	print("circ_start: top %.1f m, airs %d" % [cs_top, cs.takeoffs.size()])
+	check(cs.takeoffs.is_empty() and cs_top > SkateCircuit.ROOF_H, "CIRCUIT: START climbs THE CLIMB (a 24 m cut) from a standstill, no hop")
+	var chp := _case("circ_roof")                   # THE ROOF rolls over THE CLIMB's level top: a crossing, not a step
+	var x_cr := SkateCircuit.pos(SkateCircuit.at("THE ROOF")).x
+	var c_cross_z := SkateCircuit.pos(SkateCircuit.at("THE CLIMB", SkateCircuit.CLIMB_L)).z
+	var chp_past := false
+	for i in chp.zs.size():
+		if chp.zs[i] > c_cross_z + 10.0 and absf(chp.xs[i] - x_cr) < 6.0:
+			chp_past = true
+	var chp_hop: Array = chp.takeoffs.filter(func(x): return absf(x.pos.z - c_cross_z) < 25.0)
+	print("circ_roof: past the crossing %s, airs at it %d" % [str(chp_past), chp_hop.size()])
+	check(chp_past and chp_hop.is_empty() and chp.bails == 0 and chp.get("circ_off", 0.0) < SkateTrack.ROAD_W * 0.5, "CIRCUIT: THE ROOF rolls over the level crossing on THE CLIMB's top (no hop, no step)")
+	var big_land := func(cx): return cx.lands.filter(func(x): return x.info.air > 1.0).front() if cx.lands.any(func(x): return x.info.air > 1.0) else {}
 	var cdr := _case("circ_drop")
-	var cdl := _first_land(cdr)
-	check(not cdl.is_empty() and cdl.clean and cdl.pos.y < 1.5 and cdr.launches.is_empty(), "CIRCUIT: rolling off THE LEDGE (no pop) drops 12 m onto the road below, clean")
+	var cdl: Dictionary = big_land.call(cdr)       # the first big air (a spawn on the dome's slope gives a short hop first)
+	check(not cdl.is_empty() and cdl.clean and cdl.pos.y < 1.5 and cdr.launches.is_empty(), "CIRCUIT: rolling off THE LEDGE (no pop) drops %d m onto the road below, clean" % int(SkateCircuit.LEDGE_H))
 	var cdp := _case("circ_drop_pop")
-	var cpl := _first_land(cdp)
-	check(cdp.launches.size() == 1 and not cpl.is_empty() and cpl.clean and cpl.pos.x < -55.0 and cpl.pos.x > -125.0 and absf(cpl.pos.z + 110.0) < 8.0, "CIRCUIT: a pop at THE LEDGE = THE DROP's set arc, clean on the straight below")
+	var cpl: Dictionary = big_land.call(cdp)
+	var c_drop0 := SkateCircuit.pos(SkateCircuit.at("THE DROP"))
+	check(cdp.launches.size() == 1 and not cpl.is_empty() and cpl.clean and cpl.pos.z > c_drop0.z + 40.0 and cpl.pos.z < c_drop0.z + SkateCircuit.DROP_RUN - 20.0 and absf(cpl.pos.x - c_drop0.x) < 8.0, "CIRCUIT: a pop at THE LEDGE = THE DROP's set arc, clean on the straight below")
 	check(not cpl.is_empty() and not cdl.is_empty() and cpl.info.air > cdl.info.air + 0.5, "CIRCUIT: ... a longer air than rolling off (time for a trick)")
 	for kn in ["circ_plaza_pop", "circ_kick_pop"]:
 		var kc := _case(kn)
 		var kl := _first_land(kc)
-		var k_rail: bool = not kc.grind_starts.is_empty()   # THE KICK's arc can come down onto CLIMB RAIL (an air-to-rail catch)
-		check(kc.peak - kc.lane.y > 15.0 and kc.bails == 0 and (k_rail or (not kl.is_empty() and kl.clean)), "CIRCUIT %s: a lip pop off the kicker = a big air (peak %.0f m), then a clean landing or a rail catch ON the road" % [kn, kc.peak - kc.lane.y])
+		var k_rail: bool = not kc.grind_starts.is_empty()
+		check(kc.peak - kc.lane.y - kc.start.y > 15.0 and kc.bails == 0 and (k_rail or (not kl.is_empty() and kl.clean)), "CIRCUIT %s: a lip pop off the kicker = a big air (peak %.0f m), then a clean landing or a rail catch ON the road" % [kn, kc.peak - kc.lane.y - kc.start.y])
 	var c_run_ok := true                            # every kicker: KICK_RUNOUT m of straight road after its lip
 	for kp in SkateCircuit.C_KICKERS:
 		var k0 := SkateCircuit.at(kp[0], kp[1])
@@ -1478,40 +1525,41 @@ func _checks_circuit() -> void:
 		if SkateCircuit.dir(k0).dot(SkateCircuit.dir(k1)) < 0.999:
 			c_run_ok = false
 	check(c_run_ok, "CIRCUIT: every kicker has %d m of straight road after its lip" % int(SkateCircuit.KICK_RUNOUT))
-	# --- ENHANCE (T 2026-12-09: "Enhance the course" -> "More to do") ---
-	var csr := _case("circ_s_rail")
-	var s_grind: Array = csr.grinds.filter(func(g): return g.name == "S RAIL")
-	var s_dist: float = s_grind.reduce(func(acc, g): return acc + g.dist, 0.0)
-	print("circ_s_rail: grinds %s | bails %d | off road %.1f at %s | lands %s" % [str(csr.grinds.map(func(g): return [g.name, snappedf(g.dist, 0.1), g.bailed])), csr.bails, csr.get("circ_off", 0.0), str(csr.get("circ_off_at", Vector3.ZERO)), str(csr.lands.map(func(x): return [x.pos.snapped(Vector3.ONE * 0.1), x.clean]))])
-	check(s_dist > 50.0 and csr.bails == 0 and csr.get("circ_off", 0.0) < SkateTrack.ROAD_W * 0.5, "CIRCUIT S RAIL: an ollie before THE S catches the curved rail, a 50 m+ grind, back on the road")
-	var csw := _case("circ_south_wall")
+	# --- the kit on the landform (shared lanes) ---
+	var cdrl := _case("circ_dome_rail")
+	var d_grind: Array = cdrl.grinds.filter(func(g): return g.name == "DOME RAIL")
+	var d_dist: float = d_grind.reduce(func(acc, g): return acc + g.dist, 0.0)
+	print("circ_dome_rail: grinds %s | bails %d | off road %.1f at %s | peak %.1f | lands %s" % [str(cdrl.grinds.map(func(g): return [g.name, snappedf(g.dist, 0.1), g.bailed])), cdrl.bails, cdrl.get("circ_off", 0.0), str(cdrl.get("circ_off_at", Vector3.ZERO)), cdrl.peak - cdrl.lane.y, str(cdrl.lands.map(func(x): return [x.pos.snapped(Vector3.ONE * 0.1), x.clean]))])
+	check(d_dist > 100.0 and cdrl.peak - cdrl.lane.y > SkateCircuit.DOME_Y + SkateTrack.RAIL_H - 1.0 and cdrl.bails == 0 and cdrl.get("circ_off", 0.0) < SkateTrack.ROAD_W * 0.5, "CIRCUIT DOME RAIL: an ollie onto it, a 100 m+ grind OVER the dome's top, back on the road")
+	var csw := _case("circ_trench_wall")
 	var sw_route: PackedVector3Array = csw.b.get_meta("route")
 	var sw_air: Array = csw.takeoffs.filter(func(x): return SkateTrack.off_line(x.pos, sw_route) > SkateTrack.ROAD_W * 0.5 - 1.0)   # an air off a wall (its foot is the road edge)
 	var sw_end := Vector3(csw.xs[-1], csw.ys[-1], csw.zs[-1])
-	print("circ_south_wall: wall airs %d (%s) | lands %s | bails %d | end off road %.1f" % [sw_air.size(), str(sw_air.map(func(x): return x.pos.snapped(Vector3.ONE * 0.1))), str(csw.lands.map(func(x): return [x.pos.snapped(Vector3.ONE * 0.1), x.clean])), csw.bails, SkateTrack.off_line(sw_end, sw_route)])
-	check(not sw_air.is_empty() and csw.bails == 0 and SkateTrack.off_line(sw_end, sw_route) < SkateTrack.ROAD_W * 0.5, "CIRCUIT SOUTH WALL: steer into the wall = a wall air, it comes back in, no bail, back on the road")
-	var hump_top := SkateCircuit.pos(SkateCircuit.at("THE HUMP", SkateCircuit.HUMP_L * 0.5))
-	var near_hump := func(x): return Vector2(x.pos.x - hump_top.x, x.pos.z - hump_top.z).length() < 25.0
-	var chp := _case("circ_hump")
-	var chb := _case("circ_hump_boost")
-	var hb_air: Array = chb.takeoffs.filter(near_hump)
-	var hb_land := _first_land(chb)
-	print("circ_hump: cruise airs %d, off road %.1f, bails %d | boost airs %d %s, peak %.1f, land %s, off road %.1f, bails %d" % [chp.takeoffs.filter(near_hump).size(), chp.get("circ_off", 0.0), chp.bails, hb_air.size(), str(hb_air.map(func(x): return x.v.snapped(Vector3.ONE * 0.1))), chb.peak - chb.lane.y, str(hb_land.get("pos", Vector3.ZERO)), chb.get("circ_off", 0.0), chb.bails])
-	check(chp.takeoffs.filter(near_hump).is_empty() and chp.bails == 0 and chp.get("circ_off", 0.0) < SkateTrack.ROAD_W * 0.5, "CIRCUIT THE HUMP: at cruise it is ridden (no air)")
-	check(hb_air.size() == 1 and chb.peak - chb.lane.y > SkateCircuit.HUMP_H + 2.0 and chb.bails == 0 and not hb_land.is_empty() and hb_land.clean and chb.get("circ_off", 0.0) < SkateTrack.ROAD_W * 0.5, "CIRCUIT THE HUMP: on a boost (over HUMP_FLY) it gives one air, landed clean on the road")
-	var chm := _case("circ_hump_max")
-	var hm_land := _first_land(chm)
-	var hm_peak: float = chm.ys.slice(0, mini(chm.ys.size(), 90)).max() - chm.lane.y   # the first 1.5 s: the hump air
-	print("circ_hump_max: start %.0f m/s, hump air peak %.1f m, land %s, bails %d" % [SkateBoard.CHAIN_MAX * sqrt(SkateTrack.K), hm_peak, str(hm_land.get("pos", Vector3.ZERO)), chm.bails])
-	check(hm_peak < SkateCircuit.HUMP_H + 6.0 and chm.bails == 0 and not hm_land.is_empty() and hm_land.clean and hm_land.pos.z > SkateCircuit.pos(SkateCircuit.at("THE RUNWAY")).z, "CIRCUIT THE HUMP: at the boost cap (CHAIN_MAX) the air stays small (vy_max) and lands on THE PLAZA (it can clear the kicker: a boost or the kicker, a choice)")
-	var hump_pts := SkateCircuit.plan().pts as PackedVector3Array
-	var hump_worst := 0.0
-	for hi in range(SkateCircuit.at("THE HUMP", 2.0), SkateCircuit.at("THE HUMP", SkateCircuit.HUMP_L - 2.0)):
-		var y_dd := (hump_pts[hi + 1].y - 2.0 * hump_pts[hi].y + hump_pts[hi - 1].y) / (SkateCircuit.PLAN_STEP * SkateCircuit.PLAN_STEP)
-		if y_dd < 0.0:
-			hump_worst = maxf(hump_worst, -y_dd * pow(SkateBoard.CHAIN_MAX * sqrt(SkateTrack.K), 2.0))
-	print("circuit hump: worst v2/R %.1f at CHAIN_MAX (g %.0f)" % [hump_worst, SkateBoard.G])
-	check(hump_worst < SkateBoard.G, "CIRCUIT THE HUMP: its crest holds the road at CHAIN_MAX (v2/R < g: no fling, only the boost gate)")
+	print("circ_trench_wall: wall airs %d (%s) | lands %s | bails %d | end off road %.1f" % [sw_air.size(), str(sw_air.map(func(x): return x.pos.snapped(Vector3.ONE * 0.1))), str(csw.lands.map(func(x): return [x.pos.snapped(Vector3.ONE * 0.1), x.clean])), csw.bails, SkateTrack.off_line(sw_end, sw_route)])
+	check(not sw_air.is_empty() and csw.bails == 0 and SkateTrack.off_line(sw_end, sw_route) < SkateTrack.ROAD_W * 0.5, "CIRCUIT TRENCH WALL: steer into a pipe wall of THE TRENCH = a wall air, it comes back in, no bail, back on the road")
+	var crest_top := SkateCircuit.pos(SkateCircuit.at(SkateCircuit.CRESTS[0][0], SkateCircuit.CRESTS[0][1]))
+	var near_crest := func(x): return Vector2(x.pos.x - crest_top.x, x.pos.z - crest_top.z).length() < 25.0
+	var ccr := _case("circ_crest")
+	var ccb := _case("circ_crest_boost")
+	var cb_air: Array = ccb.takeoffs.filter(near_crest)
+	var cb_land := _first_land(ccb)
+	print("circ_crest: cruise airs %d, off road %.1f, bails %d | boost airs %d %s, peak %.1f, land %s, off road %.1f, bails %d" % [ccr.takeoffs.filter(near_crest).size(), ccr.get("circ_off", 0.0), ccr.bails, cb_air.size(), str(cb_air.map(func(x): return x.v.snapped(Vector3.ONE * 0.1))), ccb.peak - ccb.lane.y, str(cb_land.get("pos", Vector3.ZERO)), ccb.get("circ_off", 0.0), ccb.bails])
+	check(ccr.takeoffs.filter(near_crest).is_empty() and ccr.bails == 0 and ccr.get("circ_off", 0.0) < SkateTrack.ROAD_W * 0.5, "CIRCUIT THE RISE: at cruise its crest is ridden (no air)")
+	check(cb_air.size() == 1 and ccb.peak - ccb.lane.y > SkateCircuit.RISE_H + 2.0 and ccb.bails == 0 and not cb_land.is_empty() and cb_land.clean and ccb.get("circ_off", 0.0) < SkateTrack.ROAD_W * 0.5, "CIRCUIT THE RISE: on a boost (over CREST_FLY) its crest gives one air, landed clean on the road")
+	var ccm := _case("circ_crest_max")
+	var cm_land := _first_land(ccm)
+	var cm_peak: float = ccm.ys.slice(0, mini(ccm.ys.size(), 120)).max() - ccm.lane.y   # the first 2 s: the crest air
+	var c_turn_z := SkateCircuit.pos(SkateCircuit.at("THE TRENCH")).z + 45.0           # where the trench turn starts
+	print("circ_crest_max: start %.0f m/s, crest air peak %.1f m, land %s, bails %d" % [SkateBoard.CHAIN_MAX * sqrt(SkateTrack.K), cm_peak, str(cm_land.get("pos", Vector3.ZERO)), ccm.bails])
+	check(cm_peak < SkateCircuit.RISE_H + 6.0 and ccm.bails == 0 and not cm_land.is_empty() and cm_land.clean and cm_land.pos.z > c_turn_z, "CIRCUIT THE RISE: at the boost cap (CHAIN_MAX) the crest air stays small (vy_max) and lands before THE TRENCH turn")
+	var crest_worst := 0.0
+	for cg in SkateCircuit.CRESTS:
+		for hi in range(SkateCircuit.at(cg[0], cg[1] - 60.0), SkateCircuit.at(cg[0], cg[1] + 60.0)):
+			var y_dd := (cp[hi + 1].y - 2.0 * cp[hi].y + cp[hi - 1].y) / (SkateCircuit.PLAN_STEP * SkateCircuit.PLAN_STEP)
+			if y_dd < 0.0:
+				crest_worst = maxf(crest_worst, -y_dd * pow(SkateBoard.CHAIN_MAX * sqrt(SkateTrack.K), 2.0))
+	print("circuit crests: worst v2/R %.1f at CHAIN_MAX (g %.0f)" % [crest_worst, SkateBoard.G])
+	check(crest_worst < SkateBoard.G, "CIRCUIT CREST GATES: THE RISE + THE DOME tops hold the road at CHAIN_MAX (v2/R < g: no fling, only the boost gate)")
 	print("circuit physics layers used: %d (max 31)" % _k_layer)
 	check(_k_layer <= 31, "test lanes fit in the 32 physics layers")
 

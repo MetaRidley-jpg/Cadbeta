@@ -896,6 +896,13 @@ T (2026-12-07): "You failed last night, continue"
 T (2026-12-07): "MP4 demos"
 - 4 demos, 12 s, 1280x720 30 fps H.264 + AAC: START, RAILS, MEGA, BIG PIPE (`build/mp4/`, not committed). Frames checked at 6 s. Recipe in `docs/skate-test.md`.
 
+## Skate: THE LANDFORM, the circuit carved into a cube + dome (2026-12-09)
+T (2026-12-09): "I think elevation changes is what's bothering me we need way more. Structure the stage cut out of a cut and oval put together instead and then use that elevated cut shape as a guide for the stage design following riders rules as well. I think this is a good scheme" (picked: "3D landform"; map: "Integegrate/slash" = rebuild THE CIRCUIT)
+- THE CIRCUIT rebuilt: the map is ONE solid (a 24 m cube fused with a 32 m oval dome); the road is carved into it (cuts, fills, bridges) on a 2 m heightmap. Height -4 .. 31 m, 47 m of climb a lap (was 13).
+- New sections: THE CLIMB (a cut up the cube), THE ROOF (a level crossing), THE SADDLE (a bridge over THE TRENCH), THE DOME (DOME RAIL over the top), THE DROP (22 m), THE RISE (a boost crest), THE TRENCH (a sunken half-pipe). Cut: THE S, THE TUBE, THE BRIDGE, SOUTH PIPE, THE HUMP.
+- Tests: skate 255 -> 259. All 10 suites pass (shell: the known montage timing check failed once under load, passes alone). 8 / 8 jitter seeds pass.
+- Frames checked: the full demo lap (2150 frames, no bail: plaza 360 PERFECT, DOME RAIL over the top, ledge pop PERFECT, KICK air, RISE crest air, TRENCH RAIL), THE CLIMB cut, the top view (cube + oval).
+
 ## Skate: THE CIRCUIT, more to do (2026-12-09)
 T (2026-12-09): "Enhance the course" (picked: "More to do")
 - Audit: 4 airs in a 58 s lap; ~17 s and ~13 s with nothing to do.
