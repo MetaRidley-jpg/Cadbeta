@@ -896,6 +896,13 @@ T (2026-12-07): "You failed last night, continue"
 T (2026-12-07): "MP4 demos"
 - 4 demos, 12 s, 1280x720 30 fps H.264 + AAC: START, RAILS, MEGA, BIG PIPE (`build/mp4/`, not committed). Frames checked at 6 s. Recipe in `docs/skate-test.md`.
 
+## Skate: THE CIRCUIT, more to do (2026-12-09)
+T (2026-12-09): "Enhance the course" (picked: "More to do")
+- Audit: 4 airs in a 58 s lap; ~17 s and ~13 s with nothing to do.
+- Built: S RAIL (curved, through THE S) + a 70 m straight after it; SOUTH PIPE (a wall on each edge of SOUTH RUN, the rail inside); THE HUMP (START straight: ridden at cruise, an air only on a boost, climb capped by a new crest `vy_max`). The demo uses all three.
+- Bugs found: one wall alone threw a board across the road and off; a rail exit at 34 m/s landed in a block corner; a hump air on the 80 m back straight flew past its end; a boost chain over the hump flew 79 m up (no cap).
+- Tests: SHARED circuit lanes (the 32 physics layers were nearly full). Skate 255, all suites pass, 8 jitter seeds pass.
+
 ## Skate: FLIP CARRY + ADDITIVE BOOSTS + faster cruise (2026-12-09)
 T (2026-12-09): "held forward and back buttons dont card into tricks either"
 T (2026-12-09): "drift boost speed needs to be additive and feel like a good burst, apply the same change to boost and increase overall base speed"

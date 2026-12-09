@@ -52,8 +52,18 @@ Rule (T): "do not copy code only study and apply I want it to be my own game". S
 - Bit arcs: 5 (START, PLAZA, THE S, THE TUBE, SOUTH RUN). Section banners: 6.
 - Autopilot: `SkateCircuit.steer_seq` keeps a PROGRESS index (the bridge sits over START: a whole-route search grabbed the road 12 m away) and never looks across the ledge jump (it aimed back under the ledge and swerved off the lip).
 
+## ENHANCE: more to do (2026-12-09)
+T (2026-12-09): "Enhance the course" (picked: "More to do")
+- Audit of the demo lap first: 4 airs in 58 s; from the plaza air to THE KICK (~17 s) and on the way back to START (~13 s) there was nothing to do. The study's rhythm: an air every ~10-15 s.
+- **S RAIL** (`RAILS`): a curved rail on the left of THE S (S +6 .. +92 m). Ollie onto it after the plaza air: a ~66 m grind at rail speed. `S_OUT` 70 m of straight after THE S: the rail exit at 34 m/s flies ~50 m (with 0 m it landed in the first block corner).
+- **SOUTH PIPE** (`SOUTH_WALL`): SOUTH RUN is a half-pipe channel (a quarter-pipe on each edge, 90 m) with SOUTH RAIL inside: a lane choice (the rail, the walls, or the middle). One wall alone failed: a board that rode it came down at speed, crossed the road and flew off the far side.
+- **THE HUMP** (`HUMP_H` 1.2 m, `HUMP_L` 80 m, a crest gate `HUMP_FLY` 36 m/s, `HUMP_VY` 2, `HUMP_VY_MAX` 8): a smooth hump on the START straight. At cruise (31 m/s) it is ridden. A BOOST over it = one small air. The climb is CAPPED: a boost chain at 53 m/s threw the first demo 79 m up (new crest key `vy_max`). At the boost cap (55 m/s) the air peaks ~6 m and can clear the plaza kicker (a boost or the kicker: a choice). On the 80 m back straight a boost air flew past its end, so it moved to the 140 m START straight.
+- New lap (1859 m, 59.6 s at cruise): THE HUMP 0.3 s (boost only) - plaza air 4.8 s - S RAIL 9-12 s - THE BLOCKS + THE HAIRPIN (carve) - THE KICK 25.8 s + CLIMB RAIL - THE TUBE 30-40 s (calm) - THE LEDGE 43 s - SOUTH PIPE + rail 48-52 s - START. Longest gaps: 13 s (the carve block, the calm tube).
+- The demo lap uses all of it: the S RAIL grind, both pipe walls, and a boost over THE HUMP on lap 2.
+- Tests: SHARED circuit lanes (`"share"`: a 2nd board on an earlier lane's map and physics layer, on a far part of the lap; the 32 layers were nearly full). S RAIL grind 50 m+; a pipe-wall air, back on the road; THE HUMP ridden at cruise, one clean air on a boost, a small air at the boost cap; the hump crest holds the road at CHAIN_MAX.
+
 ## Knobs
-`PLAN` (the shape), `PLAZA_W` 44, `LEDGE_H` 12, `TUBE_L` 100, `TUBE_H` 9, `DROP_VY` 14, `DROP_H` [26, 30], `C_KICKERS`, `RAILS`, `C_SPOTS`, `C_ARCS`, `C_SECTIONS`.
+`PLAN` (the shape), `S_OUT` 70, `SOUTH_WALL`, `HUMP_*`, `PLAZA_W` 44, `LEDGE_H` 12, `TUBE_L` 100, `TUBE_H` 9, `DROP_VY` 14, `DROP_H` [26, 30], `C_KICKERS`, `RAILS`, `C_SPOTS`, `C_ARCS`, `C_SECTIONS`.
 
 ## Tests (skate suite)
 - The plan closes (THE LEDGE ends 12 m over the road start). A lap is 40-70 s at cruise. Every crest holds at CHAIN_MAX (v2/R 9.2 < g 16). THE CLIMB is 17 m+ clear of roads below. ONE hard turn a lap (THE HAIRPIN). No spot in a kicker.

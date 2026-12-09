@@ -40,7 +40,11 @@ const PLAN := [
 	{"a": 40.0, "deg": -90.0},
 	{"to_z": 0.0},
 	{"mark": "START"},
-	{"s": 140.0},
+	{"s": 10.0},
+	{"mark": "THE HUMP"},
+	{"s": HUMP_L * 0.5, "y": HUMP_H},
+	{"s": HUMP_L * 0.5, "y": 0.0},
+	{"s": 140.0 - 10.0 - HUMP_L},
 	{"mark": "THE PLAZA"},
 	{"s": PLAZA_L},
 	{"mark": "THE RUNWAY"},
@@ -48,6 +52,7 @@ const PLAN := [
 	{"mark": "THE S"},
 	{"a": 60.0, "deg": 45.0},
 	{"a": 60.0, "deg": -45.0},
+	{"s": S_OUT},
 	{"mark": "THE BLOCKS"},
 	{"a": 30.0, "deg": -90.0},
 	{"s": 10.0},
@@ -81,7 +86,23 @@ const C_KICK_H := [20.0, 24.0]          # ... along (m/s, clamped): ~18 m up, ~7
 										# here: a capped no-pop roll-off clipped the start of THE CLIMB and was knocked 48 m off.
 const KICK_RUNOUT := 120.0
 const RAILS := [["PLAZA RAIL L", "THE PLAZA", 6.0, 74.0, -14.0], ["PLAZA RAIL R", "THE PLAZA", 6.0, 74.0, 14.0],
-		["CLIMB RAIL", "THE CLIMB", 4.0, 116.0, 5.5], ["SOUTH RAIL", "SOUTH RUN", 10.0, 90.0, -5.5]]   # name, mark, from, to, side
+		["CLIMB RAIL", "THE CLIMB", 4.0, 116.0, 5.5], ["SOUTH RAIL", "SOUTH RUN", 10.0, 90.0, -5.5],
+		["S RAIL", "THE S", 6.0, 92.0, -5.5]]   # name, mark, from, to, side
+## ENHANCE (T 2026-12-09: "Enhance the course" -> "More to do"): the demo lap had 4 airs in 58 s and
+## 17 s of nothing from THE S to THE KICK; the back half had ~13 s. Three new things to do:
+##   S RAIL      a curved rail along the left of THE S (a grind between the plaza air and THE BLOCKS);
+##               S_OUT m of straight after it (the rail exit flew into the first block corner)
+##   SOUTH PIPE  SOUTH RUN is a half-pipe channel (a wall each side) + SOUTH RAIL: one wall alone threw a
+##               board that came down it across the road and off the far side at 31 m/s
+##   THE HUMP    a smooth hump on the START straight: ridden at cruise, an air ONLY on a boost (a crest gate;
+##               on the 80 m back straight a boost air flew past its end)
+const SOUTH_WALL := ["SOUTH RUN", 10.0, 100.0]  # mark, from, to (m): the pipe walls
+const S_OUT := 70.0                     # straight between THE S and THE BLOCKS (a rail exit at 34 m/s flies ~50 m)
+const HUMP_H := 1.2                     # THE HUMP height (m): smoothstep crest R = L^2 / (6 H) = 222 m: v^2/R 13.6 < g at CHAIN_MAX
+const HUMP_L := 80.0                    # its length (m, up + down)
+const HUMP_FLY := 36.0                  # an air over its top only above this (m/s: cruise is 31, a boost adds 8)
+const HUMP_VY := 2.0                    # up speed = (speed - HUMP_FLY) x this: 40 m/s = 8 m/s up, ~1 s air
+const HUMP_VY_MAX := 8.0                # ... never more (m/s): a boost CHAIN at 53 m/s threw the demo 79 m up
 const RUNWAY_L := 60.0                  # straight after THE PLAZA: the plaza kicker's landing
 ## Spawn spots: [mark, metres past it, speed]. Never inside a ramp.
 const C_SPOTS := [["START", 0.0, 0.0], ["THE PLAZA", -25.0, 22.0], ["THE BLOCKS", -10.0, 22.0], ["THE HAIRPIN", -30.0, 22.0],
@@ -215,6 +236,20 @@ func _build_circuit(with_bg: bool) -> Dictionary:
 	layout.launchers.append({"aabb": AABB(Vector3(lc.x - lext.x, lc.y - 0.5, lc.z - lext.z), Vector3(lext.x * 2.0, 5.0, lext.z * 2.0)),
 			"dir": ld, "vy": DROP_VY, "h_min": DROP_H[0], "h_max": DROP_H[1]})
 	_ledge_lip(pos(li), ld)
+	# SOUTH PIPE: a quarter-pipe on each edge of SOUTH RUN (straight): ride up = a wall air, it comes back in
+	var w0 := at(SOUTH_WALL[0], SOUTH_WALL[1])
+	var w1 := at(SOUTH_WALL[0], SOUTH_WALL[2])
+	var wr := dir(w0).cross(Vector3.UP)
+	var plum := SkatePark._checker(Color(0.55, 0.3, 0.7), Color(0.45, 0.22, 0.6), 0.25)
+	for ws in [1.0, -1.0]:
+		var wc: Vector3 = (pos(w0) + pos(w1)) * 0.5 + wr * ws * ROAD_W * 0.5
+		SkatePark._ramp(self, SkatePark._quarter(PIPE_R, PIPE_DEG, 2.0), pos(w0).distance_to(pos(w1)), Vector3(wc.x, ROAD_Y - 0.02, wc.z), wr * ws, plum)
+	# THE HUMP: the crest gate (no air at cruise: GROUND LOCK + the gate; a boost = a set pop up)
+	var hc := pos(at("THE HUMP", HUMP_L * 0.5))
+	var hd := dir(at("THE HUMP", HUMP_L * 0.5))
+	var hext := (hd * 1.5).abs() + (hd.cross(Vector3.UP) * (ROAD_W * 0.5 + 1.0)).abs()
+	layout.crests.append({"aabb": AABB(Vector3(hc.x - hext.x, hc.y - 0.5, hc.z - hext.z), Vector3(hext.x * 2.0, 3.0, hext.z * 2.0)),
+			"v_min": HUMP_FLY, "vy_k": HUMP_VY, "vy_max": HUMP_VY_MAX})
 	# pillars under the high road: at its centre line, never on a ground road
 	var ground := PackedVector3Array()
 	for q in pts:

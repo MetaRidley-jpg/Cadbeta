@@ -340,6 +340,13 @@ T (2026-12-08): "Create a ground lock that stops the small himps from creating t
 - **TRAIL** (`SkateBoard._trail_*`, `TRAIL_N` 27, `TRAIL_W` 0.3 m, `TRAIL_MIN_V` 4 m/s x sqrt K): an ImmediateMesh ribbon, rebuilt each frame from one point per physics tick at the deck tail, flat to the deck. 3 stepped bands, no gradient. Colour = state (cruise cyan, dash magenta, drift tier, grind orange). `trail_on` turns it off.
 - Tests (+3): see the build log. The lock-off twin lane was dropped (a knife edge, and it moved the quarter-pipe twin).
 
+## THE CIRCUIT: more to do (2026-12-09)
+T (2026-12-09): "Enhance the course" (picked: "More to do")
+- S RAIL (a curved grind through THE S), SOUTH PIPE (walls on both edges of SOUTH RUN + the rail), THE HUMP (a boost-only air on the START straight). Detail, numbers and the bugs found: `docs/course-study.md` "ENHANCE".
+- Crest gates take an optional `vy_max` (`SkateBoard._crest`): a boost chain at 53 m/s threw the board 79 m up without it.
+- Test lanes may SHARE a circuit lane (`"share": "<lane>"`): same map, same physics layer, a far part of the lap. Use it for new circuit lanes: 29 of 32 layers are taken.
+- Skate 249 -> 255. 8 jitter seeds pass (the hump boost lane starts at 46 m/s: the jitter's -15 % start speed fell under the 36 m/s gate at 41).
+
 ## FLIP CARRY + ADDITIVE BOOSTS + faster cruise (2026-12-09)
 T (2026-12-09): "held forward and back buttons dont card into tricks either"
 T (2026-12-09): "drift boost speed needs to be additive and feel like a good burst, apply the same change to boost and increase overall base speed"

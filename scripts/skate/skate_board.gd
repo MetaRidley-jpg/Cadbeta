@@ -1419,7 +1419,7 @@ func _crest(v: Vector3) -> bool:
 	var spd := v.length()
 	for c in crests:
 		if spd > c.v_min and (c.aabb as AABB).has_point(global_position):
-			velocity.y = maxf(velocity.y, (spd - c.v_min) * c.vy_k)
+			velocity.y = maxf(velocity.y, minf((spd - c.v_min) * c.vy_k, c.get("vy_max", INF)))   # vy_max: a boost chain stays a small air
 			return true
 	return false
 

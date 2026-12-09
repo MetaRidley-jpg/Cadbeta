@@ -507,7 +507,7 @@ func _input_to_board(dt: float) -> void:
 		turn = d.y
 		jump = d.z > 0.5
 		boost = _demo_kind == "" and _demo_lands >= 1 and _demo_t > _demo_land_t + 0.6 and _demo_t < _demo_land_t + 0.7   # a FLOW dash
-		if _demo_kind == "pin":
+		if _demo_kind == "pin" or _demo_kind == "circuit":
 			boost = _demo_boost
 		if _demo_kind == "riders":
 			boost = (_demo_t > 0.3 and _demo_t < 0.4) or (_demo_t > 1.2 and _demo_t < 1.3) or (board.grinding and board.grind_time > 0.1 and board.grind_time < 0.15)
@@ -540,7 +540,22 @@ func _demo_inputs(dt: float) -> Vector3:
 		var z := board.global_position.z
 		return Vector3(1.0 if t < 1.6 * sk else 0.0, 0, 1.0 if t > 0.4 * sk and z > 2.0 * wk and t < 3.0 * sk else 0.0)
 	if _demo_kind == "circuit":                     # THE CIRCUIT: a whole lap on AUTO: steer, pop at every kicker lip + THE LEDGE, a 360 in each LAUNCH air
-		var cturn := SkateCircuit.steer_seq(board, _route, Vector3.ZERO, _cst, 0.0, 10)
+		var clp := board.global_position          # ENHANCE kit (T: "Enhance the course"): S RAIL, SOUTH PIPE, THE HUMP
+		var cside := 0.0
+		var cjump := 0.0
+		var si := SkateCircuit.at("THE S", 6.0)
+		var s_al := (clp - SkateCircuit.pos(si)).dot(SkateCircuit.dir(si))
+		if Vector2(clp.x - SkateCircuit.pos(si).x, clp.z - SkateCircuit.pos(si).z).length() < 110.0 and s_al > -45.0 and s_al < 95.0:
+			cside = -5.5                                 # line up under S RAIL, ollie onto it
+			cjump = 1.0 if board.grounded and s_al > -9.0 and s_al < -3.0 else 0.0
+		var wi := SkateCircuit.at("SOUTH RUN", 30.0)
+		var w_al := (clp - SkateCircuit.pos(wi)).dot(SkateCircuit.dir(wi))
+		if Vector2(clp.x - SkateCircuit.pos(wi).x, clp.z - SkateCircuit.pos(wi).z).length() < 60.0 and w_al > -20.0 and w_al < 30.0:
+			cside = 14.0 if fmod(_demo_t, 3.0) < 1.5 else -14.0   # up one pipe wall, then the other
+		var hi := SkateCircuit.at("THE HUMP")
+		var h_al := (clp - SkateCircuit.pos(hi)).dot(SkateCircuit.dir(hi))
+		_demo_boost = board.grounded and board.boost_t <= 0.0 and board.speed() < SkateBoard.AUTO_CRUISE * sk * 1.05 and h_al > -30.0 and h_al < 5.0 and absf(clp.x - SkateCircuit.pos(hi).x) < 10.0 and board.speed() > 25.0   # a boost = THE HUMP air
+		var cturn := SkateCircuit.steer_seq(board, _route, Vector3.ZERO, _cst, cside, 10)
 		if not board.grounded:
 			return Vector3(0, 1.0 if board.set_arc and board.air_time > 0.15 and absf(board.air_spin) < TAU - 0.1 and board.velocity.y > -6.0 * sk else 0.0, 0)   # spin on LAUNCH airs only: a free air spin bends the line (off the high road)
 		var lips: Array = layout.kickers.map(func(k): return {"lip": k.lip, "dir": k.dir, "l": SkateTrack.KICK_L})
@@ -552,7 +567,7 @@ func _demo_inputs(dt: float) -> Vector3:
 			var along: float = rel.dot(lp.dir)
 			if absf(rel.dot(lp.dir.cross(Vector3.UP))) < 6.0 and absf(rel.y) < 4.0 and along > -(lp.l + 10.0) and along < -board.speed() * 0.03:
 				chold = 1.0                          # hold on the run-up, let go AT the lip (a lip pop)
-		return Vector3(0, cturn, chold)
+		return Vector3(0, cturn, maxf(chold, cjump))
 	if _demo_kind == "spring":                      # THE SPRING: ollie onto the lead-in, ride up, ONE hop halfway
 		if board.rail_hop:
 			_demo_loop = 1

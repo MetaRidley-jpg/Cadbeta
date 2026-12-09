@@ -248,25 +248,42 @@ func _ready() -> void:
 			"input": func(t, b): return _circ_in(t, b, "kick")},
 		{"name": "circ_kick_pop", "circuit": ["THE KICK", 0.0, "THE TUBE", 150.0], "speed": 24.0, "auto": true, "late_row": true,
 			"input": func(t, b): return _circ_in(t, b, "kick")},
+		# ENHANCE (T 2026-12-09: "Enhance the course" -> "More to do"). SHARED lanes: each rides a part of the
+		# map far from the lane it shares (no new physics layer).
+		{"name": "circ_s_rail", "share": "circ_drop", "circuit": ["THE S", -40.0, "THE HAIRPIN", -10.0], "speed": 26.0, "auto": true, "late_row": true,
+			"input": func(t, b): return _circ_in(t, b, "srail")},
+		{"name": "circ_south_wall", "share": "circ_kick_pop", "circuit": ["SOUTH RUN", -10.0, "START", -20.0], "speed": 26.0, "auto": true, "late_row": true,
+			"input": func(t, b): return _circ_in(t, b, "wall")},
+		{"name": "circ_hump", "share": "circ_blocks", "circuit": ["THE HUMP", -10.0, "THE S", 40.0], "speed": SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K), "auto": true, "late_row": true,
+			"input": func(t, b): return _circ_in(t, b, "")},
+		{"name": "circ_hump_boost", "share": "circ_hairpin", "circuit": ["THE HUMP", 0.0, "THE S", 40.0], "speed": SkateCircuit.HUMP_FLY + 10.0, "auto": true, "late_row": true,
+			"input": func(t, b): return _circ_in(t, b, "")},
+		{"name": "circ_hump_max", "share": "circ_kick_pop", "circuit": ["THE HUMP", 0.0, "THE S", 40.0], "speed": SkateBoard.CHAIN_MAX * sqrt(SkateTrack.K), "auto": true, "late_row": true,
+			"input": func(t, b): return _circ_in(t, b, "")},
 	]
 	var park_n := specs.filter(func(x): return not x.get("origin", false) and not x.get("late_row", false)).size()   # a "late_row" lane sits past the grid: it never moves the others (a new row moved every lane and broke the big pipe)
 	var gi := 0
 	for i in specs.size():
 		var sp: Dictionary = specs[i]
-		var lane := Node3D.new()
-		var rows := (park_n + LANE_COLS - 1) / LANE_COLS
-		if sp.get("origin", false):               # THE PIN lanes: at the origin, each on its own physics layer
-			lane.position = Vector3.ZERO
+		var shared: Dictionary = _shared.get(sp.get("share", ""), {})   # SHARED circuit lane: a 2nd board on an
+		var lane: Node3D                                                 # earlier lane's map + layer (32 layers max)
+		if not shared.is_empty():
+			lane = shared.node
 		else:
-			lane.position = Vector3((gi % LANE_COLS - (LANE_COLS - 1) * 0.5) * LANE, 0, (gi / LANE_COLS - (rows - 1) * 0.5) * LANE)   # centred: 8 x 8 within 1.12 km
-			gi += 1
-		add_child(lane)
+			lane = Node3D.new()
+			var rows := (park_n + LANE_COLS - 1) / LANE_COLS
+			if sp.get("origin", false):               # THE PIN lanes: at the origin, each on its own physics layer
+				lane.position = Vector3.ZERO
+			else:
+				lane.position = Vector3((gi % LANE_COLS - (LANE_COLS - 1) * 0.5) * LANE, 0, (gi / LANE_COLS - (rows - 1) * 0.5) * LANE)   # centred: 8 x 8 within 1.12 km
+				gi += 1
+			add_child(lane)
 		var kk: float = sp.get("k", 1.0)
 		var on_track := sp.has("track")
 		var on_circ := sp.has("circuit")
 		if on_track or on_circ:
 			kk = SkateTrack.K
-		var layout := SkateTrack.build(lane, false) if on_track else (SkateCircuit.build_circuit(lane, false) if on_circ else SkatePark.build(lane, kk))
+		var layout: Dictionary = shared.layout if not shared.is_empty() else (SkateTrack.build(lane, false) if on_track else (SkateCircuit.build_circuit(lane, false) if on_circ else SkatePark.build(lane, kk)))
 		var b := SkateBoard.new()
 		b.set_world_scale(kk)
 		b.auto_accel = sp.get("auto", false)
@@ -285,11 +302,16 @@ func _ready() -> void:
 			b.set_meta("layout", layout)
 			sp.at = crt[0] + Vector3.UP * 0.35
 			sp.dir = Vector3(crt[1].x - crt[0].x, 0, crt[1].z - crt[0].z).normalized()
-		if kk != 1.0:                             # a scaled park (600 m floor) overlaps its neighbours:
+		if not shared.is_empty():
+			b.collision_layer = shared.bits
+			b.collision_mask = shared.bits
+		elif kk != 1.0:                           # a scaled park (600 m floor) overlaps its neighbours:
 			_k_layer += 1                         # it gets its own physics layer, so does its board
 			_set_layer(lane, 1 << _k_layer)
 			b.collision_layer = 1 << _k_layer
 			b.collision_mask = 1 << _k_layer
+			if on_circ:
+				_shared[sp.name] = {"node": lane, "layout": layout, "bits": 1 << _k_layer}
 		lane.add_child(b)
 		for r in layout.rails:                    # grind lines + pads in WORLD coords
 			var wpts := PackedVector3Array()
@@ -299,7 +321,9 @@ func _ready() -> void:
 		for pd in layout.pads:
 			b.pads.append({"aabb": AABB(pd.aabb.position + lane.position, pd.aabb.size), "dir": pd.dir, "speed": pd.speed})
 		for cr in layout.get("crests", []):
-			b.crests.append({"aabb": AABB(cr.aabb.position + lane.position, cr.aabb.size), "v_min": cr.v_min, "vy_k": cr.vy_k})
+			var crw: Dictionary = cr.duplicate()
+			crw.aabb = AABB(cr.aabb.position + lane.position, cr.aabb.size)
+			b.crests.append(crw)
 		for ln in layout.get("launchers", []):
 			var lnw: Dictionary = ln.duplicate()
 			lnw.aabb = AABB(ln.aabb.position + lane.position, ln.aabb.size)
@@ -504,8 +528,21 @@ func _spin_to(t: float, b: SkateBoard, amount: float, stick := 1.0, rest := 0.0)
 ## mode "pop": hold the ollie on the ledge run-up, let go at the lip (= THE DROP's set arc).
 func _circ_in(_t: float, b: SkateBoard, mode: String) -> Vector3:
 	var org := (b.get_parent() as Node3D).global_position
-	var turn := SkateCircuit.steer_seq(b, b.get_meta("route"), org, b.get_meta("cst"))
+	var lp0 := b.global_position - org
+	var side := 0.0
 	var jump := 0.0
+	if mode == "srail":                          # S RAIL: line up under it, ollie onto it once before THE S
+		var si := SkateCircuit.at("THE S", 6.0)
+		var s_al := (lp0 - SkateCircuit.pos(si)).dot(SkateCircuit.dir(si))
+		side = -5.5 if s_al > -45.0 and s_al < 95.0 else 0.0
+		jump = 1.0 if b.grounded and s_al > -9.0 and s_al < -3.0 and not b.get_meta("popped", false) else 0.0
+		if jump > 0.0:
+			b.set_meta("popped", true)
+	if mode == "wall":                           # SOUTH WALL: steer up the wall once, mid-way
+		var wi := SkateCircuit.at("SOUTH RUN", 30.0)
+		var w_al := (lp0 - SkateCircuit.pos(wi)).dot(SkateCircuit.dir(wi))
+		side = (14.0 if fmod(_t, 3.0) < 1.5 else -14.0) if w_al > -20.0 and w_al < 30.0 else 0.0   # like THE PIN pipe lane; back in the middle 40 m before the walls end
+	var turn := SkateCircuit.steer_seq(b, b.get_meta("route"), org, b.get_meta("cst"), side)
 	if mode == "pop" and b.grounded:
 		var li := SkateCircuit.at("THE LEDGE")
 		var along := (b.global_position - org - SkateCircuit.pos(li)).dot(SkateCircuit.dir(li))
@@ -543,6 +580,7 @@ func _catch_in(t: float, b: SkateBoard, lead: float) -> Vector3:
 	return Vector3(0, turn, tap)
 
 var _k_layer := 0
+var _shared := {}                       # circuit lanes a later lane may "share" (name -> node, layout, layer bits)
 func _set_layer(n: Node, bits: int) -> void:
 	if n is CSGShape3D:
 		n.collision_layer = bits
@@ -1440,6 +1478,40 @@ func _checks_circuit() -> void:
 		if SkateCircuit.dir(k0).dot(SkateCircuit.dir(k1)) < 0.999:
 			c_run_ok = false
 	check(c_run_ok, "CIRCUIT: every kicker has %d m of straight road after its lip" % int(SkateCircuit.KICK_RUNOUT))
+	# --- ENHANCE (T 2026-12-09: "Enhance the course" -> "More to do") ---
+	var csr := _case("circ_s_rail")
+	var s_grind: Array = csr.grinds.filter(func(g): return g.name == "S RAIL")
+	var s_dist: float = s_grind.reduce(func(acc, g): return acc + g.dist, 0.0)
+	print("circ_s_rail: grinds %s | bails %d | off road %.1f at %s | lands %s" % [str(csr.grinds.map(func(g): return [g.name, snappedf(g.dist, 0.1), g.bailed])), csr.bails, csr.get("circ_off", 0.0), str(csr.get("circ_off_at", Vector3.ZERO)), str(csr.lands.map(func(x): return [x.pos.snapped(Vector3.ONE * 0.1), x.clean]))])
+	check(s_dist > 50.0 and csr.bails == 0 and csr.get("circ_off", 0.0) < SkateTrack.ROAD_W * 0.5, "CIRCUIT S RAIL: an ollie before THE S catches the curved rail, a 50 m+ grind, back on the road")
+	var csw := _case("circ_south_wall")
+	var sw_route: PackedVector3Array = csw.b.get_meta("route")
+	var sw_air: Array = csw.takeoffs.filter(func(x): return SkateTrack.off_line(x.pos, sw_route) > SkateTrack.ROAD_W * 0.5 - 1.0)   # an air off a wall (its foot is the road edge)
+	var sw_end := Vector3(csw.xs[-1], csw.ys[-1], csw.zs[-1])
+	print("circ_south_wall: wall airs %d (%s) | lands %s | bails %d | end off road %.1f" % [sw_air.size(), str(sw_air.map(func(x): return x.pos.snapped(Vector3.ONE * 0.1))), str(csw.lands.map(func(x): return [x.pos.snapped(Vector3.ONE * 0.1), x.clean])), csw.bails, SkateTrack.off_line(sw_end, sw_route)])
+	check(not sw_air.is_empty() and csw.bails == 0 and SkateTrack.off_line(sw_end, sw_route) < SkateTrack.ROAD_W * 0.5, "CIRCUIT SOUTH WALL: steer into the wall = a wall air, it comes back in, no bail, back on the road")
+	var hump_top := SkateCircuit.pos(SkateCircuit.at("THE HUMP", SkateCircuit.HUMP_L * 0.5))
+	var near_hump := func(x): return Vector2(x.pos.x - hump_top.x, x.pos.z - hump_top.z).length() < 25.0
+	var chp := _case("circ_hump")
+	var chb := _case("circ_hump_boost")
+	var hb_air: Array = chb.takeoffs.filter(near_hump)
+	var hb_land := _first_land(chb)
+	print("circ_hump: cruise airs %d, off road %.1f, bails %d | boost airs %d %s, peak %.1f, land %s, off road %.1f, bails %d" % [chp.takeoffs.filter(near_hump).size(), chp.get("circ_off", 0.0), chp.bails, hb_air.size(), str(hb_air.map(func(x): return x.v.snapped(Vector3.ONE * 0.1))), chb.peak - chb.lane.y, str(hb_land.get("pos", Vector3.ZERO)), chb.get("circ_off", 0.0), chb.bails])
+	check(chp.takeoffs.filter(near_hump).is_empty() and chp.bails == 0 and chp.get("circ_off", 0.0) < SkateTrack.ROAD_W * 0.5, "CIRCUIT THE HUMP: at cruise it is ridden (no air)")
+	check(hb_air.size() == 1 and chb.peak - chb.lane.y > SkateCircuit.HUMP_H + 2.0 and chb.bails == 0 and not hb_land.is_empty() and hb_land.clean and chb.get("circ_off", 0.0) < SkateTrack.ROAD_W * 0.5, "CIRCUIT THE HUMP: on a boost (over HUMP_FLY) it gives one air, landed clean on the road")
+	var chm := _case("circ_hump_max")
+	var hm_land := _first_land(chm)
+	var hm_peak: float = chm.ys.slice(0, mini(chm.ys.size(), 90)).max() - chm.lane.y   # the first 1.5 s: the hump air
+	print("circ_hump_max: start %.0f m/s, hump air peak %.1f m, land %s, bails %d" % [SkateBoard.CHAIN_MAX * sqrt(SkateTrack.K), hm_peak, str(hm_land.get("pos", Vector3.ZERO)), chm.bails])
+	check(hm_peak < SkateCircuit.HUMP_H + 6.0 and chm.bails == 0 and not hm_land.is_empty() and hm_land.clean and hm_land.pos.z > SkateCircuit.pos(SkateCircuit.at("THE RUNWAY")).z, "CIRCUIT THE HUMP: at the boost cap (CHAIN_MAX) the air stays small (vy_max) and lands on THE PLAZA (it can clear the kicker: a boost or the kicker, a choice)")
+	var hump_pts := SkateCircuit.plan().pts as PackedVector3Array
+	var hump_worst := 0.0
+	for hi in range(SkateCircuit.at("THE HUMP", 2.0), SkateCircuit.at("THE HUMP", SkateCircuit.HUMP_L - 2.0)):
+		var y_dd := (hump_pts[hi + 1].y - 2.0 * hump_pts[hi].y + hump_pts[hi - 1].y) / (SkateCircuit.PLAN_STEP * SkateCircuit.PLAN_STEP)
+		if y_dd < 0.0:
+			hump_worst = maxf(hump_worst, -y_dd * pow(SkateBoard.CHAIN_MAX * sqrt(SkateTrack.K), 2.0))
+	print("circuit hump: worst v2/R %.1f at CHAIN_MAX (g %.0f)" % [hump_worst, SkateBoard.G])
+	check(hump_worst < SkateBoard.G, "CIRCUIT THE HUMP: its crest holds the road at CHAIN_MAX (v2/R < g: no fling, only the boost gate)")
 	print("circuit physics layers used: %d (max 31)" % _k_layer)
 	check(_k_layer <= 31, "test lanes fit in the 32 physics layers")
 
