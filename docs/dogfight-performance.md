@@ -57,3 +57,20 @@ T (2026-12-01): "lots of issues with the instance after warping back bosses bug 
   - A quad batcher (`_qb_quad / _qb_flush`: one `canvas_item_add_triangle_array`) for the koi quads.
   - City windows only on near towers (max 14 rows); cave beacons: 3 pieces, 2 layers.
   - `--dfprof` now also shows `koi body`, `koi glow` and `n_koi`.
+
+## Pass 2026-12-09 (title video + every tick)
+T (2026-12-09): "Optimize". Measured first (desktop, best of 3; a phone is ~3-5x slower).
+| Cost | Before | After |
+|---|---|---|
+| `replay.record` per tick (all play) | 0.14-0.15 ms | 0.03-0.06 ms |
+| Title cuts, sum of 18 | 868 ms | 663 ms |
+| Worst title cut | 195 ms (MILLSTONE) | 104 ms (GUNSHIP) |
+| Koi glow pass per frame | 0.30 ms | 0.18 ms |
+| Sim per frame (title avg) | 0.97 ms | 0.88 ms |
+- **Replay record:** it deep-copied all 94 ground turrets every tick (80 % of its cost). Now it copies only turrets within `DfReplay.SHIP_REC_R` 4200 m of the player; the far ones stay live references. A replay camera stays near the player and the fog ends at <= 2600 m, so a far turret is never seen in a replay. (A packed-number record was tried first: a GDScript field loop cost almost as much as the native deep copy.)
+- **Ground turrets:** `_ships_step` works out the player's zone ONCE per tick (it was once per turret); each turret caches its own zone (`s.zone`, it never moves).
+- **Koi:** the visible-fish list (spines, projections, sort) is built once per frame (`_koi_items()`), shared by the body + glow passes.
+- **Title skip:** the skip-ahead no longer runs the camera on each skipped tick when a cine shot is on; the shot is placed once at the clip start. This also FIXED `into_frame` (its fixed camera sat where the jet was at demo time 0: 73 m BEHIND the jet in RING COURSE) and shot moves that finished before the clip showed.
+- Tried and dropped: recording only the skip's last 3.6 s (cheap record made it worth ~7 ms, and it cut 0.5 s off the GUNSHIP's KO replay).
+- Not changed: total script per frame in the title stays ~5.3 ms (the draw stages are noise-level here). The rest of a cut is the demos' own sim (player, ships, projectiles): ~0.3-0.9 ms per skipped tick.
+- Tests: shell_test 159 -> 161 (into_frame camera AHEAD of the jet after the skip; record copies near turrets and keeps far ones as references). Both checks fail on the old code.

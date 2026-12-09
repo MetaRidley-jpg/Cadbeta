@@ -4414,12 +4414,13 @@ func _add_ground_units() -> void:
 			"yaw": rng.randf() * TAU, "kind": u.kind, "fixed": true, "burst": 0, "flash": 0.0})
 
 func _ships_step(dt: float) -> void:
+	var pz := DfWorld.zone_of(player.position)  # once per tick, not once per turret (94 turrets)
 	for s in ships:
 		if not s.alive:
 			continue
 		s.bob += dt
 		if s.get("fixed", false):
-			_ground_unit_step(s, dt)
+			_ground_unit_step(s, dt, pz)
 			continue
 		if state != "wave":
 			continue
@@ -4433,7 +4434,7 @@ func _ships_step(dt: float) -> void:
 			projectiles.append({"p": from, "v": (aim - from).normalized() * FLAK_SPEED, "life": t, "kind": "flak", "dmg": FLAK_DMG})
 			fx.puff(from, Color(1, 0.8, 0.4, 1), 2.0, 4.0, 0.15)
 
-func _ground_unit_step(s: Dictionary, dt: float) -> void:
+func _ground_unit_step(s: Dictionary, dt: float, pz := -1) -> void:
 	s.flash = maxf(0.0, float(s.flash) - dt)
 	var to: Vector3 = player.position - s.pos
 	var d := to.length()
@@ -4441,7 +4442,11 @@ func _ground_unit_step(s: Dictionary, dt: float) -> void:
 		s.yaw = lerp_angle(float(s.yaw), atan2(-to.x, -to.z), clampf(2.0 * dt, 0.0, 1.0))   # turn to face you
 	if state != "wave" or not player.alive:
 		return
-	if DfWorld.zone_of(player.position) != DfWorld.zone_of(s.pos):
+	if not s.has("zone"):
+		s.zone = DfWorld.zone_of(s.pos)          # a turret never moves: its zone once
+	if pz < 0:
+		pz = DfWorld.zone_of(player.position)    # (a direct call: _ships_step passes it once per tick)
+	if pz != int(s.zone):
 		s.aim = 0.0
 		return                                   # a zone's turrets defend THEIR zone (no cross-border sniping)
 	var g: Dictionary = GROUND[s.kind]
@@ -5550,11 +5555,15 @@ func attract_clip(c: Dictionary) -> void:
 	var step := 1.0 / tick_hz
 	for k in int(at * tick_hz):
 		sim_step(step)
-		_update_camera(step)
+		if cine == "":
+			_update_camera(step)                     # (a cine shot is placed ONCE after the skip: it used to "play" during
+			                                         # the skip, so into_frame fixed its camera where the jet was at t 0)
 		if state == "crash" or state == "over" or state == "replay" or (_replay_at >= 0.0 and sim_time >= _replay_at):
 			break                                    # a crash / a KO replay: stop here. NOT on "intro" / "break": the asteroid clip starts in
 			                                         # "intro" and the koi demo drops to "break" in tick 1 (both were never skipped on)
 	_cam_prev_player = Vector3.INF
+	if cine != "" and state != "replay":
+		_update_camera(0.0)                          # the shot starts HERE, at the clip's first frame
 
 ## A real run (FLY / CONTINUE / FLY AGAIN): a fresh match, or a checkpoint put back (DfRecords).
 func begin_run(snap := {}) -> void:

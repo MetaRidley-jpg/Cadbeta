@@ -897,3 +897,10 @@ T (2026-12-07): "A few wider shots it's almost there"
 - New cine shot `wide` (110 m, high, 70 deg lens; 64 m in a segment) on 5 clips: volcano, islands, cloud river, immelmann, sky isles. `docs/shell.md`.
 - All 10 suites pass (the shell checks cover the new shot: jet on screen, not near-clipped). Frames checked per wide clip + the 52 s video.
 - 1.0: item 10. Not pushed (T: "Continue work no push").
+
+## Optimize: replay record, turrets, koi, title cuts (2026-12-09)
+T (2026-12-09): "Optimize"
+- `replay.record` 3-4x cheaper in every tick of play (copies only turrets a replay can see). Turret zone check once per tick. Koi list once per frame. Title cuts: sum 868 -> 663 ms, worst 195 -> 104 ms (desktop).
+- Bug fixed on the way: the title skip ran the cine camera on every skipped tick, so `into_frame` shots sat behind the jet and shot moves ended before the clip showed.
+- Tests: shell_test 159 -> 161. All 10 suites pass. Video `build/cine_montage_opt.mp4` checked. `docs/dogfight-performance.md` (Pass 2026-12-09).
+- 1.0: item 10 (title) + general frame cost. Not pushed (T: "Continue work no push").

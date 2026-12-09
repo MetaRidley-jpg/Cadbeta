@@ -524,6 +524,9 @@ T: "More 3d and a title screen demo that shows 2-3 second demos in many scenes l
 ### Cinematic title shots (2026-12-07)
 T: "Use cinematic shots for everything in the video also". Every title clip and the logo demo now fly a film-style camera (side, front, fly-past, low, chase, orbit, overhead, a two-shot with the boss). The logo demo keeps the jet under the logo. The ASTEROID clip now shows the rock hit the island. `docs/shell.md`. T: "A few wider shots it's almost there": 5 clips (volcano, islands, cloud river, immelmann, sky isles) now use a WIDE shot: high, far, the jet small in a big scene.
 
+### Optimize (2026-12-09)
+T: "Optimize". The replay recorder is 3-4x cheaper in every tick of play, the koi build their list once per frame, and the title's cuts cost 24 % less (worst 195 -> 104 ms on desktop). A title camera bug went with it: fly-past shots now start in front of the jet. `docs/dogfight-performance.md`.
+
 ## Skate physics test (2026-12-05)
 T (2026-12-05): "Build a skate game physic test with a capsule character for now, ramps jumps, should be slightly exaggerated"
 - Open: `godot --path . res://scenes/skate_test.tscn`, `-- --skate`, or on the web: https://metaridley-jpg.github.io/Cadbeta/skate/ (= `?skate`). Demo: `--skate --skdemo`.

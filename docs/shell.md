@@ -121,6 +121,9 @@ T (2026-12-07): "Use cinematic shots for everything in the video also".
 - Tests: shell_test 155 -> 159 (every clip is a cine shot with the jet on screen and not near-clipped, every demo clip skips to its `at`, the ASTEROID clip has the rock, `attract_run` clears the shot). Each check was run once against the old code: it fails there.
 - Video: `build/cine_montage.mp4` (52 s: 8 clips, the board, the logo demo, 8 more clips).
 
+### Skip camera fix (2026-12-09, T: "Optimize")
+- The skip-ahead (`attract_clip`) no longer runs the camera each skipped tick while a cine shot is on; the shot is placed ONCE at the clip start (`_update_camera(0.0)` after the skip). Before, `into_frame` fixed its camera where the jet was at demo time 0 (RING COURSE: 73 m behind the jet), and the 2.5 s shot moves (side drift, overhead crane) were over before the clip showed.
+
 ### Wide shots (2026-12-07)
 T (2026-12-07): "A few wider shots it's almost there".
 - New shot `wide`: high and far (`CINE_WIDE` 110 m, `CINE_WIDE_RAIL` 64 m in a segment), a 70 deg lens, looking ahead of the jet (or between the jet and the boss). The jet sits small and low; the scene fills the frame. The jet stays inside 60 % of the half-frame.

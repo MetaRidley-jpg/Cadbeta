@@ -51,7 +51,7 @@ func record(g: Node) -> void:
 		"projectiles": g.projectiles.duplicate(true),
 		"puffs": g.fx.puffs.duplicate(true),
 		"blasts": g.fx.blasts.duplicate(true),
-		"ships": g.ships.duplicate(true),
+		"ships": _pack_ships(g.ships, g.player.position),
 		"debris": g.debris.duplicate(true),
 		"shock": g.shock.duplicate(true),
 		"lasers": g.lasers.duplicate(true),
@@ -65,6 +65,20 @@ func record(g: Node) -> void:
 	var cut: float = g.sim_time - BUFFER
 	while frames.size() > 2 and float(frames[0].t) < cut:
 		frames.pop_front()
+
+## Ships (mostly the 94 fixed ground turrets): a deep copy of all of them was 80 % of a tick's
+## record. A replay camera stays near the player and the fog ends at <= 2600 m, so only turrets
+## within SHIP_REC_R are copied; the far ones stay live references (never seen in a replay).
+const SHIP_REC_R := 4200.0
+
+func _pack_ships(ships: Array, center: Vector3) -> Array:
+	var out := ships.duplicate()
+	var r2 := SHIP_REC_R * SHIP_REC_R
+	for i in out.size():
+		var sh: Dictionary = out[i]
+		if (sh.pos as Vector3).distance_squared_to(center) < r2:
+			out[i] = sh.duplicate()
+	return out
 
 ## Can a replay of this KO be shown (enough history)?
 func can_play(ko_t: float) -> bool:

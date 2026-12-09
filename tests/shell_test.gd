@@ -177,6 +177,33 @@ func _ready() -> void:
 	check(mo_cine_bad.is_empty(), "every montage clip is a cine shot with the jet on screen and drawn (not near-clipped) %s" % str(mo_cine_bad))
 	df.attract_run("beach")
 	check(df.cine == "", "attract_run clears the shot (the clip / the title picks one)")
+	# OPTIMIZE (T 2026-12-09: "Optimize"): the skip places the shot ONCE at its end (it used to run the
+	# camera every skipped tick: into_frame fixed its camera where the jet was at demo time 0)
+	var op_ring: Dictionary = {}
+	for op_c in DfShell.MONTAGE:
+		if String(op_c.get("cam", "")) == "into_frame" and float(op_c.get("at", 0.0)) >= 1.0:
+			op_ring = op_c
+			break
+	df.attract_clip(op_ring)
+	var op_ahead: float = (df._cine_fix - df.player.position).dot(df.player.forward()) if df._cine_fix != Vector3.INF else -1.0e9
+	check(op_ahead > 0.0, "into_frame (%s) fixes its camera AHEAD of the jet after the skip (%.0f m ahead; the old skip left it behind)" % [op_ring.get("n", "?"), op_ahead])
+	# the replay copies only turrets a replay camera can see (a deep copy of all 94 was 80 % of a tick's record)
+	df.attract_run("dragon")                          # (a demo WITH the ground turrets: beach clears them)
+	df.replay.record(df)
+	var op_fr: Dictionary = df.replay.frames[df.replay.frames.size() - 1]
+	var op_near := 0
+	var op_far := 0
+	var op_ok: bool = (op_fr.ships as Array).size() == df.ships.size()
+	for op_i in df.ships.size():
+		var op_d: float = (df.ships[op_i].pos as Vector3).distance_to(df.player.position)
+		var op_same: bool = is_same(op_fr.ships[op_i], df.ships[op_i])
+		if op_d < DfReplay.SHIP_REC_R - 1.0:
+			op_near += 1
+			op_ok = op_ok and not op_same
+		elif op_d > DfReplay.SHIP_REC_R + 1.0:
+			op_far += 1
+			op_ok = op_ok and op_same
+	check(op_ok and op_near > 0 and op_far > 0, "replay record: %d near turrets copied, %d far ones kept as references" % [op_near, op_far])
 	sh.debug_open("montage")
 	for k in 10:
 		sh._process(0.05)

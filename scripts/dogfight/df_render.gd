@@ -382,6 +382,19 @@ func _draw_koi_layer_body(glow: bool) -> void:
 	if game == null or game.world == null:
 		return
 	var ci: CanvasItem = _koi_glow if glow else _koi_body
+	var items := _koi_items()
+	for ii in items.size():                            # PERF: full detail for the 2 nearest only
+		_draw_holo_koi(ci, items[ii][1], items[ii][2], glow, 2 if ii >= items.size() - 2 else 1)
+
+## The visible koi, far to near, with their projected spines: built ONCE per frame and shared
+## by the body + glow passes (each pass used to build it again: 2x the spines + projections).
+var _koi_items_f := -1
+var _koi_items_list: Array = []
+func _koi_items() -> Array:
+	var fr_n := Engine.get_process_frames()
+	if fr_n == _koi_items_f:
+		return _koi_items_list
+	_koi_items_f = fr_n
 	var items: Array = []
 	for f in koi.fish:
 		var sp := koi.spine(f, _t)
@@ -399,8 +412,8 @@ func _draw_koi_layer_body(glow: bool) -> void:
 			items.append([pr[SEGS_HALF].z, f, pr])
 	DfProf.val("n_koi", items.size())
 	items.sort_custom(func(x, y): return x[0] > y[0])
-	for ii in items.size():                            # PERF: full detail for the 2 nearest only
-		_draw_holo_koi(ci, items[ii][1], items[ii][2], glow, 2 if ii >= items.size() - 2 else 1)
+	_koi_items_list = items
+	return items
 
 const SEGS_HALF := DfKoi.SEGS / 2
 
