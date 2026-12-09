@@ -1088,3 +1088,10 @@ T (2026-12-07): "I want faster and bigger" + "Kirby air ride speed and scale"
 T (2026-12-07): "More work"
 - Rails pay (grind rank points into the next landing: full rail exit C -> A), FAST FALL only past 70 % brake, sound from the existing sfx set, `--skjitter` margin audit (8 seeds x 5 cm: all pass).
 - Tests: skate 93 -> 95. All 10 suites pass. Frames checked: rails exit "A RANK" at 36 km/h. Sound checked: start demo peak -5.7 dB.
+
+## Skate: trick camera fix (2026-12-09)
+T (2026-12-09): "fix the trick cam"
+- The bug (seen in the lap frames): on THE LEDGE's 22 m line drop the HIGH SHOT sat 6 m x sk (10 m) over the rider and looked 0.6 s AHEAD (24 m at 40 m/s). The rider was a speck on the bottom edge of the frame. The speed rig's 100 deg FOV made it smaller.
+- Fix (`scripts/skate/skate_test.gd`): `HIGH_UP` 6 -> 2, `HIGH_BACK` 3 -> 3.2, `HIGH_LOOK` 0.6 -> 0.12 s (it looks AT the rider, a hair ahead); new `TRICK_FOV` 62 deg: in a trick air (pull / high) the FOV closes to it. New `high_shot()` (static: tests).
+- Test: the high shot sits 6.5 m from the rider, the rider 6.3 deg off the look axis (check: under 7 m, under 12 deg, FOV 70 or less). Skate 275 -> 276. All 10 suites pass.
+- Frames checked: THE LEDGE line drop (rider centred, the landing ahead in view), THE KICK air, THE RISE crest line.

@@ -475,3 +475,8 @@ Pass 3 adds: 50-50 rides the flat rail and banks a score, no balance = bail, BOA
 Every case runs in its own copy of the park, all at once, on real physics ticks (`tests/skate_test.gd`). Lanes sit on a grid 200 m apart (lanes 4 km out lost float precision in the ramp collision). Pass 2 adds: timed vs wrong pump, late pop, buffered pop, SKETCHY / PERFECT grades, air line control, spin not spoiled by line control, render interpolation, and a twin lane (position independence). Pass 1 cases: flat ollie height (1.1 .. 2.6 m) + clean land, push top speed, kicker air > 0.5 s + clean, the gap is cleared onto the landing ramp, the quarter pipe gives a vert air > 0.5 m over the lip and rides back out fakie, the half pipe swings 3+ times with no input and no bail, a held 180 lands fakie and counts 180, a 90 deg sideways landing bails and stands up, a 1 s carve turns 90-180 deg and keeps the speed.
 
 Measured (2026-12-05): flat ollie 1.8 m / 1.1 s air. Kicker at 12 m/s: 1.0 s air. Quarter pipe at 14 m/s: 1.7 m over the lip, 1.3 s air.
+
+## Trick camera fix (2026-12-09)
+T (2026-12-09): "fix the trick cam"
+- The HIGH SHOT (SET ARC airs: lines, THE CANNON) now sits `HIGH_UP` 2 m x sk over and `HIGH_BACK` 3.2 m x sk behind the rider, and looks `HIGH_LOOK` 0.12 s ahead: the rider stays near the frame centre. Before: 6 m up and 0.6 s ahead, so the rider fell off the bottom edge on a 22 m drop.
+- `TRICK_FOV` 62 deg: a trick air (pull or high) closes the FOV to it; the ground speed rig (up to 100 deg) comes back at the hand-back.

@@ -1302,6 +1302,14 @@ func _checks_arcs() -> void:
 	check(tc_pop.cam_modes.has("high") and not tc_pop.cam_modes.has("pull"), "TRICK CAMERA: a SET ARC air (THE CANNON) rises to the HIGH SHOT")
 	check(tc_roll.cam_modes.has("pull") and not tc_roll.cam_modes.has("high"), "TRICK CAMERA: a free air (can carve) only PULLS OUT behind, never the high shot")
 	check(tc_gap >= 0.4, "TRICK CAMERA: back to the chase at least 0.4 s before the touchdown")
+	var hsk := sqrt(SkateTrack.K)                  # T 2026-12-09 "fix the trick cam": the HIGH SHOT frames the RIDER (it sat 10 m up
+	var hs_p := Vector3(0, 20, 0)                  # and looked 24 m ahead: the rider was a speck on the frame's bottom edge)
+	var hs_v := Vector3(0, 0, -40.0)
+	var hs: Array = SkateTestScene.high_shot(hs_p, hs_v, Vector3.FORWARD, hsk)
+	var hs_off := rad_to_deg(((hs[1] as Vector3) - (hs[0] as Vector3)).angle_to(hs_p + Vector3.UP * 0.9 - (hs[0] as Vector3)))
+	var hs_d := (hs[0] as Vector3).distance_to(hs_p)
+	print("trick cam: high shot %.1f m from the rider, rider %.1f deg off the look axis, trick FOV %.0f" % [hs_d, hs_off, SkateTestScene.TRICK_FOV])
+	check(hs_d < 7.0 and hs_off < 12.0 and SkateTestScene.TRICK_FOV <= 70.0, "TRICK CAMERA: the high shot sits close (under 7 m) and keeps the rider near the frame centre (under 12 deg) with a tight FOV")
 	check(SkateTestScene.cam_air_mode(false, true, 2.0, 5.0) == "chase" and SkateTestScene.time_to_ground(0.0, 0.0) == 0.0 and absf(SkateTestScene.time_to_ground(SkateBoard.G * SkateBoard.FALL_K * 0.5, 0.0) - 1.0) < 0.001, "TRICK CAMERA: on the ground = chase; the fall-time maths")
 
 	# --- COURSE READING: hard turns, the SIGN, sections, BIT arcs (docs/riders-gameplay-notes.md) ---

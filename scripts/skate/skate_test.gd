@@ -51,9 +51,13 @@ const DRIFT_FOV_IN := 6.0
 const PULL_BACK := 2.2                         # free air: this much further back (m, x sk) ...
 const PULL_UP := 1.6                           # ... and up
 const PULL_AFTER := 0.3                        # ... after this long in the air (s)
-const HIGH_UP := 6.0                           # SET ARC air: the high shot sits this high over the rider (m, x sk) ...
-const HIGH_BACK := 3.0                         # ... this far behind ...
-const HIGH_LOOK := 0.6                         # ... and looks at where the rider will be in this long (s)
+const HIGH_UP := 2.0                           # SET ARC air: the high shot sits this high over the rider (m, x sk) ...
+const HIGH_BACK := 3.2                         # ... this far behind ...
+const HIGH_LOOK := 0.12                        # ... and looks at where the rider will be in this long (s). FIX (T 2026-12-09
+											   # "fix the trick cam"): 6 m up + 0.6 s ahead (24 m at 40 m/s) put the rider
+											   # tiny on the BOTTOM EDGE of the frame through THE LEDGE's 22 m line drop
+const TRICK_FOV := 62.0                        # in a trick air (pull / high) the FOV closes to this (deg, vertical): the
+											   # speed rig's 100 deg made the rider a speck
 const HIGH_AFTER := 0.25
 const CAM_HANDBACK := 0.75                     # back to the chase this long before touchdown (s): 0.4 + the blend
 const MODE_IN := 0.5                           # blend in (s)
@@ -761,7 +765,8 @@ func _camera(dt: float) -> void:
 	var hk := _high * _high * (3.0 - 2.0 * _high)
 	target += (Vector3.UP * PULL_UP - d * PULL_BACK) * sk * pk
 	var vh := Vector3(board.velocity.x, 0, board.velocity.z)
-	target = target.lerp(p + Vector3.UP * HIGH_UP * sk - d * HIGH_BACK * sk, hk)
+	var hs := high_shot(p, vh, d, sk)
+	target = target.lerp(hs[0], hk)
 	var follow_to: float = rig.follow * (CAM_RAIL_STIFF if board.grinding or board.rail_hop else 1.0)
 	_cam_follow = lerpf(_cam_follow, follow_to, 1.0 - exp(-(FOLLOW_TIGHTEN if follow_to > _cam_follow else FOLLOW_LOOSEN) * dt))
 	_cam_target = _cam_target.lerp(target, 1.0 - exp(-_cam_follow * dt))
@@ -773,7 +778,7 @@ func _camera(dt: float) -> void:
 	_cam_lead = lerpf(_cam_lead, lead_to, 1.0 - exp(-3.0 * dt))   # air: look back at the rider (big airs, flips)
 	var eye: Vector3 = p + Vector3.UP * rig.look_up
 	var look := eye + d * _cam_lead
-	look = look.lerp(p + vh * HIGH_LOOK, hk)        # the high shot looks down the line, ahead of the rider
+	look = look.lerp(hs[1], hk)                     # the high shot looks AT the rider (a hair ahead)
 	if _track:                                      # K 3 doors are 7.5 m tall: never film the inside of a wing
 		var q := PhysicsRayQueryParameters3D.create(eye, cam.global_position, board.collision_mask, [board.get_rid()])
 		var hit := board.get_world_3d().direct_space_state.intersect_ray(q)
@@ -785,8 +790,12 @@ func _camera(dt: float) -> void:
 		cam.look_at(look, Vector3.UP)
 		cam.rotate_object_local(Vector3.BACK, deg_to_rad(_cam_roll))   # bank
 	_fov_kick *= exp(-3.0 * dt)
-	var fov_to: float = rig.fov + _fov_kick - absf(_cam_drift) * DRIFT_FOV_IN
+	var fov_to: float = lerpf(rig.fov + _fov_kick - absf(_cam_drift) * DRIFT_FOV_IN, TRICK_FOV, maxf(pk, hk))   # a trick air: tight
 	cam.fov = lerpf(cam.fov, fov_to, 1.0 - exp(-(5.0 if fov_to > cam.fov else 2.0) * dt))   # opens fast, closes slow
+
+## The HIGH SHOT: [camera spot, look point] for a rider at p moving vh (horizontal), camera heading d.
+static func high_shot(p: Vector3, vh: Vector3, d: Vector3, s: float) -> Array:
+	return [p + Vector3.UP * HIGH_UP * s - d * HIGH_BACK * s, p + vh * HIGH_LOOK]
 
 ## The camera mode in the air: "pull" (a free air), "high" (a SET ARC air), "chase" near touchdown / on the ground.
 static func cam_air_mode(air: bool, set_arc: bool, air_t: float, t_hit: float) -> String:
