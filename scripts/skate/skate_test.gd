@@ -539,10 +539,10 @@ func _demo_inputs(dt: float) -> Vector3:
 			return Vector3(0, balance_input(board), 0)
 		var z := board.global_position.z
 		return Vector3(1.0 if t < 1.6 * sk else 0.0, 0, 1.0 if t > 0.4 * sk and z > 2.0 * wk and t < 3.0 * sk else 0.0)
-	if _demo_kind == "circuit":                     # THE CIRCUIT: a whole lap on AUTO: steer, pop at every kicker lip + THE LEDGE, a 360 in each air
+	if _demo_kind == "circuit":                     # THE CIRCUIT: a whole lap on AUTO: steer, pop at every kicker lip + THE LEDGE, a 360 in each LAUNCH air
 		var cturn := SkateCircuit.steer_seq(board, _route, Vector3.ZERO, _cst, 0.0, 10)
 		if not board.grounded:
-			return Vector3(0, 1.0 if board.air_time > 0.15 and absf(board.air_spin) < TAU - 0.1 and board.velocity.y > -6.0 * sk else 0.0, 0)
+			return Vector3(0, 1.0 if board.set_arc and board.air_time > 0.15 and absf(board.air_spin) < TAU - 0.1 and board.velocity.y > -6.0 * sk else 0.0, 0)   # spin on LAUNCH airs only: a free air spin bends the line (off the high road)
 		var lips: Array = layout.kickers.map(func(k): return {"lip": k.lip, "dir": k.dir, "l": SkateTrack.KICK_L})
 		var lgi := SkateCircuit.at("THE LEDGE")
 		lips.append({"lip": SkateCircuit.pos(lgi), "dir": SkateCircuit.dir(lgi), "l": 2.0})

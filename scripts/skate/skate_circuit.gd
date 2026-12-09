@@ -75,6 +75,10 @@ const PLAN := [
 ## centre with KICK_RUNOUT m+ of STRAIGHT road after its lip (the demo's first lap landed a kicker 18 m
 ## after the hairpin beside the climb: the board was not lined up yet).
 const C_KICKERS := [["THE PLAZA", 8.0, 0.0], ["THE KICK", 40.0, 0.0]]
+const C_KICK_VY := 24.0                 # KICKER LAUNCH (2026-12-09): a pop off a circuit kicker = a SET arc: up (m/s) ...
+const C_KICK_H := [20.0, 24.0]          # ... along (m/s, clamped): ~18 m up, ~70 m long at ANY speed (at 31 m/s cruise a
+										# free pop flew 5.4 s, 40 m up, and a held spin bent it 29 m off the road). No ROLL CAP
+										# here: a capped no-pop roll-off clipped the start of THE CLIMB and was knocked 48 m off.
 const KICK_RUNOUT := 120.0
 const RAILS := [["PLAZA RAIL L", "THE PLAZA", 6.0, 74.0, -14.0], ["PLAZA RAIL R", "THE PLAZA", 6.0, 74.0, 14.0],
 		["CLIMB RAIL", "THE CLIMB", 4.0, 116.0, 5.5], ["SOUTH RAIL", "SOUTH RUN", 10.0, 90.0, -5.5]]   # name, mark, from, to, side
@@ -193,6 +197,10 @@ func _build_circuit(with_bg: bool) -> Dictionary:
 		var foot: Vector3 = pos(i) + d.cross(Vector3.UP) * kp[2]
 		SkatePark._ramp(self, SkatePark._kicker(KICK_L, KICK_H), 3.0 * K, foot - Vector3.UP * 0.02, d, orange)
 		layout.kickers.append({"lip": foot + d * KICK_L + Vector3.UP * KICK_H, "foot": foot, "dir": d})
+		var kc := foot + d * (KICK_L + 1.0)
+		var kext := (d * 8.0).abs() + (d.cross(Vector3.UP) * (1.5 * K + 1.0)).abs()
+		layout.launchers.append({"aabb": AABB(Vector3(kc.x - kext.x, kc.y - 0.5, kc.z - kext.z), Vector3(kext.x * 2.0, KICK_H + 5.0, kext.z * 2.0)),
+				"dir": d, "vy": C_KICK_VY, "vy_max": C_KICK_VY, "h_min": C_KICK_H[0], "h_max": C_KICK_H[1]})
 	var steel := SkatePark._flat(Color(0.98, 0.84, 0.3))
 	for rr in RAILS:
 		var rp: Array = []
@@ -308,12 +316,16 @@ func _gate(p: Vector3, d: Vector3) -> void:
 ## Autopilot for a route with STACKED parts (THE BRIDGE over START): it keeps a progress index in
 ## `st` and only looks a little ahead of it (SkateTrack.steer searches the whole route = it can grab
 ## the road 12 m above or below).
-static func steer_seq(b: SkateBoard, pts: PackedVector3Array, origin: Vector3, st: Dictionary, side := 0.0, look := 8) -> float:
+static func steer_seq(b: SkateBoard, pts: PackedVector3Array, origin: Vector3, st: Dictionary, side := 0.0, look := 10) -> float:
 	var p := b.global_position - origin
 	var i0: int = st.get("i", 0)
+	var span := 60
+	if i0 >= pts.size() - 3 and b.grounded and (absf(p.y - pts[i0].y) > 4.0 or p.distance_to(pts[0]) < 12.0):
+		i0 = 0                                        # LAP WRAP: at the end, back at the route start (a lap route) or
+		span = 200                                    # down on the road below THE LEDGE (the drop lands ~60 m out)
 	var best := i0
 	var bd := INF
-	for i in range(maxi(i0 - 5, 0), mini(i0 + 60, pts.size())):
+	for i in range(maxi(i0 - 5, 0), mini(i0 + span, pts.size())):
 		var d := Vector3(pts[i].x - p.x, (pts[i].y - p.y) * 0.5, pts[i].z - p.z).length_squared()
 		if d < bd:
 			bd = d

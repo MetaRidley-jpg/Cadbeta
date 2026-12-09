@@ -903,6 +903,7 @@ T (2026-12-09): "drift boost speed needs to be additive and feel like a good bur
 - ADDITIVE: BOOST + 8, DRIFT BOOST + 6 / + 10 m/s x sk; 55 % of it at once (the burst), the rest pushed. Cap 32 x sk.
 - Cruise 15 -> 18 x sk (31 m/s, 112 km/h on the bean); pump, rail speed, scrub dead zone, crest gate and camera speed scaled with it.
 - Bugs found at the new speed: a no-pop roll off THE CANNON flew past THE HAIRPIN (fixed: ROLL CAP, `roll_max` on the launch zone); 5 test lanes ran past their route end and circled (lanes made longer); the tests dropped a launch zone's extra keys (now copied whole).
+- Found in the demo lap at 31 m/s: a free pop off THE KICK flew 40 m up, a held spin bent it 29 m off the road, and the board stuck on a pillar. Fixed: circuit kickers are LAUNCH zones (one set arc, `vy_max` caps the climb); the demo spins only in launch airs; `steer_seq` wraps the lap.
 - Tests: skate 249, all suites pass, 8 jitter seeds pass (the brake-carry lane was marginal on seed 6: it now starts at 6 m/s).
 
 ## Skate: COURSE STUDY + THE CIRCUIT (2026-12-09)

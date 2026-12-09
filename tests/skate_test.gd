@@ -244,7 +244,7 @@ func _ready() -> void:
 		# FLIP CARRY (T 2026-12-09: "held forward and back buttons dont carry into tricks"): brake held from the ramp
 		{"name": "kicker_held_brake", "at": Vector3(0, 0.35, 0), "dir": Vector3.FORWARD, "speed": 6.0, "late_row": true,
 			"input": func(t, b): return Vector3(-1.0 if (b.global_position.z - (b.get_parent() as Node3D).global_position.z < SkatePark.KICKER.z - SkatePark.KICKER_L + 0.6 or not b.grounded) and t < 4.0 else (1.0 if t < 4.0 else 0.0), 0, 0)},
-		{"name": "circ_plaza_pop", "circuit": ["THE PLAZA", -40.0, "THE S", 60.0], "speed": 26.0, "auto": true, "late_row": true,
+		{"name": "circ_plaza_pop", "circuit": ["THE PLAZA", -40.0, "THE BLOCKS", 20.0], "speed": 26.0, "auto": true, "late_row": true,
 			"input": func(t, b): return _circ_in(t, b, "kick")},
 		{"name": "circ_kick_pop", "circuit": ["THE KICK", 0.0, "THE TUBE", 150.0], "speed": 24.0, "auto": true, "late_row": true,
 			"input": func(t, b): return _circ_in(t, b, "kick")},
@@ -387,7 +387,10 @@ func _physics_process(dt: float) -> void:
 			c["min_speed"] = minf(c.get("min_speed", INF), b.speed())
 		if c.name.begins_with("circ_") and b.grounded and not b.grinding:   # THE CIRCUIT: grounded = on the road
 			var crt: PackedVector3Array = b.get_meta("route")
-			c["circ_off"] = maxf(c.get("circ_off", 0.0), SkateTrack.off_line(b.global_position - c.lane, crt))
+			var coff := SkateTrack.off_line(b.global_position - c.lane, crt)
+			if coff > c.get("circ_off", 0.0):
+				c["circ_off"] = coff
+				c["circ_off_at"] = (b.global_position - c.lane).snapped(Vector3.ONE * 0.1)
 		if c.name.begins_with("spring"):             # THE SPRING: lean (visual), roll (physics), climb, hop line
 			var sp_l: Vector3 = b.global_position - c.lane - SkatePark.SPRING_C
 			var sp_off := absf(Vector2(sp_l.x, sp_l.z).length() - SkatePark.SPRING_R)
@@ -1409,7 +1412,7 @@ func _checks_circuit() -> void:
 	check(c_spot_ok, "CIRCUIT: no spawn spot sits in a kicker")
 	for cn in ["circ_blocks", "circ_hairpin", "circ_drop", "circ_drop_pop", "circ_start", "circ_plaza_pop", "circ_kick_pop"]:
 		var cc := _case(cn)
-		print("%s: bails %d, off road %.1f m, speed end %.1f, lands %s, launches %d" % [cn, cc.bails, cc.get("circ_off", 0.0), cc.b.speed(), str(cc.lands.map(func(x): return [x.pos.snapped(Vector3.ONE * 0.1), x.clean, snappedf(x.info.air, 0.01)])), cc.launches.size()])
+		print("%s: bails %d, off road %.1f m at %s, speed end %.1f, lands %s, launches %d" % [cn, cc.bails, cc.get("circ_off", 0.0), str(cc.get("circ_off_at", Vector3.ZERO)), cc.b.speed(), str(cc.lands.map(func(x): return [x.pos.snapped(Vector3.ONE * 0.1), x.clean, snappedf(x.info.air, 0.01)])), cc.launches.size()])
 		check(cc.bails == 0 and cc.get("circ_off", 0.0) < SkateTrack.ROAD_W * 0.5, "CIRCUIT %s: ridden on AUTO, no bail, on the road" % cn)
 	var cs := _case("circ_start")
 	var cs_top := -INF                              # START straight only (before THE PLAZA kicker)

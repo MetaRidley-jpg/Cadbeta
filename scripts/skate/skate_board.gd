@@ -383,7 +383,7 @@ var pumping := false             # this tick added pump speed (HUD)
 var rails: Array = []           # grind lines, WORLD coords: {"name", "kind", "pts": PackedVector3Array}
 var pads: Array = []            # boost pads, WORLD coords: {"aabb", "dir", "speed"}
 var crests: Array = []          # CREST zones, WORLD coords: {"aabb", "v_min", "vy_k"}: fast over the top = air
-var launchers: Array = []       # LAUNCH zones, WORLD coords: {"aabb", "dir", "vy", "h_min", "h_max", opt. "roll_max"}
+var launchers: Array = []       # LAUNCH zones, WORLD coords: {"aabb", "dir", "vy", "h_min", "h_max", opt. "roll_max", "vy_max"}
 var grinding := false
 var grind_kind := ""
 var grind_name := ""
@@ -746,7 +746,7 @@ func _launch() -> void:
 		if (ln.aabb as AABB).has_point(global_position):
 			var d: Vector3 = ln.dir
 			var hs := clampf(Vector2(velocity.x, velocity.z).length(), ln.h_min, ln.h_max)
-			velocity = d * hs + Vector3.UP * maxf(velocity.y, ln.vy)
+			velocity = d * hs + Vector3.UP * clampf(velocity.y, ln.vy, ln.get("vy_max", INF))   # vy_max: a FIXED arc
 			hang_k = HANG_SLOW                    # a launch ARCS (a big snappy arc), it does not float
 			set_arc = true                        # Riders shape: a ramp trick's line is set; tricks do not steer it
 			launched.emit()
