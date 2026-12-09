@@ -1139,3 +1139,14 @@ T (2026-12-09): a Meshy link to his own 3D model of the character, then "It won'
 - DEPTH FIT (`fit_rider.py`, `make_rider_forma.py`): 2 more numbers per part (depth move, depth scale), scored on T's front (0.6) + the 2 Meshy side outlines (0.2 each). Combined score 0.769 -> 0.823; front IoU 0.894 -> 0.899.
 - Tests: all 10 suites pass (skate 279 / 279).
 - Frames checked: a 6-angle turnaround; a demo lap (the back reads: straps, sleeves, the outfit back).
+
+## Skate: the rider's design details from T's sheet (2026-12-09)
+T (2026-12-09): sent Cadavire's reference sheet (`art/ref/t_cadavire_sheet.jpg`), then picked "Fix design details" ("Keep the shape, but correct details to match the sheet, e.g. the drill-curl hair, bare feet with purple socks, the skull belt buckle").
+- DRILL CURLS (`make_rider_forma.py`): the round buns are gone. Each side = 3 stacked rolls (8-sided tubes, r 44 px) from the temple out and back, shorter going down, + a small hooked tip under the last roll.
+- SOCKS + BARE FEET: the boots are gone. The leg runs to the ankle; a purple sock tube covers it from under the knee (the render's boot top, y 805) to the ankle. Bare feet with toes forward: her right foot teal, her left foot purple (as on the sheet).
+- SKULL BELT BUCKLE: a small box on the front of the briefs, its front face painted with a 12 x 12 pixel skull (round white skull, 2 round black eyes, a zig-zag of teeth).
+- PAINT (`obj_project.py`): these parts are NOT projected (T's pictures show buns + boots there). Each face gets one flat colour sampled from T's render (hair, skin, purple), shaded by its normal in 0.08 steps, baked into 4 x 4 swatches in a 64 px strip at the atlas' right edge. Decals (skull, toes) sit in the same strip. Atlas 1990 x 1024.
+- `fit_rider.py` no longer fits the sheet parts (they follow T's design, not the render's outline); the sock + feet borrow their leg's fit (`ALIAS`). Front IoU 0.899 -> 0.810: the outline now differs from the render on purpose (no buns, no boots).
+- Tests: all 10 suites pass (skate 279 / 279; shell failed once on its known montage timing under load, passes alone 155 / 155).
+- Frames checked: a 6-angle turnaround; a demo lap (the rolls read behind the head from the chase camera).
+

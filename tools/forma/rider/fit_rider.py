@@ -29,8 +29,10 @@ for nm, ax, sg in (("right", 1, -1.0), ("left", 1, 1.0)):
         SIDES.append((np.asarray(Image.open(pth))[:, :, 3] > 0, ax, sg))
 W_FRONT, W_SIDE = 0.6, 0.2       # score weights: T's front picture counts most
 BOUNDS = {0: (-45, 45), 1: (-45, 45), 2: (0.65, 1.35), 3: (0.65, 1.35), 4: (-70, 70), 5: (0.6, 1.5)}
-PARTS = ["head", "hair_cap", "bangs", "lock_l", "lock_r", "bun_l", "bun_l2", "curl_l", "bun_r", "bun_r2", "curl_r",
-         "neck", "torso", "chest", "arm_l", "fist_l", "arm_r", "fist_r", "leg_l", "leg_r", "boot_l", "foot_l", "boot_r", "foot_r", "tuft"]
+# T's sheet parts (drill curls, tips, socks, bare feet, buckle; 2026-12-09) are NOT fitted: they follow
+# T's design, not the render's outline (the render has buns + boots). Socks + feet follow their leg.
+PARTS = ["head", "hair_cap", "bangs", "lock_l", "lock_r",
+         "neck", "torso", "chest", "arm_l", "fist_l", "arm_r", "fist_r", "leg_l", "leg_r", "tuft"]
 TMP = tempfile.mkdtemp(prefix="riderfit_")
 
 def score(ov, tag):

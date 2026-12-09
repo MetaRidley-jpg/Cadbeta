@@ -10,6 +10,8 @@ python3 tools/forma/rider/obj_project.py IN.obj CUTOUT.png VIEWS_DIR OUT_DIR
 - One atlas texture (the 4 cut-outs side by side, colours bled past each outline so an edge face
   shows its part colour, never background). Unshaded in the game: the pictures carry the light.
 - OUT_DIR/rider.obj (+ .mtl, rider_tex.png): Y-up, front = +Z, feet at y 0, RIDER_H m tall, flat normals.
+- PAINT parts (drill curls, socks, bare feet, skull buckle: T's sheet) are not projected: flat
+  shaded swatches + small pixel decals in a strip at the atlas' right edge.
 - Prints the front outline IoU and writes OUT_DIR/../fit.png is NOT written (scratch: pass --fit PATH).
 """
 import sys, os
@@ -36,6 +38,39 @@ for ln in open(src):
     elif t[0] == "v": verts.append(tuple(float(a) for a in t[1:4]))
     elif t[0] == "f": faces.append((part, [int(a.split("/")[0]) - 1 for a in t[1:]]))
 V = np.array(verts)
+
+# --- PAINT: parts T's pictures do not show (T 2026-12-09 "Fix design details", from T's sheet) ---
+# These parts are NOT projected. Each face gets one flat colour, shaded by its normal and baked into
+# a swatch (the game material is unshaded). "decal" parts also put a small pixel picture on their
+# front face(s). Colours are sampled from T's render so they sit in its palette.
+def _sample(img, box, test):
+    a = np.asarray(img.convert("RGBA").crop(box)).astype(np.float32)
+    m = (a[:, :, 3] > 0) & test(a)
+    return np.median(a[m][:, :3], 0) if m.any() else np.array([200.0, 200.0, 200.0])
+
+def skull_decal():
+    # T's belt buckle design: a round white skull, two round black eyes, a zig-zag of teeth
+    g = ["............",
+         "...XXXXXX...",
+         "..XwwwwwwX..",
+         ".XwwwwwwwwX.",
+         ".XwXXwwXXwX.",
+         ".XwXXwwXXwX.",
+         ".XwwwwwwwwX.",
+         "..XwwXXwwX..",
+         "..XwXwwXwX..",
+         "...XwXXwX...",
+         "....XXXX....",
+         "............"]
+    return [[{"X": (20, 18, 24), "w": (240, 240, 236), ".": (34, 30, 40)}[c] for c in row] for row in g]
+
+def toes_decal(base):
+    # bare toes: 5 toes split by dark lines in the lower part of the foot's front face
+    dk = tuple(int(c * 0.5) for c in base)
+    rows = []
+    for y in range(8):
+        rows.append([dk if (y >= 3 and x in (3, 6, 9, 12)) or y == 7 else base for x in range(15)])
+    return rows
 
 EDGE_TRIM = 3                    # px trimmed off each view's outline first: the viewer's dark fringe
 
@@ -84,11 +119,51 @@ for name, path, (ax, sg), look in VIEWS:
     tile = bleed(img.resize((int(round(img.width * ATLAS_H / img.height)), ATLAS_H), Image.LANCZOS),
                  0 if name == "front" else EDGE_TRIM)
     tiles.append(tile); x_at += tile.width
+_front = Image.open(cut_path)
+HAIR_C = _sample(_front, (20, 100, 190, 200), lambda a: (a[:, :, 0] > a[:, :, 1] + 70) & (a[:, :, 0] > 180))
+SKIN_C = _sample(_front, (220, 680, 270, 760), lambda a: (a[:, :, 1] > a[:, :, 0] + 40))
+PURP_C = _sample(_front, (200, 840, 270, 900), lambda a: (a[:, :, 2] > a[:, :, 1] + 60))
+PAINT = {"drill": ("flat", HAIR_C), "tip": ("flat", HAIR_C),
+         "sock": ("flat", PURP_C),
+         "foot_l": ("decal", SKIN_C, toes_decal(tuple(int(c) for c in SKIN_C))),
+         "foot_r": ("decal", PURP_C, toes_decal(tuple(int(c) for c in PURP_C))),
+         "buckle": ("decal", np.array([34.0, 30.0, 40.0]), skull_decal())}
+def paint_of(nm):
+    return next((v for k, v in PAINT.items() if nm.startswith(k)), None)
+LIGHT = np.array([-0.35, -0.6, 0.72]); LIGHT /= np.linalg.norm(LIGHT)
+def shade(rgb, n):
+    # flat facet light, 4 steps (chunky, like the facets in T's render)
+    k = 0.72 + 0.4 * max(0.0, float(n @ LIGHT))
+    k = round(k / 0.08) * 0.08
+    return tuple(int(c) for c in np.clip(np.asarray(rgb) * k, 0, 255))
+
+# the paint strip: decals first, then 4x4 swatch cells
+PW = 64
+strip = Image.new("RGB", (PW, ATLAS_H), (0, 0, 0))
+decal_at, yy = {}, 0
+for k, v in PAINT.items():
+    if v[0] != "decal": continue
+    g = v[2]; gh, gw = len(g), len(g[0]); sc = 4
+    for y in range(gh):
+        for x in range(gw):
+            for a in range(sc):
+                for b in range(sc):
+                    strip.putpixel((x * sc + b, yy + y * sc + a), g[y][x])
+    decal_at[k] = (yy, gw * sc, gh * sc); yy += gh * sc + 4
+swatch_y0, swatches = yy, {}
+def swatch(rgb):
+    if rgb not in swatches:
+        i = len(swatches); cx, cy = (i % (PW // 4)) * 4, swatch_y0 + (i // (PW // 4)) * 4
+        for a in range(4):
+            for b in range(4):
+                strip.putpixel((cx + b, cy + a), rgb)
+        swatches[rgb] = (cx + 2, cy + 2)
+    return swatches[rgb]
+x_paint = x_at; x_at += PW
 atlas = Image.new("RGB", (x_at, ATLAS_H))
 xx = 0
 for t in tiles:
     atlas.paste(t, (xx, 0)); xx += t.width
-atlas.save(os.path.join(out, "rider_tex.png"))
 AW = atlas.width
 
 # --- faces -> views ---
@@ -104,6 +179,26 @@ for nm, idx in faces:
         c, d = pts[i], pts[(i + 1) % len(pts)]
         n += np.array([(c[1] - d[1]) * (c[2] + d[2]), (c[2] - d[2]) * (c[0] + d[0]), (c[0] - d[0]) * (c[1] + d[1])])
     n /= (np.linalg.norm(n) + 1e-9)
+    pt = paint_of(nm)
+    if pt is not None:
+        vns.append(n); corner = []
+        key = next(k for k in PAINT if nm.startswith(k))
+        if pt[0] == "decal" and float(n @ np.array([0.0, -1.0, 0.0])) > 0.7:
+            # the decal on the front face, fitted to the face's own x / z extent
+            pp = V[idx]; x0f, x1f = pp[:, 0].min(), pp[:, 0].max(); z0f, z1f = pp[:, 2].min(), pp[:, 2].max()
+            dy, dw, dh = decal_at[key]
+            for i in idx:
+                u = (V[i][0] - x0f) / max(x1f - x0f, 1e-6); w = (z1f - V[i][2]) / max(z1f - z0f, 1e-6)
+                px = x_paint + 0.5 + u * (dw - 1.0); py = dy + 0.5 + w * (dh - 1.0)
+                vts.append((px / AW, 1.0 - py / ATLAS_H)); corner.append("%d/%d/%d" % (i + 1, len(vts), len(vns)))
+            count["decal"] = count.get("decal", 0) + 1
+        else:
+            sx, sy = swatch(shade(pt[1], n))
+            for i in idx:
+                vts.append(((x_paint + sx) / AW, 1.0 - sy / ATLAS_H)); corner.append("%d/%d/%d" % (i + 1, len(vts), len(vns)))
+            count["paint"] = count.get("paint", 0) + 1
+        fl.append("f " + " ".join(corner))
+        continue
     scores = [float(n @ v[3]) for v in VIEWS]
     vi = 0 if scores[0] >= FRONT_MIN else int(np.argmax(scores))
     name = VIEWS[vi][0]; count[name] = count.get(name, 0) + 1
@@ -115,6 +210,8 @@ for nm, idx in faces:
         vts.append(((x0 + px) / AW, 1.0 - py / ATLAS_H))
         corner.append("%d/%d/%d" % (i + 1, len(vts), len(vns)))
     fl.append("f " + " ".join(corner))
+atlas.paste(strip, (x_paint, 0))
+atlas.save(os.path.join(out, "rider_tex.png"))
 for u, v in vts:
     lines.append("vt %.5f %.5f" % (u, v))
 for n in vns:

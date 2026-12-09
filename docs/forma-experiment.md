@@ -123,3 +123,9 @@ T: "Use forma 3d to try to replicate my image as closely as possible even using 
 - `obj_project.py IN.obj CUTOUT.png VIEWS_DIR OUT_DIR [--fit=PNG]`: per-face best view, T's render on the front, one atlas.
 - `fit_rider.py` now also fits depth (6 numbers per part) to the side outlines.
 - Limits: the side views are perspective frames from a dragged turnaround (not exact 90 deg), so side faces streak where parts do not line up; a face switches views with a hard seam.
+
+### Design details from T's sheet (2026-12-09)
+T picked "Fix design details" for Cadavire's sheet (`art/ref/t_cadavire_sheet.jpg`): drill-curl hair, bare feet with purple socks, the skull belt buckle.
+- Parts: `drill_l1..3`, `drill_r1..3`, `tip_l/r`, `sock_l/r`, `foot_l/r`, `buckle` (`make_rider_forma.py`). Buns + boots removed.
+- `obj_project.py` `PAINT`: parts by name prefix -> `("flat", rgb)` or `("decal", rgb, pixel grid)`. Flat = one shaded swatch per face (`shade()`, 0.08 steps); decal = the grid on the face that points front, fitted to the face's x / z extent. Colours sampled from T's render (`_sample`).
+- `fit_rider.py` `PARTS` leaves these out; `ALIAS` gives the sock + foot their leg's fit.

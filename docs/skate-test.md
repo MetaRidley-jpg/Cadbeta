@@ -494,7 +494,7 @@ T: "I don't really trust you to not make her scary can you just cut out the imag
 
 ## Rider 3D model (T 2026-12-09)
 T: "Use forma 3d to try to replicate my image as closely as possible even using it as a texture to make sure it's an exact match"
-- `art/skate/rider3d/rider.obj` (Forma, fitted to the cut-out's outline, IoU 0.894; built by `tools/forma/rider/`, `docs/forma-experiment.md`). Front faces = T's picture (unshaded, nearest); side / back = lit part colours.
+- `art/skate/rider3d/rider.obj` (Forma, fitted to the cut-out's outline; built by `tools/forma/rider/`, `docs/forma-experiment.md`). Front faces = T's picture, side / back = T's Meshy views (unshaded, nearest). DESIGN DETAILS from T's sheet (T 2026-12-09 "Fix design details"): drill-curl hair, purple socks + bare feet, a skull belt buckle: flat-shaded paint + pixel decals, not projected.
 - `SkateBoard.RIDER_MODEL` / `RIDER_MESH` / `RIDER_MESH_TEX`: on the deck, facing the nose, turning with the board. Off = the cut-out billboard (`RIDER_CUTOUT`), then the capsule.
 - 2026-12-09: painted from 4 views: front = T's render, right / back / left = T's Meshy viewer recording (`art/skate/rider_views/`, `tools/forma/rider/cut_views.py`). One unshaded atlas.
 
