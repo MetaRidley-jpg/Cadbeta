@@ -1150,3 +1150,10 @@ T (2026-12-09): sent Cadavire's reference sheet (`art/ref/t_cadavire_sheet.jpg`)
 - Tests: all 10 suites pass (skate 279 / 279; shell failed once on its known montage timing under load, passes alone 155 / 155).
 - Frames checked: a 6-angle turnaround; a demo lap (the rolls read behind the head from the chase camera).
 
+## Skate: the rider CONDENSED to 7 solids (2026-12-09)
+T (2026-12-09): "This model is all fucked up but it's really close", then "No it's not it's closer but you made holes in the model clearly review basic skills and condense".
+- CAUSE: ~30 loose primitives cut into each other. Their notches, seams and the gaps between the curls read as holes; side / back faces projected from dragged views streaked.
+- CONDENSE (`make_rider_forma.py` `GROUPS`): each primitive is a local `_part`; the model = 7 closed solids by boolean union (hair, head, body, arm_l / r, leg_l / r) + the buckle. 0 open edges, 2,508 triangles (budget 500-3,000). The drill rolls overlap (no gaps); the bangs no longer stick out as a slab.
+- PAINT (`obj_project.py`): front faces (within 60 deg, `FRONT_MIN` 0.5) = T's render (outline fringe trimmed 2 px). Every other face = one flat palette colour (hair, skin, purple, black) from its best view, shaded by its normal. FACETS: triangles that lie flat together share one colour (the union split surfaces into slivers: per-triangle colours gave spikes). LIMB BANDS: arms / legs take one colour per 40 px height band all round (no stripes). Hair = flat hair everywhere; legs = sock purple from under the knee, bare feet with toes.
+- Tests: all 10 suites pass (skate 279 / 279). Frames checked: 8 angles on magenta (no see-through), a demo-lap frame.
+

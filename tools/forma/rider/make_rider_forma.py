@@ -63,7 +63,7 @@ parts = [
     ell("head", 322, 262, 112, 100, 95, SKIN),
     # hair: a cap over the head, the bangs, the antenna tuft
     ell("hair_cap", 312, 150, 150, 105, 118, HAIR, d=-12),
-    boxp("bangs", 318, 205, 250, 70, 60, HAIR, d=55),
+    boxp("bangs", 318, 205, 214, 70, 52, HAIR, d=46),
     'tuft = cone(%.3f, 0.0, %.3f, segs=4) | move%s\n  | mat("hair", color=%s)' % (22 / U, 52 / U, P(282, 48, 0), HAIR[1]),
     # side locks down past the cheeks
     ell("lock_l", 232, 285, 42, 80, 45, HAIR, d=10),
@@ -71,8 +71,8 @@ parts = [
     # DRILL CURLS (T's sheet, 2026-12-09 "Fix design details"): 3 stacked rolls each side,
     # from the temple out + back, shorter going down, a small hooked tip under the last one
 ] + [limb("drill_%s%d" % (sd, k + 1), [(xi, y, -10), (xo, y, -80)], 44, HAIR)
-     for sd, rows in (("l", [(212, 128, 62), (218, 210, 78), (224, 292, 100)]),
-                      ("r", [(408, 108, 528), (402, 190, 512), (396, 272, 494)]))
+     for sd, rows in (("l", [(222, 130, 62), (226, 208, 78), (230, 286, 100)]),
+                      ("r", [(398, 110, 528), (394, 188, 512), (390, 266, 494)]))
      for k, (xi, y, xo) in [(k, (r[0], r[1], r[2])) for k, r in enumerate(rows)]] + [
     limb("tip_l", [(104, 318, -80), (100, 352, -76), (112, 380, -70), (128, 372, -66)], 11, HAIR),
     limb("tip_r", [(490, 298, -80), (494, 332, -76), (482, 360, -70), (466, 352, -66)], 11, HAIR),
@@ -90,14 +90,33 @@ parts = [
     limb("arm_r", [(395, 405, 0), (425, 470, 5), (450, 545, 10), (465, 590, 10)], 36, SKIN),
     boxp("fist_r", 472, 628, 110, 118, 100, SKIN, d=10, rot=(0, -14, 0)),
     # legs: hip -> knee -> ankle; T's sheet: bare feet, purple SOCKS from under the knee to the ankle
-    limb("leg_l", [(275, 640, 0), (262, 730, 5), (250, 800, 8), (240, 880, 8), (237, 960, 8)], 48, SKIN),
-    limb("leg_r", [(375, 640, 0), (372, 730, 5), (370, 800, 8), (371, 880, 8), (372, 960, 8)], 46, SKIN),
-    limb("sock_l", [(250, 805, 8), (240, 880, 8), (237, 958, 8)], 51, BOOT),
-    limb("sock_r", [(370, 805, 8), (371, 880, 8), (372, 958, 8)], 49, BOOT),
+    limb("leg_l", [(275, 640, 0), (262, 730, 5), (250, 800, 8), (240, 880, 8), (237, 975, 8)], 48, SKIN),
+    limb("leg_r", [(375, 640, 0), (372, 730, 5), (370, 800, 8), (371, 880, 8), (372, 975, 8)], 46, SKIN),
+    limb("sock_l", [(250, 805, 8), (240, 880, 8), (237, 978, 8)], 51, BOOT),
+    limb("sock_r", [(370, 805, 8), (371, 880, 8), (372, 978, 8)], 49, BOOT),
     # bare feet, toes forward (the toes are painted by obj_project.py)
-    boxp("foot_l", 236, 994, 74, 44, 138, SKIN, d=48, rot=(0, 0, 6)),
-    boxp("foot_r", 374, 994, 72, 44, 138, BOOT, d=48, rot=(0, 0, -6)),
+    boxp("foot_l", 236, 994, 82, 54, 142, SKIN, d=44, rot=(0, 0, 6)),
+    boxp("foot_r", 374, 994, 80, 54, 142, BOOT, d=44, rot=(0, 0, -6)),
     # the SKULL BELT BUCKLE (T's sheet) on the front of the briefs (painted by obj_project.py)
     boxp("buckle", BUCKLE[0], BUCKLE[1], 46, 40, 12, ("buckle", "(0.92, 0.92, 0.90)"), d=BUCKLE[2]),
 ]
-print("\n".join(parts))
+# CONDENSE (T 2026-12-09 "you made holes in the model clearly review basic skills and condense"):
+# ~30 loose primitives cut into each other and left notches, seams and gaps that read as holes.
+# Each primitive is now a local part (_name) and the model is 7 SOLIDS made by boolean union:
+# one closed shell each, no inner faces, no gaps (low-poly rules: large shapes, every face earns its place).
+GROUPS = [("hair", ["hair_cap", "bangs", "tuft", "lock_l", "lock_r", "drill_l1", "drill_l2", "drill_l3",
+                    "drill_r1", "drill_r2", "drill_r3", "tip_l", "tip_r"], HAIR),
+          ("head", ["head", "neck"], SKIN),
+          ("body", ["torso", "chest"], PURP),
+          ("arm_l", ["arm_l", "fist_l"], SKIN), ("arm_r", ["arm_r", "fist_r"], SKIN),
+          ("leg_l", ["leg_l", "sock_l", "foot_l"], SKIN), ("leg_r", ["leg_r", "sock_r", "foot_r"], SKIN)]
+import re
+out = []
+for ln in parts:
+    m = re.match(r"^([a-z_0-9]+) = ", ln)
+    if m and m.group(1) != "buckle":
+        ln = "_" + ln
+    out.append(ln)
+for g, names, col in GROUPS:
+    out.append('%s = _%s %s\n  | mat("%s", color=%s)' % (g, names[0], " ".join("| add(_%s)" % n for n in names[1:]), col[0], col[1]))
+print("\n".join(out))

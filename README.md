@@ -523,6 +523,7 @@ T: "Can rings be made of the same shape as prisms and same effect but yellow" + 
 T: "More 3d and a title screen demo that shows 2-3 second demos in many scenes like an arcade screen". The title shows the logo over one demo, then 8 fast clips (2-3 s each, a caption per scene), then the board, round and round through 18 scenes. Cuts are fast because the title world's map is cached. `docs/shell.md`.
 ## Skate physics test (2026-12-05)
 T (2026-12-05): "Build a skate game physic test with a capsule character for now, ramps jumps, should be slightly exaggerated"
+- RIDER CONDENSED (T: "you made holes in the model clearly review basic skills and condense"): the rider is 7 closed solids (no gaps or notches), flat low-poly colours on the sides and back.
 - RIDER DESIGN DETAILS (T: "Fix design details", from T's Cadavire sheet): drill-curl hair, purple socks with bare feet, and a skull belt buckle on the rider.
 - Open: `godot --path . res://scenes/skate_test.tscn`, `-- --skate`, or on the web: https://metaridley-jpg.github.io/Cadbeta/skate/ (= `?skate`). Demo: `--skate --skdemo`.
 - Keys: W push / pump, S brake, A D carve / spin, SPACE hold + release = ollie, R reset. Phone: left stick, right OLLIE.

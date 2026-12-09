@@ -129,3 +129,6 @@ T picked "Fix design details" for Cadavire's sheet (`art/ref/t_cadavire_sheet.jp
 - Parts: `drill_l1..3`, `drill_r1..3`, `tip_l/r`, `sock_l/r`, `foot_l/r`, `buckle` (`make_rider_forma.py`). Buns + boots removed.
 - `obj_project.py` `PAINT`: parts by name prefix -> `("flat", rgb)` or `("decal", rgb, pixel grid)`. Flat = one shaded swatch per face (`shade()`, 0.08 steps); decal = the grid on the face that points front, fitted to the face's x / z extent. Colours sampled from T's render (`_sample`).
 - `fit_rider.py` `PARTS` leaves these out; `ALIAS` gives the sock + foot their leg's fit.
+
+### Condensed to 7 solids (2026-12-09)
+T: "you made holes in the model clearly review basic skills and condense". Primitives are now local (`_name`) and unioned into `GROUPS` (hair, head, body, arms, legs) + `buckle`: closed shells, 2,508 tris. `obj_project.py` paints by solid + height (`paint_of`, `SOCK_Z`, `FOOT_Z`), groups flat triangles into FACETS and limbs into 40 px BANDS for one colour each. Check holes with an 8-angle turnaround on a magenta background.

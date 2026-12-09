@@ -10,7 +10,7 @@ python3 tools/forma/rider/obj_project.py IN.obj CUTOUT.png VIEWS_DIR OUT_DIR
 - One atlas texture (the 4 cut-outs side by side, colours bled past each outline so an edge face
   shows its part colour, never background). Unshaded in the game: the pictures carry the light.
 - OUT_DIR/rider.obj (+ .mtl, rider_tex.png): Y-up, front = +Z, feet at y 0, RIDER_H m tall, flat normals.
-- PAINT parts (drill curls, socks, bare feet, skull buckle: T's sheet) are not projected: flat
+- The model is 7 merged solids. Hair, socks, bare feet and the skull buckle (T's sheet) are not projected: flat
   shaded swatches + small pixel decals in a strip at the atlas' right edge.
 - Prints the front outline IoU and writes OUT_DIR/../fit.png is NOT written (scratch: pass --fit PATH).
 """
@@ -21,7 +21,10 @@ from PIL import Image, ImageDraw
 CX, H, U = 285.0, 1022.0, 100.0
 RIDER_H = 1.75
 ATLAS_H = 1024
-FRONT_MIN = 0.34                 # cos of the widest angle that still shows T's front picture (70 deg)
+FRONT_MIN = 0.5                  # cos of the widest angle that still shows T's front picture (60 deg)
+# Every other face is ONE flat colour: the median of its best view under the face, snapped to the
+# render's palette, then shaded by its normal (T 2026-12-09 "This model is all fucked up but it's
+# really close": projected side / back views streaked, smeared and carried the viewer's smooth light).
 BLEED = 48                       # px the edge colours grow past each outline
 
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
@@ -97,7 +100,8 @@ VIEWS = [("front", cut_path, (0, 1.0), np.array([0.0, -1.0, 0.0])),
          ("back", os.path.join(views_dir, "view_back.png"), (0, -1.0), np.array([0.0, 1.0, 0.0])),
          ("left", os.path.join(views_dir, "view_left.png"), (1, 1.0), np.array([1.0, 0.0, 0.0]))]
 zmin, zmax = V[:, 2].min(), V[:, 2].max()
-tiles, maps, x_at = [], {}, 0
+tiles, maps, x_at, raws = [], {}, 0, {}
+FRONT_TRIM = 2                   # px trimmed off T's render outline: its anti-alias fringe (grey, white)
 for name, path, (ax, sg), look in VIEWS:
     img = Image.open(path).convert("RGBA")
     if name == "front":
@@ -116,20 +120,117 @@ for name, path, (ax, sg), look in VIEWS:
         v_bot = (ys.max() + 1) * k
         maps[name] = (x_at, k, lambda p, s=s, ax=ax, sg=sg, m_c=m_c, v_c=v_c, v_bot=v_bot:
                       ((p[ax] * sg - m_c) * s + v_c, v_bot - (p[2] - zmin) * s))
-    tile = bleed(img.resize((int(round(img.width * ATLAS_H / img.height)), ATLAS_H), Image.LANCZOS),
-                 0 if name == "front" else EDGE_TRIM)
+    big = img.resize((int(round(img.width * ATLAS_H / img.height)), ATLAS_H), Image.LANCZOS)
+    tile = bleed(big, FRONT_TRIM if name == "front" else EDGE_TRIM)
+    raws[name] = np.asarray(big).astype(np.float32)
     tiles.append(tile); x_at += tile.width
 _front = Image.open(cut_path)
 HAIR_C = _sample(_front, (20, 100, 190, 200), lambda a: (a[:, :, 0] > a[:, :, 1] + 70) & (a[:, :, 0] > 180))
 SKIN_C = _sample(_front, (220, 680, 270, 760), lambda a: (a[:, :, 1] > a[:, :, 0] + 40))
 PURP_C = _sample(_front, (200, 840, 270, 900), lambda a: (a[:, :, 2] > a[:, :, 1] + 60))
-PAINT = {"drill": ("flat", HAIR_C), "tip": ("flat", HAIR_C),
-         "sock": ("flat", PURP_C),
-         "foot_l": ("decal", SKIN_C, toes_decal(tuple(int(c) for c in SKIN_C))),
+BLAK_C = _sample(_front, (300, 420, 380, 450), lambda a: a[:, :, :3].max(2) < 80)
+PATCH_C = _sample(_front, (380, 230, 420, 270), lambda a: (a[:, :, 2] > a[:, :, 1] + 60))
+PALETTE = [HAIR_C, SKIN_C, PURP_C, BLAK_C]
+# the colours each part may take (a hair lock over the shoulder must not paint the torso pink)
+ALLOWED = {"hair": [HAIR_C], "bangs": [HAIR_C], "lock": [HAIR_C], "tuft": [HAIR_C],
+           "body": [PURP_C, SKIN_C, BLAK_C], "head": [SKIN_C, HAIR_C]}
+def snap(rgb, nm):
+    # nearest allowed colour by CHROMA (the views carry their own light), black by darkness
+    allow = next((v for k, v in ALLOWED.items() if nm.startswith(k)), [SKIN_C, PURP_C])
+    if len(allow) == 1: return allow[0]
+    rgb = np.asarray(rgb, np.float32)
+    if rgb.max() < 70 and any(a is BLAK_C for a in allow): return BLAK_C
+    c = rgb / max(rgb.sum(), 1.0)
+    return min([a for a in allow if a is not BLAK_C], key=lambda q: float(((q / q.sum()) - c) @ ((q / q.sum()) - c)))
+def face_pixels(name, pts2):
+    # the view's own pixels under the face (outline pixels only, no bleed)
+    a = raws[name]; hh, ww = a.shape[:2]
+    xs = [p[0] for p in pts2]; ys = [p[1] for p in pts2]
+    x0, x1 = int(max(min(xs), 0)), int(min(max(xs) + 1, ww)); y0, y1 = int(max(min(ys), 0)), int(min(max(ys) + 1, hh))
+    if x1 - x0 < 1 or y1 - y0 < 1: return None
+    m = Image.new("L", (x1 - x0, y1 - y0), 0)
+    ImageDraw.Draw(m).polygon([(x - x0, y - y0) for x, y in pts2], fill=255)
+    sub = a[y0:y1, x0:x1]; sel = (np.asarray(m) > 0) & (sub[:, :, 3] > 200)
+    return sub[sel][:, :3] if sel.any() else None
+
+# FACETS: the boolean union splits flat surfaces into thin triangles; one colour per triangle gave
+# spikes. Triangles of one solid that share an edge and lie flat together (normals within ~5 deg)
+# are one FACET and get one colour (low-poly rule: merge coplanar faces).
+def _normal(idx):
+    P = V[idx]; nn = np.zeros(3)
+    for i in range(len(P)):
+        c, d = P[i], P[(i + 1) % len(P)]
+        nn += np.array([(c[1] - d[1]) * (c[2] + d[2]), (c[2] - d[2]) * (c[0] + d[0]), (c[0] - d[0]) * (c[1] + d[1])])
+    return nn / (np.linalg.norm(nn) + 1e-9)
+NRM = [_normal(idx) for _, idx in faces]
+_par = list(range(len(faces)))
+def _find(a):
+    while _par[a] != a:
+        _par[a] = _par[_par[a]]; a = _par[a]
+    return a
+_edge = {}
+for fi, (nm, idx) in enumerate(faces):
+    for i in range(len(idx)):
+        e = (nm,) + tuple(sorted((idx[i], idx[(i + 1) % len(idx)])))
+        if e in _edge:
+            fj = _edge[e]
+            if float(NRM[fi] @ NRM[fj]) > 0.996: _par[_find(fi)] = _find(fj)
+        else:
+            _edge[e] = fi
+FACET = [_find(i) for i in range(len(faces))]
+# LIMB BANDS: an arm / a leg gets one colour per 40 px height band all round (the sheet's patches
+# wrap the limb; per-facet picks gave stripes). Front faces still show T's render.
+for fi, (nm, idx) in enumerate(faces):
+    if nm.startswith(("arm", "leg")) and float(NRM[fi] @ np.array([0.0, -1.0, 0.0])) < FRONT_MIN:
+        FACET[fi] = ("band", nm, int(V[idx][:, 2].mean() * U // 40))
+_members = {}
+for fi, r in enumerate(FACET): _members.setdefault(r, []).append(fi)
+_fcol = {}
+def facet_colour(fi):
+    r = FACET[fi]
+    if r in _fcol: return _fcol[r]
+    mem = _members[r]
+    px = []
+    for m in mem:          # each face samples its own best view (a band wraps round the limb)
+        sc = [float(NRM[m] @ v[3]) for v in VIEWS]
+        for vi in np.argsort(sc)[::-1][:2]:
+            name = VIEWS[vi][0]; f = maps[name][2]
+            q = face_pixels(name, [f(V[i]) for i in faces[m][1]])
+            if q is not None and len(q) >= 1:
+                px.append(q); break
+    col = np.median(np.concatenate(px), 0) if px and sum(len(q) for q in px) >= 3 else None
+    _fcol[r] = col
+    return col
+# The model is 7 merged SOLIDS (make_rider_forma.py GROUPS), so paint goes by solid + height:
+# hair = flat hair everywhere; a leg = skin above SOCK_Z, sock purple down to FOOT_Z, the bare foot
+# below (her right foot skin, her left foot purple, toes on the front); the buckle = the skull.
+SOCK_Z = (H - 805.0) / U         # sock top (under the knee), Forma z
+FOOT_Z = (H - 966.0) / U         # foot top
+PAINT = {"foot_l": ("decal", SKIN_C, toes_decal(tuple(int(c) for c in SKIN_C))),
          "foot_r": ("decal", PURP_C, toes_decal(tuple(int(c) for c in PURP_C))),
          "buckle": ("decal", np.array([34.0, 30.0, 40.0]), skull_decal())}
-def paint_of(nm):
-    return next((v for k, v in PAINT.items() if nm.startswith(k)), None)
+FRONT = np.array([0.0, -1.0, 0.0])
+def paint_of(nm, idx, n):
+    """-> (kind, colour, decal key) or None (= T's pictures: front projection / snapped colour)"""
+    cz = V[idx][:, 2].mean()
+    if nm == "hair": return ("flat", HAIR_C, None)
+    if nm == "buckle": return ("decal", PAINT["buckle"][1], "buckle")
+    if nm.startswith("leg"):
+        if cz < FOOT_Z:
+            key = "foot_" + nm[-1]
+            return ("decal" if float(n @ FRONT) > 0.7 else "flat", PAINT[key][1], key)
+        if cz < SOCK_Z: return ("flat", PURP_C, None)
+    return None
+# decal frame = the front faces of the whole decal region (a merged face is split in triangles)
+_dbox = {}
+for _nm, _idx in faces:
+    _P = V[_idx]; _c = _P.mean(0)
+    _n = np.cross(_P[1] - _P[0], _P[2] - _P[0]); _n /= (np.linalg.norm(_n) + 1e-9)
+    if float(_n @ FRONT) <= 0.7: continue
+    _k = "buckle" if _nm == "buckle" else ("foot_" + _nm[-1] if _nm.startswith("leg") and _c[2] < FOOT_Z else None)
+    if _k is None: continue
+    b = _dbox.get(_k, [1e9, -1e9, 1e9, -1e9])
+    _dbox[_k] = [min(b[0], _P[:, 0].min()), max(b[1], _P[:, 0].max()), min(b[2], _P[:, 2].min()), max(b[3], _P[:, 2].max())]
 LIGHT = np.array([-0.35, -0.6, 0.72]); LIGHT /= np.linalg.norm(LIGHT)
 def shade(rgb, n):
     # flat facet light, 4 steps (chunky, like the facets in T's render)
@@ -173,19 +274,19 @@ zk = RIDER_H / (zmax - zmin)
 for p in V:
     lines.append("v %.5f %.5f %.5f" % (p[0] * zk, (p[2] - zmin) * zk, -p[1] * zk))
 vts, fl, vns, count = [], [], [], {}
-for nm, idx in faces:
+for _fi, (nm, idx) in enumerate(faces):
     pts = V[idx]; n = np.zeros(3)
     for i in range(len(pts)):
         c, d = pts[i], pts[(i + 1) % len(pts)]
         n += np.array([(c[1] - d[1]) * (c[2] + d[2]), (c[2] - d[2]) * (c[0] + d[0]), (c[0] - d[0]) * (c[1] + d[1])])
     n /= (np.linalg.norm(n) + 1e-9)
-    pt = paint_of(nm)
+    pt = paint_of(nm, idx, n)
     if pt is not None:
         vns.append(n); corner = []
-        key = next(k for k in PAINT if nm.startswith(k))
-        if pt[0] == "decal" and float(n @ np.array([0.0, -1.0, 0.0])) > 0.7:
-            # the decal on the front face, fitted to the face's own x / z extent
-            pp = V[idx]; x0f, x1f = pp[:, 0].min(), pp[:, 0].max(); z0f, z1f = pp[:, 2].min(), pp[:, 2].max()
+        key = pt[2]
+        if pt[0] == "decal" and float(n @ FRONT) > 0.7 and key in _dbox:
+            # the decal on the region's front, fitted to its x / z extent
+            x0f, x1f, z0f, z1f = _dbox[key]
             dy, dw, dh = decal_at[key]
             for i in idx:
                 u = (V[i][0] - x0f) / max(x1f - x0f, 1e-6); w = (z1f - V[i][2]) / max(z1f - z0f, 1e-6)
@@ -200,7 +301,19 @@ for nm, idx in faces:
         fl.append("f " + " ".join(corner))
         continue
     scores = [float(n @ v[3]) for v in VIEWS]
-    vi = 0 if scores[0] >= FRONT_MIN else int(np.argmax(scores))
+    if scores[0] < FRONT_MIN:
+        # flat palette colour from the best view (the 2nd best if the face falls outside it)
+        col = facet_colour(_fi)
+        part_def = {"head": SKIN_C, "arm": SKIN_C, "leg": SKIN_C, "body": PURP_C}
+        base = snap(col, nm) if col is not None else next((v for k, v in part_def.items() if nm.startswith(k)), SKIN_C)
+        if nm.startswith("head") and scores[2] > 0.2: base = HAIR_C     # the back of the head is hair
+        vns.append(n); corner = []
+        sx, sy = swatch(shade(base, n))
+        for i in idx:
+            vts.append(((x_paint + sx) / AW, 1.0 - sy / ATLAS_H)); corner.append("%d/%d/%d" % (i + 1, len(vts), len(vns)))
+        fl.append("f " + " ".join(corner)); count["flat"] = count.get("flat", 0) + 1
+        continue
+    vi = 0
     name = VIEWS[vi][0]; count[name] = count.get(name, 0) + 1
     x0, k, f = maps[name]
     vns.append(n)
