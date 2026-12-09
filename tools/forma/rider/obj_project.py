@@ -21,6 +21,8 @@ from PIL import Image, ImageDraw
 CX, H, U = 285.0, 1022.0, 100.0
 RIDER_H = 1.75
 ATLAS_H = 1024
+LIMB_PROJ = 0.72                 # a limb face within ~44 deg of the front / back shows that picture
+BACK_MIN = 0.5                   # the body's back faces within 60 deg show T's Meshy back view
 FRONT_MIN = 0.5                  # cos of the widest angle that still shows T's front picture (60 deg)
 # Every other face is ONE flat colour: the median of its best view under the face, snapped to the
 # render's palette, then shaded by its normal (T 2026-12-09 "This model is all fucked up but it's
@@ -139,7 +141,8 @@ PATCH_C = _sample(_front, (380, 230, 420, 270), lambda a: (a[:, :, 2] > a[:, :, 
 PALETTE = [HAIR_C, SKIN_C, PURP_C, BLAK_C]
 # the colours each part may take (a hair lock over the shoulder must not paint the torso pink)
 ALLOWED = {"hair": [HAIR_C], "bangs": [HAIR_C], "lock": [HAIR_C], "tuft": [HAIR_C],
-           "body": [PURP_C, SKIN_C, BLAK_C], "head": [SKIN_C, HAIR_C]}
+           "body": [PURP_C, SKIN_C, BLAK_C], "head": [SKIN_C, HAIR_C],
+           "leg": [SKIN_C]}   # T's sheet: bare teal legs (the socks and feet are PAINT, not bands)
 def snap(rgb, nm):
     # nearest allowed colour by CHROMA (the views carry their own light), black by darkness
     allow = next((v for k, v in ALLOWED.items() if nm.startswith(k)), [SKIN_C, PURP_C])
@@ -188,7 +191,8 @@ FACET = [_find(i) for i in range(len(faces))]
 # (the sheet's patches wrap the limb; projected limb fronts smeared at the edges: T "Fix textures").
 for fi, (nm, idx) in enumerate(faces):
     if nm.startswith(("arm", "leg")):
-        FACET[fi] = ("band", nm, int(V[idx][:, 2].mean() * U // 40))
+        # front half / back half: the references differ front to back (T's Meshy back: purple thigh backs)
+        FACET[fi] = ("band", nm, int(V[idx][:, 2].mean() * U // 40), bool(NRM[fi][1] > 0.0))
 _members = {}
 for fi, r in enumerate(FACET): _members.setdefault(r, []).append(fi)
 _fcol = {}
@@ -197,9 +201,13 @@ def facet_colour(fi):
     if r in _fcol: return _fcol[r]
     mem = _members[r]
     px = []
-    for m in mem:          # each face samples its own best view (a band wraps round the limb)
+    pref = None
+    if isinstance(r, tuple) and r[0] == "band":
+        pref = 2 if r[3] else 0          # a back half reads T's Meshy back view, a front half T's render
+    for m in mem:          # each face samples its view (a band wraps round the limb)
         sc = [float(NRM[m] @ v[3]) for v in VIEWS]
-        for vi in np.argsort(sc)[::-1][:2]:
+        order = ([pref] if pref is not None else []) + [int(v) for v in np.argsort(sc)[::-1][:2]]
+        for vi in order:
             name = VIEWS[vi][0]; f = maps[name][2]
             q = face_pixels(name, [f(V[i]) for i in faces[m][1]])
             if q is not None and len(q) >= 1:
@@ -290,6 +298,22 @@ for _fi, (nm, idx) in enumerate(faces):
     n /= (np.linalg.norm(n) + 1e-9)
     pt = paint_of(nm, idx, n)
     if pt is not None and pt[0] == "band":
+        # a limb face that looks straight at a picture shows it exactly (clean patch edges, no
+        # saw-tooth): T's render on the front, T's Meshy back view on the back. Others: the band.
+        sc4 = [float(n @ v[3]) for v in VIEWS]
+        pv = 0 if sc4[0] >= LIMB_PROJ else (2 if sc4[2] >= LIMB_PROJ else None)
+        if nm.startswith("arm"): pv = None   # the arms do not line up with the pictures: bands only
+        if nm.startswith("leg") and pv == 2: pv = None   # the Meshy back legs sit off ours: purple spikes
+        if pv is not None:
+            name = VIEWS[pv][0]; count["limb_" + name] = count.get("limb_" + name, 0) + 1
+            x0, k, f = maps[name]
+            vns.append(n); corner = []
+            for i in idx:
+                px, py = f(V[i])
+                vts.append(((x0 + px) / AW, 1.0 - py / ATLAS_H))
+                corner.append("%d/%d/%d" % (i + 1, len(vts), len(vns)))
+            fl.append("f " + " ".join(corner))
+            continue
         # LIMBS: one flat colour per height band all round, from T's render + Meshy views, snapped
         col = facet_colour(_fi)
         pt = ("flat", snap(col, nm) if col is not None else SKIN_C, None)
@@ -313,6 +337,17 @@ for _fi, (nm, idx) in enumerate(faces):
         fl.append("f " + " ".join(corner))
         continue
     scores = [float(n @ v[3]) for v in VIEWS]
+    if nm == "body" and scores[2] >= BACK_MIN:
+        # the BACK of the body shows T's Meshy back view (straps, patches), like the front shows his render
+        name = "back"; count[name] = count.get(name, 0) + 1
+        x0, k, f = maps[name]
+        vns.append(n); corner = []
+        for i in idx:
+            px, py = f(V[i])
+            vts.append(((x0 + px) / AW, 1.0 - py / ATLAS_H))
+            corner.append("%d/%d/%d" % (i + 1, len(vts), len(vns)))
+        fl.append("f " + " ".join(corner))
+        continue
     if scores[0] < FRONT_MIN:
         # flat palette colour from the best view (the 2nd best if the face falls outside it)
         col = facet_colour(_fi)

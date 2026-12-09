@@ -133,3 +133,7 @@ T picked "Fix design details" for Cadavire's sheet (`art/ref/t_cadavire_sheet.jp
 ### Condensed to 7 solids (2026-12-09)
 T: "you made holes in the model clearly review basic skills and condense". Primitives are now local (`_name`) and unioned into `GROUPS` (hair, head, body, arms, legs) + `buckle`: closed shells, 2,508 tris. `obj_project.py` paints by solid + height (`paint_of`, `SOCK_Z`, `FOOT_Z`), groups flat triangles into FACETS and limbs into 40 px BANDS for one colour each. Check holes with an 8-angle turnaround on a magenta background.
 - Textures (T: "Fix textures", 2026-12-09): T's render is projected only on the head + body fronts. Arms + legs = flat banded colour all round; sock / foot by the face's TOP vertex; grey background pockets dropped from the front picture; the atlas import never goes lossy (`detect_3d/compress_to=0`).
+
+### The rider: condensed + joined (2026-12-09, T: "This is last pass do it right")
+- 7 closed solids by boolean `add()` (`GROUPS`): hair, head (+ neck), body, arm_l / r (+ shoulder, fist), leg_l / r (+ thigh, sock, foot); the buckle stays apart. Check holes with an 8-angle turnaround on magenta.
+- Paint order (`obj_project.py`): band limb faces facing the front within `LIMB_PROJ` show T's render (legs only); other band faces = one colour per 40 px height band, front / back half; flat + decal PAINT; body back faces (`BACK_MIN`) = T's Meshy back view; other non-front faces = FACET colour snapped to the part's `ALLOWED` palette; front faces = T's render.

@@ -1165,3 +1165,10 @@ T (2026-12-09): "Fix textures".
 - IMPORT: `rider_tex.png.import` `detect_3d/compress_to=0`: Godot can no longer switch the atlas to lossy VRAM compression when it sees it on a 3D material.
 - Tests: all 10 suites pass (skate 279 / 279). Frames checked: 8 angles on magenta, a close-up of the face, a demo-lap frame.
 
+
+## Skate: the rider's body joined + back fixed, LAST PASS (2026-12-09)
+T (2026-12-09): "The back textures is still all messed up and the body isn't even connected look at the references again", then "This is last pass do it right".
+- CONNECTED BODY (`make_rider_forma.py`, from T's Meshy views + sheet): SHOULDERS (an ellipsoid per arm, unioned into the arm solid) close the gap between the torso and the arms; a NECK joins the head; the hip rings are wider (118 / 124 px); THIGHS (an ellipsoid per leg, unioned into the leg solid) flow out of the hips. The thighs sit tucked under the hip back (no dome pokes out of the briefs).
+- BACK PAINT (`obj_project.py`): body faces that face the back (`BACK_MIN` 0.5) show T's Meshy back view (the straps, the sleeves, the briefs). Limb BANDS split into a front half and a back half (each reads its own picture). Leg faces that face the front (`LIMB_PROJ` 0.72) show T's render; legs are SKIN only (`ALLOWED`), the socks + feet stay PAINT. The Meshy back legs do NOT project (they sit off our legs: purple spikes); the arms never project.
+- 3,240 triangles (0 open edges). Front IoU 0.809.
+- Tests: all 10 suites pass (skate 279 / 279). Frames checked: 8 angles on magenta, hip close-ups from the front, side and back, demo-lap frames.

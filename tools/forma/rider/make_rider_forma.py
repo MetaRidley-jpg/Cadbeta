@@ -15,7 +15,8 @@ CX, H, U = 285.0, 1022.0, 100.0
 _FIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rider_fit.json")
 OV = json.load(open(sys.argv[1] if len(sys.argv) > 1 else _FIT)) if (len(sys.argv) > 1 or os.path.exists(_FIT)) else {}
 # parts added after the fit borrow a fitted part's offsets (the sock + bare foot sit on the leg)
-ALIAS = {"sock_l": "leg_l", "sock_r": "leg_r", "foot_l": "leg_l", "foot_r": "leg_r"}
+ALIAS = {"sock_l": "leg_l", "sock_r": "leg_r", "foot_l": "leg_l", "foot_r": "leg_r",
+         "thigh_l": "leg_l", "thigh_r": "leg_r", "shoulder_l": "arm_l", "shoulder_r": "arm_r"}
 def ov(name):
     # [dx, dy, sx, sy, dd, sd]: image-plane move + scale (front fit), depth move + scale (side fit)
     o = list(OV.get(ALIAS.get(name, name), []))
@@ -77,19 +78,25 @@ parts = [
     limb("tip_l", [(104, 318, -80), (100, 352, -76), (112, 380, -70), (128, 372, -66)], 11, HAIR),
     limb("tip_r", [(490, 298, -80), (494, 332, -76), (482, 360, -70), (466, 352, -66)], 11, HAIR),
     # neck + body
-    limb("neck", [(305, 335, 0), (305, 395, 0)], 30, SKIN),
+    limb("neck", [(305, 330, 0), (305, 400, 0)], 36, SKIN),
     'torso = loft([%s], segs=8)\n  | mat("purple", color=%s)' % (", ".join(
         "(%.3f, [%s])" % ((H - y) / U, ", ".join("(%.3f, %.3f)" % ((cx - CX + hw * __import__('math').cos(a)) / U, (hd * ov("torso")[5] * __import__('math').sin(a) - ov("torso")[4]) / U)
             for a in [k * 2 * 3.14159265 / 8 for k in range(8)]))
-        for (y, cx, hw, hd) in [(527 + (yy - 527) * ov("torso")[3] + ov("torso")[1], cx0 + ov("torso")[0], hw0 * ov("torso")[2], hd0) for (yy, cx0, hw0, hd0) in [(655, 330, 100, 62), (600, 333, 112, 66), (530, 325, 70, 52), (470, 318, 92, 58), (400, 308, 102, 56), (375, 305, 70, 40)]]), PURP[1]),
+        for (y, cx, hw, hd) in [(527 + (yy - 527) * ov("torso")[3] + ov("torso")[1], cx0 + ov("torso")[0], hw0 * ov("torso")[2], hd0) for (yy, cx0, hw0, hd0) in [(655, 330, 118, 70), (600, 333, 124, 72), (530, 325, 70, 52), (470, 318, 92, 58), (400, 308, 102, 56), (375, 305, 70, 40)]]), PURP[1]),
     # chest volume (the bikini top sits on it)
     ell("chest", 340, 432, 72, 36, 40, BLAK, d=38),
     # arms: shoulder -> elbow -> wrist, then a big faceted fist
+    # SHOULDERS join the arms to the body (T 2026-12-09 "the body isn't even connected")
+    ell("shoulder_l", 228, 418, 44, 42, 44, SKIN),
+    ell("shoulder_r", 392, 418, 44, 42, 44, SKIN),
     limb("arm_l", [(225, 405, 0), (195, 470, 5), (165, 545, 10), (150, 585, 10)], 36, SKIN),
     boxp("fist_l", 145, 618, 112, 118, 100, SKIN, d=10, rot=(0, 12, 0)),
     limb("arm_r", [(395, 405, 0), (425, 470, 5), (450, 545, 10), (465, 590, 10)], 36, SKIN),
     boxp("fist_r", 472, 628, 110, 118, 100, SKIN, d=10, rot=(0, -14, 0)),
     # legs: hip -> knee -> ankle; T's sheet: bare feet, purple SOCKS from under the knee to the ankle
+    # THIGHS: thick, starting inside the hips (T's Meshy back: the legs flow out of the hips)
+    ell("thigh_l", 272, 708, 48, 84, 46, SKIN, d=10),
+    ell("thigh_r", 378, 708, 47, 84, 45, SKIN, d=10),
     limb("leg_l", [(275, 640, 0), (262, 730, 5), (250, 800, 8), (240, 880, 8), (237, 975, 8)], 48, SKIN),
     limb("leg_r", [(375, 640, 0), (372, 730, 5), (370, 800, 8), (371, 880, 8), (372, 975, 8)], 46, SKIN),
     limb("sock_l", [(250, 805, 8), (240, 880, 8), (237, 978, 8)], 51, BOOT),
@@ -108,8 +115,8 @@ GROUPS = [("hair", ["hair_cap", "bangs", "tuft", "lock_l", "lock_r", "drill_l1",
                     "drill_r1", "drill_r2", "drill_r3", "tip_l", "tip_r"], HAIR),
           ("head", ["head", "neck"], SKIN),
           ("body", ["torso", "chest"], PURP),
-          ("arm_l", ["arm_l", "fist_l"], SKIN), ("arm_r", ["arm_r", "fist_r"], SKIN),
-          ("leg_l", ["leg_l", "sock_l", "foot_l"], SKIN), ("leg_r", ["leg_r", "sock_r", "foot_r"], SKIN)]
+          ("arm_l", ["arm_l", "shoulder_l", "fist_l"], SKIN), ("arm_r", ["arm_r", "shoulder_r", "fist_r"], SKIN),
+          ("leg_l", ["leg_l", "thigh_l", "sock_l", "foot_l"], SKIN), ("leg_r", ["leg_r", "thigh_r", "sock_r", "foot_r"], SKIN)]
 import re
 out = []
 for ln in parts:

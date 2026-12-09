@@ -524,6 +524,7 @@ T: "More 3d and a title screen demo that shows 2-3 second demos in many scenes l
 ## Skate physics test (2026-12-05)
 T (2026-12-05): "Build a skate game physic test with a capsule character for now, ramps jumps, should be slightly exaggerated"
 - RIDER TEXTURES (T: "Fix textures"): clean flat colours on arms and legs, straight sock and foot edges, no grey patches.
+- RIDER LAST PASS (T: "This is last pass do it right"): shoulders, neck, wider hips and thighs join the body; the back shows T's Meshy back view; the legs are bare teal with purple socks.
 - RIDER CONDENSED (T: "you made holes in the model clearly review basic skills and condense"): the rider is 7 closed solids (no gaps or notches), flat low-poly colours on the sides and back.
 - RIDER DESIGN DETAILS (T: "Fix design details", from T's Cadavire sheet): drill-curl hair, purple socks with bare feet, and a skull belt buckle on the rider.
 - Open: `godot --path . res://scenes/skate_test.tscn`, `-- --skate`, or on the web: https://metaridley-jpg.github.io/Cadbeta/skate/ (= `?skate`). Demo: `--skate --skdemo`.
