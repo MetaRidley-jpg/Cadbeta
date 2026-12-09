@@ -15,14 +15,16 @@ CX, H, U = 285.0, 1022.0, 100.0
 _FIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rider_fit.json")
 OV = json.load(open(sys.argv[1] if len(sys.argv) > 1 else _FIT)) if (len(sys.argv) > 1 or os.path.exists(_FIT)) else {}
 def ov(name):
-    return OV.get(name, [0.0, 0.0, 1.0, 1.0])
+    # [dx, dy, sx, sy, dd, sd]: image-plane move + scale (front fit), depth move + scale (side fit)
+    o = list(OV.get(name, []))
+    return o + [0.0, 0.0, 1.0, 1.0, 0.0, 1.0][len(o):]
 SEG = 8          # low poly: 8 sides on round parts (the render is faceted)
 
 def P(x, y, d=0.0):
     return "(%.3f, %.3f, %.3f)" % ((x - CX) / U, -d / U, (H - y) / U)
 
 def ell(name, x, y, rx, ry, rd, col, d=0.0, segs=SEG, rot=None):
-    o = ov(name); x += o[0]; y += o[1]; rx *= o[2]; ry *= o[3]; rd *= (o[2] + o[3]) * 0.5
+    o = ov(name); x += o[0]; y += o[1]; rx *= o[2]; ry *= o[3]; rd *= (o[2] + o[3]) * 0.5 * o[5]; d += o[4]
     r = "| rot(%.1f, %.1f, %.1f) " % rot if rot else ""
     return '%s = sphere(1.0, segs=%d) | scale(%.3f, %.3f, %.3f) %s| move%s\n  | mat("%s", color=%s)' % (
         name, segs, rx / U, rd / U, ry / U, r, P(x, y, d), col[0], col[1])
@@ -30,13 +32,13 @@ def ell(name, x, y, rx, ry, rd, col, d=0.0, segs=SEG, rot=None):
 def limb(name, pts, r, col):
     o = ov(name); n = len(pts)
     # dx, dy move the whole limb; sx = radius; sy tilts the far end out (+) / in (-)
-    pts = [(p[0] + o[0] + (o[3] - 1.0) * 100.0 * i / max(n - 1, 1) * (1 if p[0] > CX else -1), p[1] + o[1], p[2]) for i, p in enumerate(pts)]
+    pts = [(p[0] + o[0] + (o[3] - 1.0) * 100.0 * i / max(n - 1, 1) * (1 if p[0] > CX else -1), p[1] + o[1], p[2] + o[4]) for i, p in enumerate(pts)]
     r *= o[2]
     return '%s = tube([%s], r=%.3f)\n  | mat("%s", color=%s)' % (
         name, ", ".join(P(*p) for p in pts), r / U, col[0], col[1])
 
 def boxp(name, x, y, w, h, dep, col, d=0.0, rot=None):
-    o = ov(name); x += o[0]; y += o[1]; w *= o[2]; h *= o[3]
+    o = ov(name); x += o[0]; y += o[1]; w *= o[2]; h *= o[3]; dep *= o[5]; d += o[4]
     r = "| rot(%.1f, %.1f, %.1f) " % rot if rot else ""
     return '%s = box(%.3f, %.3f, %.3f) %s| move%s\n  | mat("%s", color=%s)' % (
         name, w / U, dep / U, h / U, r, P(x, y, d), col[0], col[1])
@@ -70,7 +72,7 @@ parts = [
     # neck + body
     limb("neck", [(305, 335, 0), (305, 395, 0)], 30, SKIN),
     'torso = loft([%s], segs=8)\n  | mat("purple", color=%s)' % (", ".join(
-        "(%.3f, [%s])" % ((H - y) / U, ", ".join("(%.3f, %.3f)" % ((cx - CX + hw * __import__('math').cos(a)) / U, (hd * __import__('math').sin(a)) / U)
+        "(%.3f, [%s])" % ((H - y) / U, ", ".join("(%.3f, %.3f)" % ((cx - CX + hw * __import__('math').cos(a)) / U, (hd * ov("torso")[5] * __import__('math').sin(a) - ov("torso")[4]) / U)
             for a in [k * 2 * 3.14159265 / 8 for k in range(8)]))
         for (y, cx, hw, hd) in [(527 + (yy - 527) * ov("torso")[3] + ov("torso")[1], cx0 + ov("torso")[0], hw0 * ov("torso")[2], hd0) for (yy, cx0, hw0, hd0) in [(655, 330, 100, 62), (600, 333, 112, 66), (530, 325, 70, 52), (470, 318, 92, 58), (400, 308, 102, 56), (375, 305, 70, 40)]]), PURP[1]),
     # chest volume (the bikini top sits on it)
