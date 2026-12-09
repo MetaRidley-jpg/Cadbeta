@@ -1027,7 +1027,11 @@ class RushBar extends Control:
 				if locked and int(Time.get_ticks_msec() / 120) % 2 == 0:
 					c = Color(1, 0.95, 0.4)
 			draw_rect(Rect2(x0 + i * CW, y0, CW - 4, H), c)
-		draw_string(f, Vector2(x0 + CELLS * CW + 18, y0 + H - 2), ("X%.1f LOCK" if locked else "X%.1f") % value, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.5, 0.75))
+		var spd_pct := int(roundf(SkateScore.SPEED_K * clampf((value - 1.0) / (SkateScore.RUSH_MAX - 1.0), 0.0, 1.0) * 100.0))
+		var txt := ("X%.1f LOCK" if locked else "X%.1f") % value
+		if spd_pct > 0:
+			txt += "  SPEED +%d%%" % spd_pct     # TRICK SPEED (T 2026-12-09): RUSH raises the top speed
+		draw_string(f, Vector2(x0 + CELLS * CW + 18, y0 + H - 2), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.5, 0.75))
 
 ## Pass 4: the FLOW meter, top left under the HUD lines. Chunky cells; a notch at BOOST_COST
 ## (a dash is ready past it). Cyan while dashing.

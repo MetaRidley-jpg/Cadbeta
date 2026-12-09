@@ -165,7 +165,7 @@ Code: `scripts/skate/skate_track.gd` (`SkateTrack`). Built at its final size for
 **RUSH** (`SkateScore`): every trick adds `RUSH_STEP` 0.1 to a multiplier (x1 .. `RUSH_MAX` x2) on spin rate and ollie charge speed (`SkateBoard.trick_k`). It holds `RUSH_HOLD` 3 s after the last trick, then drains 0.25 / s. MAX RUSH! at the cap. HUD: the pink RUSH bar under FLOW. Measured: six 180s in a row take 0.45 -> 0.42 -> 0.38 -> 0.35 -> 0.33 -> 0.30 s. More spin in the same air = more points, so it feeds itself.
 **Riders study, applied in our own form (T: "look at riders"):** shapes only, from the TE decomp (`magneticimpulse.cpp`, `lcanceling.cpp`, `dash/flyhoopdash.cpp`). No code or values copied.
 - CATCH (the L-cancel shape): tap OLLIE within `CATCH_WIN` 0.12 s before a landing that would bail = a SKETCHY save ("CAUGHT!"), costs `CATCH_FLOW` 10 FLOW. A tap locks the catch out for `CATCH_LOCK` 0.5 s (no mashing). This answers the RUSH risk: faster spins give more bad landings.
-- RUSH loss (the impulse shape): a bail keeps `RUSH_KEEP` half of the RUSH gain (x1.8 -> x1.4), not a reset.
+- RUSH loss: a bail RESETS RUSH to x1 (`RUSH_KEEP` 0, T 2026-12-09; it kept half before, the impulse shape).
 - Not built: fly hoops (Riders reaches high routes through a launch and a guided hoop line, not a long climb). Parking lot.
 **Look:** checkers (main road, kickers, drums), stripes (sky deck, pillars, hazard wings, kerbs), tiles (floor, low road). 18 floating cubes, 270-460 m out, turning slowly: CUT cubes (a box minus slots, a corner notch) and MERGED blocks (2-4 boxes in one union with a hole through). Fog 0.0016 on the track (the park keeps 0.006).
 **Bugs found and fixed in this slice (each one now has a test):**
@@ -199,7 +199,7 @@ Source: the Riders TE decompilation (`src/tweaks/player`, `src/tweaks/stage`, `s
 | 7 | Ramp distance per ramp (`rampdistance`) | Each ramp type has its own distance knob, per stage. | All kickers launch by physics. | Parking: a per-kicker knob only if one kicker misbehaves. |
 | 8 | Overtricking (impulse trick air) | Past N tricks in one air, each extra trick pays more. | Points per spin, no bonus band. | Parking (RUSH already rewards spin count). |
 | 9 | Slipstream (`slipstream`) | Behind a rival in a cone, aligned, near = a speed lift. | No rivals. | Parking: a GHOST lap could give a draft line. |
-| 10 | Speed levels (`runspeed`, `driftcap`) | A resource LEVEL (1-3) raises base speed and caps. | One speed table (x sqrt K). | Parking: FLOW tiers could do it; overlaps RUSH. |
+| 10 | Speed levels (`runspeed`, `driftcap`) | A resource LEVEL (1-3) raises base speed and caps. | One speed table (x sqrt K). | **Replaced** (T 2026-12-09): TRICK SPEED: RUSH raises top speed, a bail resets it. |
 | 11 | Rider types (`archetype`, `customboostduration`) | Types change boost time, chain, drift cap, trick windows. | One rider. | Parking: BOARDS (a board = a knob set). |
 | 12 | Power objects (`typeshortcut_modifications`) | Break objects in a row; each linked object pays LESS. | None. | Parking. |
 | 13 | Fly hoops (`flyhoopspeeds`, `dash/flyhoopdash`) | Launch + a guided hoop line to a high route. | Long climbs. | Parking (as before). |
@@ -241,6 +241,22 @@ T (2026-12-08): "Adjust the emission and flow of it to be like decomp riders how
   - Each point keeps its band: the ribbon shows the charge history as STRIPES. Along the length: 3 stepped age bands of width + alpha.
   - The ribbons face the camera. They stop `TRAIL_CAM_NEAR` 2.5 m from the lens.
 - Check views: `--skview=side` (debug: 7 m to the side), the drift demo shows cyan -> green -> yellow -> slate (boost spent).
+
+## AUTOCORRECT FIX + TRICK SPEED (2026-12-09)
+T (2026-12-09): "there is no auto correct yet"
+T (2026-12-09): "instead of rings increasing the speed over time like riders, speed is temorarily increased based on your successful tricks, resetting when you bail"
+- **Why T saw no autocorrect:** it waited for a LET-GO. On the phone the thumb rests on the stick (no dead zone), and players hold the spin into the ground. Both read as "still spinning", so the pull never ran.
+- **AIR DEAD ZONE** (`SkateBoard.AIR_TURN_DEAD` 0.2): in the air, a stick under 20 % = let go. A resting thumb (0.12) now gets the same help as a real let-go.
+- **LANDING WINDOW** (`SkateBoard.AC_LAND_T` 0.25 s, `_ground_h`, `time_to_ground`): in the last 0.25 s before the ground, a HELD spin or flip that is within the help range STOPS, and the pull takes over. A spin out of range keeps turning (a real miss still bails).
+- Measured (kicker, stick held the whole air): stick 0.6: OFF = BAIL 63 deg off, ON = CLEAN 5 deg (25 deg help). Full stick: OFF = SKETCHY 540, ON = PERFECT 360.
+- **TRICK SPEED** (`SkateScore.SPEED_K` 0.2, `SkateBoard.speed_k`, `SkateScore.speed_mult()`): RUSH now drives top speed too. The AUTO cruise and the pump cap are x (1 + 0.2 x the RUSH share): x1.2 at MAX RUSH (park 15 -> 18 m/s; the bean 94 -> 112 km/h).
+  - TEMPORARY: it rises and falls with RUSH (hold 3 s after a trick, 8 s at the cap, then drains). Cruise only PUSHES up to the target: when RUSH drains, friction slows you; nothing brakes you.
+  - A bail RESETS it: `RUSH_KEEP` 0.5 -> 0 (RUSH and speed back to x1). This replaces the Riders impulse "keep half" shape.
+  - Replaces the Riders SPEED LEVELS shape (table row 10): no level is kept, no rings.
+  - HUD: the RUSH bar reads "X1.6  SPEED +12%".
+  - One meter, not two: RUSH already counted successful tricks. A second meter would double the HUD and the rule.
+- Side effect: at x1.2 on the bean (31 m/s) THE CRESTS (`ROLL_FLY` 29) throw a small air. Trick speed opens the crest airs; at x1 they stay ridden.
+- Tests 227 (+6): held spin saved, full-stick hold lands, resting thumb = let-go, RUSH raises speed_k, a bail resets it, a drain removes it, full-RUSH cruise = x1.2. 8 jitter seeds pass.
 
 ## SOFT TRICK AUTOCORRECT + slower wind-up (2026-12-09)
 T (2026-12-08): "need a soft trick autocorrect"

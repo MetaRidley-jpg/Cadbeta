@@ -6,8 +6,11 @@ extends RefCounted
 ## A bail LOSES the live combo. Knobs: the constants below.
 ## RUSH (track pass, T: "the more tricks you do the faster you can do tricks"): every trick adds
 ## RUSH_STEP to a multiplier on the board's spin rate + ollie charge speed (SkateBoard.trick_k),
-## up to RUSH_MAX. It holds RUSH_HOLD s after the last trick, then drains. A bail KEEPS RUSH_KEEP of
-## the gain (Riders' impulse SHAPE: a loss drops it to a share, not to zero; our values).
+## up to RUSH_MAX. It holds RUSH_HOLD s after the last trick, then drains.
+## TRICK SPEED (T 2026-12-09: "instead of rings increasing the speed over time like riders, speed is
+## temorarily increased based on your successful tricks, resetting when you bail"): RUSH also raises the
+## board's top speed (SkateBoard.speed_k = 1 + SPEED_K x the RUSH gain share). A bail RESETS RUSH to x1
+## (RUSH_KEEP 0; it was 0.5, the Riders impulse shape). The speed goes when RUSH drains: no level kept.
 
 signal banked(points: int, names: Array, mult: int)
 signal lost(names: Array)
@@ -34,7 +37,8 @@ const RUSH_STEP := 0.1
 const RUSH_MAX := 2.0
 const RUSH_HOLD := 3.0
 const RUSH_DRAIN := 0.25        # per second, after the hold
-const RUSH_KEEP := 0.5          # a bail keeps this share of the RUSH gain
+const RUSH_KEEP := 0.0          # a bail keeps this share of the RUSH gain (T 2026-12-09: a bail resets; was 0.5)
+const SPEED_K := 0.2            # TRICK SPEED: at RUSH_MAX the cruise + pump top speeds are x (1 + this)
 const RUSH_LOCK := 8.0          # MAX RUSH LOCK (Riders study, impulse shape): a trick AT the cap holds it this long
 signal rush_max
 var rush := 1.0
@@ -54,6 +58,7 @@ func tick(dt: float, b: SkateBoard) -> void:
 	else:
 		rush = maxf(1.0, rush - RUSH_DRAIN * dt)
 	b.trick_k = rush
+	b.speed_k = speed_mult()
 	if combo.is_empty():
 		return
 	if b.grounded and not b.grinding and b.bail_t <= 0.0:
@@ -109,6 +114,7 @@ func _on_bail() -> void:
 	_rush_hold = 0.0
 	if _b:
 		_b.trick_k = rush
+		_b.speed_k = speed_mult()
 	if not combo.is_empty():
 		lost.emit(combo.duplicate())
 	combo.clear()
@@ -125,6 +131,7 @@ func _add(name: String, pts: int) -> void:
 	_rush_hold = RUSH_LOCK if rush >= RUSH_MAX else RUSH_HOLD
 	if _b:
 		_b.trick_k = rush
+		_b.speed_k = speed_mult()
 
 func _bank() -> void:
 	var total := combo_pts * combo.size()
@@ -138,3 +145,7 @@ func _bank() -> void:
 ## MAX RUSH LOCK on: the cap holds (the HUD bar flashes).
 func rush_locked() -> bool:
 	return rush >= RUSH_MAX and _rush_hold > 0.0
+
+## TRICK SPEED: the top-speed multiplier this RUSH gives (x1 at no RUSH, x1 + SPEED_K at the cap).
+func speed_mult() -> float:
+	return 1.0 + SPEED_K * clampf((rush - 1.0) / (RUSH_MAX - 1.0), 0.0, 1.0)

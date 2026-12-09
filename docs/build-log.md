@@ -896,6 +896,14 @@ T (2026-12-07): "You failed last night, continue"
 T (2026-12-07): "MP4 demos"
 - 4 demos, 12 s, 1280x720 30 fps H.264 + AAC: START, RAILS, MEGA, BIG PIPE (`build/mp4/`, not committed). Frames checked at 6 s. Recipe in `docs/skate-test.md`.
 
+## Skate: AUTOCORRECT FIX + TRICK SPEED (2026-12-09)
+T (2026-12-09): "there is no auto correct yet"
+T (2026-12-09): "instead of rings increasing the speed over time like riders, speed is temorarily increased based on your successful tricks, resetting when you bail"
+- Diagnosis: the autocorrect waited for a let-go. A resting phone thumb and a spin held into the ground both read as "still spinning".
+- Built: an air dead zone (`AIR_TURN_DEAD` 0.2) and a landing window (`AC_LAND_T` 0.25 s): a held spin in range stops before the ground and is pulled. A stick-0.6 hold: OFF bails, ON is CLEAN.
+- Built: TRICK SPEED: RUSH also raises the AUTO cruise and pump cap, up to x1.2 (`SkateScore.SPEED_K`). It drains with RUSH. A bail resets RUSH to x1 (`RUSH_KEEP` 0.5 -> 0). HUD: "SPEED +N%" on the RUSH bar.
+- Tests: skate 227, all suites pass (shell: the known montage timing flake under load; passes alone), 8 jitter seeds pass. Frames: the RUSH bar reads "X1.2 SPEED +5%" in the riders demo.
+
 ## Skate: SOFT TRICK AUTOCORRECT + slower wind-up (2026-12-09)
 T (2026-12-08): "need a soft trick autocorrect" / "also trick ramp up needs to be slower"
 - Built: a soft, capped pull after let-go in trick airs: spin onto the nearer of nose / tail within 65 deg, near-whole flips level within 80 deg; help > 15 deg costs the PERFECT. `--skac=0` A/B, `--skdemo=ac`. Wind-up `WIND_T` 0.35 -> 0.7 s.

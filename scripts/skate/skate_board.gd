@@ -207,6 +207,10 @@ const AC_SPIN_MAX := 3.0        # ... capped at this (rad/s, 170 deg/s): soft, n
 const AC_FLIP_RANGE := 1.4      # flip: within this of a whole flip (rad, 80 deg; FLIP_SNAP 34 deg levels at full rate)
 const AC_FLIP_K := 2.5          # ... levels at this rate outside FLIP_SNAP (1/s)
 const AC_FREE := 0.26           # help up to this (rad, 15 deg) is free; more = no PERFECT
+const AC_LAND_T := 0.25         # LANDING WINDOW (T 2026-12-09: "there is no auto correct yet": players HOLD the spin
+                                # into the ground, so a let-go-only rule never ran): this close to touchdown (s), a
+                                # held spin / flip whose pose is already in range STOPS and the pull takes over
+const AIR_TURN_DEAD := 0.2      # air spin dead zone: a thumb RESTING on the phone stick (no dead zone there) is a let-go
 const AIR_LEVEL_RATE := 4.0     # how fast the deck levels to the ground below in the air (1/s)
 const VERT_NY := 0.45           # take off from a wall steeper than this (n.y) = vert air
 const VERT_DRIFT := 0.4         # vert air: drift out of the wall (m/s), off the coping
@@ -305,6 +309,9 @@ var _lip_wait := 0.0
 var hang_k := HANG_SLOW         # this air's apex gravity multiplier (set at take-off)
 var fast_falling := false
 var trick_k := 1.0              # RUSH (track pass): spin + ollie charge speed; SkateScore sets it
+var speed_k := 1.0              # TRICK SPEED (T 2026-12-09: "speed is temporarily increased based on your successful
+								# tricks, resetting when you bail"): the AUTO cruise + pump top speeds x this. SkateScore
+								# sets it from RUSH (x1 .. x1 + SkateScore.SPEED_K); a bail sets it back to x1.
 var dash_charge := 0.0          # pass 6: 0..1 while the hard brake is held on the ground
 var drifting := false
 var drift_dir := 0.0            # +1 = a right drift, -1 = left
@@ -576,14 +583,15 @@ func _ground(dt: float) -> void:
 		roll_dir = v.normalized() if spd > 0.5 else (-nose if fakie else nose)
 		pumping = false
 		if auto_accel and in_push > -0.1 and bail_t <= 0.0 and n.y > AUTO_NY and not scrubbing:   # AUTO: the push tiers, on any floor
-			if spd < AUTO_CRUISE * sk:
-				v += roll_dir * minf(AUTO_ACCEL * dt, AUTO_CRUISE * sk - spd)
+			var cruise := AUTO_CRUISE * sk * speed_k
+			if spd < cruise:
+				v += roll_dir * minf(AUTO_ACCEL * dt, cruise - spd)
 		if in_push > 0.0:
 			if n.y > 0.995 and not auto_accel:        # flat: push (not while rolling up into a ramp)
 				var pa := push_accel(spd, sk)
 				if pa > 0.0 and absf(v.y) < 0.3:
 					v += roll_dir * pa * in_push * dt
-			elif spd < PUMP_MAX * sk and v.y < PUMP_MIN_VY * sk:   # slope, on the way down: pump
+			elif spd < PUMP_MAX * sk * speed_k and v.y < PUMP_MIN_VY * sk:   # slope, on the way down: pump
 				v += roll_dir * PUMP_ACCEL * in_push * dt
 				pumping = true
 		var hard_brake := in_push <= -FAST_FALL_IN
@@ -859,6 +867,19 @@ func _air(dt: float) -> void:
 	elif _flip_dir == 0.0 and not _flip_block and air_time >= FLIP_MIN_AIR and (raw > 0.0 or flipping or velocity.y > -FLIP_VY * sk):
 		_flip_dir = raw                           # a FRESH press in the air starts (or goes on with) a flip
 	var flip_in := _flip_dir if raw == _flip_dir else 0.0
+	var trick_air := absf(air_spin) > 0.05 or flipping
+	var land_soon := false                        # AUTOCORRECT landing window
+	if autocorrect and trick_air and not vert_air:
+		land_soon = time_to_ground(_ground_h(), velocity.y) < AC_LAND_T
+	var f_err0 := absf(air_flip - roundf(air_flip / TAU) * TAU)
+	if land_soon and flip_in != 0.0 and f_err0 < AC_FLIP_RANGE:
+		flip_in = 0.0                             # a held flip that can land: stop it, the deck levels below
+	var st := 0.0 if absf(in_turn) < AIR_TURN_DEAD else in_turn
+	if land_soon and st != 0.0 and board.y.y > 0.3:
+		var lnose := -board.z
+		var lvh := Vector3(velocity.x, 0.0, velocity.z)
+		if lvh.length() > 1.5 and absf(ac_spin_err(lnose, lvh)) < AC_SPIN_RANGE:
+			st = 0.0                              # a held spin that can land: stop it, the pull lands it
 	flip_wind = wind_step(flip_wind, flip_in != 0.0, dt)
 	if flip_in != 0.0:
 		flipping = true
@@ -869,23 +890,23 @@ func _air(dt: float) -> void:
 	if fast_falling:
 		velocity.y -= FAST_FALL * dt
 	velocity -= velocity * velocity.length() * AIR_DRAG / wk * dt
-	var sgn := signf(in_turn)
+	var sgn := signf(st)
 	if sgn != 0.0 and sgn != _spin_sgn:           # a fresh press, or a reverse: start slow again
 		spin_wind = 0.0
 		_spin_sgn = sgn
 	spin_wind = wind_step(spin_wind, sgn != 0.0, dt)
 	if spin_wind == 0.0 and sgn == 0.0:
 		_spin_sgn = 0.0
-	if in_turn != 0.0:
-		var a := -in_turn * SPIN_RATE * trick_k * wind_rate(spin_wind, air_spin) * dt
+	if st != 0.0:
+		var a := -st * SPIN_RATE * trick_k * wind_rate(spin_wind, air_spin) * dt
 		board = board.rotated(Vector3.UP, a).orthonormalized()
 		air_spin += a
 		if not vert_air and not set_arc and not rail_hop:   # a little line control (exaggerated). The board
-			var c := -in_turn * AIR_CARVE * dt    # turns with the line, so only the SPIN counts
+			var c := -st * AIR_CARVE * dt         # turns with the line, so only the SPIN counts
 			var h := Vector3(velocity.x, 0.0, velocity.z).rotated(Vector3.UP, c)   # against the landing
 			velocity = Vector3(h.x, velocity.y, h.z)
 			board = board.rotated(Vector3.UP, c).orthonormalized()
-	if autocorrect and in_turn == 0.0 and spin_wind == 0.0 and flip_in == 0.0 and not vert_air and board.y.y > 0.3 and absf(air_spin) > 0.05:   # a TRICK air only
+	if autocorrect and st == 0.0 and (spin_wind == 0.0 or land_soon) and flip_in == 0.0 and not vert_air and board.y.y > 0.3 and absf(air_spin) > 0.05:   # a TRICK air only
 		_ac_spin(dt)                              # SOFT AUTOCORRECT: the spin
 	var f_whole := roundf(air_flip / TAU) * TAU
 	var f_err := absf(air_flip - f_whole)
@@ -1197,6 +1218,21 @@ func _grind_assist(dt: float) -> void:
 				pull = -perp
 	if best < INF:
 		velocity += pull * GRIND_ASSIST_K * dt
+
+## Height (m) of the board over what is under it (a ray down), INF = nothing.
+func _ground_h() -> float:
+	var q := PhysicsRayQueryParameters3D.create(global_position, global_position + Vector3.DOWN * 60.0 * wk)
+	q.collision_mask = collision_mask
+	q.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return global_position.y - (hit.position as Vector3).y - RADIUS if hit else INF
+
+## Seconds until a fall of h metres at vertical speed vy (+ = up) lands (falling gravity).
+static func time_to_ground(h: float, vy: float) -> float:
+	if h == INF:
+		return INF
+	var g := G * FALL_K
+	return (vy + sqrt(maxf(0.0, vy * vy + 2.0 * g * maxf(h, 0.0)))) / g
 
 func _ground_below() -> Vector3:
 	var space := get_world_3d().direct_space_state

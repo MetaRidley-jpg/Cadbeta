@@ -216,6 +216,20 @@ func _ready() -> void:
 			"input": func(t, b): return _spin_to(t, b, deg_to_rad(116.0), 0.5)},
 		{"name": "ac_save_off", "at": Vector3(0, 0.35, 0), "dir": Vector3.FORWARD, "speed": 0.0, "late_row": true, "ac": false,
 			"input": func(t, b): return _spin_to(t, b, deg_to_rad(116.0), 0.5)},
+		# T 2026-12-09 "there is no auto correct yet": the stick HELD into the landing, and a resting phone thumb
+		{"name": "ac_hold", "at": Vector3(0, 0.35, 0), "dir": Vector3.FORWARD, "speed": 0.0, "late_row": true,
+			"input": func(t, b): return _spin_hold(t, b, 1.0)},
+		{"name": "ac_hold_off", "at": Vector3(0, 0.35, 0), "dir": Vector3.FORWARD, "speed": 0.0, "late_row": true, "ac": false,
+			"input": func(t, b): return _spin_hold(t, b, 1.0)},
+		{"name": "ac_hold_slow", "at": Vector3(0, 0.35, 0), "dir": Vector3.FORWARD, "speed": 0.0, "late_row": true,
+			"input": func(t, b): return _spin_hold(t, b, 0.6)},
+		{"name": "ac_hold_slow_off", "at": Vector3(0, 0.35, 0), "dir": Vector3.FORWARD, "speed": 0.0, "late_row": true, "ac": false,
+			"input": func(t, b): return _spin_hold(t, b, 0.6)},
+		{"name": "ac_thumb", "at": Vector3(0, 0.35, 0), "dir": Vector3.FORWARD, "speed": 0.0, "late_row": true,
+			"input": func(t, b): return _spin_to(t, b, deg_to_rad(130.0), 1.0, 0.12)},
+		# TRICK SPEED (T 2026-12-09): a full RUSH raises the AUTO cruise
+		{"name": "speed_rush", "at": Vector3(-60, 0.35, 40), "dir": Vector3.FORWARD, "speed": 0.0, "auto": true, "late_row": true, "rush": SkateScore.RUSH_MAX,
+			"input": func(_t, _b): return Vector3.ZERO},
 	]
 	var park_n := specs.filter(func(x): return not x.get("origin", false) and not x.get("late_row", false)).size()   # a "late_row" lane sits past the grid: it never moves the others (a new row moved every lane and broke the big pipe)
 	var gi := 0
@@ -305,6 +319,9 @@ func _ready() -> void:
 			c.grinds.append(info))
 		c.score = SkateScore.new()
 		c.score.attach(b)
+		if sp.has("rush"):                        # TRICK SPEED lanes: start at this RUSH, held
+			c.score.rush = sp.rush
+			c.score._rush_hold = 1000.0
 		c.lost = []
 		c.score.lost.connect(func(names): c.lost.append(names))
 		cases.append(c)
@@ -443,10 +460,16 @@ func _rush_in(t: float, b: SkateBoard) -> Vector3:
 
 ## FLIP cases: push to the kicker, let go; in the air press flip `dir` until `amount` rad (less a snap).
 ## Kicker run, then spin (stick right) until the spin reaches `amount` (rad), then let go.
-func _spin_to(t: float, b: SkateBoard, amount: float, stick := 1.0) -> Vector3:
+func _spin_to(t: float, b: SkateBoard, amount: float, stick := 1.0, rest := 0.0) -> Vector3:
 	if b.grounded:
 		return Vector3(1.0 if t < 1.8 else 0.0, 0, 0)
-	return Vector3(0, stick if b.air_time > 0.08 and absf(b.air_spin) < amount and b.bail_t <= 0.0 else 0.0, 0)
+	return Vector3(0, stick if b.air_time > 0.08 and absf(b.air_spin) < amount and b.bail_t <= 0.0 else rest, 0)
+
+## The stick HELD the whole air (never let go): a phone player who keeps the thumb on.
+func _spin_hold(t: float, b: SkateBoard, stick: float) -> Vector3:
+	if b.grounded:
+		return Vector3(1.0 if t < 1.8 else 0.0, 0, 0)
+	return Vector3(0, stick if b.air_time > 0.08 and b.bail_t <= 0.0 else 0.0, 0)
 
 func _flip_in(t: float, b: SkateBoard, dir: float, amount: float) -> float:
 	if b.grounded:
@@ -847,6 +870,15 @@ func _checks_pass4() -> void:
 	var acv0 := _first_land(_case("ac_save_off"))
 	print("autocorrect save band: on %s | off %s" % [str([acv.info.grade, snappedf(acv.info.err, 0.1), snappedf(acv.info.assist, 0.1)]) if not acv.is_empty() else "-", str([acv0.info.grade, snappedf(acv0.info.err, 0.1)]) if not acv0.is_empty() else "-"])
 	check(not acv.is_empty() and acv.clean and not acv0.is_empty() and not acv0.clean, "AUTOCORRECT: a ~120 (~60 deg off: a bail with it OFF) is SAVED with it on")
+	for ach in ["ac_hold", "ac_hold_off", "ac_hold_slow", "ac_hold_slow_off", "ac_thumb"]:
+		var ahl := _first_land(_case(ach))
+		print("autocorrect %s: %s" % [ach, "no landing" if ahl.is_empty() else "%s clean %s err %.1f assist %.1f spin %d" % [ahl.info.grade, ahl.clean, ahl.info.err, ahl.info.assist, ahl.info.spin]])
+	var ahs := _first_land(_case("ac_hold_slow"))
+	var ahs0 := _first_land(_case("ac_hold_slow_off"))
+	check(not ahs.is_empty() and ahs.clean and not ahs0.is_empty() and not ahs0.clean, "AUTOCORRECT: a spin HELD into the landing stops in the landing window and is saved (OFF: a bail)")
+	check(_first_land(_case("ac_hold")).get("clean", false), "AUTOCORRECT: ... a full stick held the whole air lands too")
+	var ath := _first_land(_case("ac_thumb"))
+	check(not ath.is_empty() and ath.clean and ath.info.spin == 180 and ath.info.assist > 15.0, "AUTOCORRECT: a resting phone thumb (stick 0.12, under AIR_TURN_DEAD) counts as a let-go")
 	check(_case("combo_lost").bails >= 1, "AUTOCORRECT: a ~70 deg miss (combo_lost: past the 65 deg range) still bails: soft, not a snap")
 	check(absf(SkateBoard.ac_spin_err(Vector3.FORWARD, Vector3.FORWARD.rotated(Vector3.UP, 0.3)) - 0.3) < 0.001 and absf(SkateBoard.ac_spin_err(Vector3.FORWARD, Vector3.BACK.rotated(Vector3.UP, 0.3)) - 0.3) < 0.001, "AUTOCORRECT: the pull aims at the NEAREST of nose / tail")
 
@@ -981,6 +1013,9 @@ func _checks_arcs() -> void:
 	print("auto: speed at 1 s %.1f, max %.1f (cruise %.1f) | brake end %.1f" % [afc.speed_1s, afc.b.speed(), cruise1, abc.b.speed()])
 	check(afc.b.speed() > cruise1 - 0.6 and afc.b.speed() < cruise1 + 0.3 and afc.bails == 0, "AUTO: no input, the board pushes itself up to cruise (AUTO_CRUISE) and holds there")
 	check(abc.b.speed() < 2.0, "AUTO: the brake (S) beats the auto push")
+	var tsr := _case("speed_rush")
+	print("trick speed: cruise at full RUSH %.1f (x1 cruise %.1f, speed_k %.2f)" % [tsr.b.speed(), afc.b.speed(), tsr.b.speed_k])
+	check(tsr.b.speed() > cruise1 * (1.0 + SkateScore.SPEED_K) - 0.6 and tsr.b.speed() < cruise1 * (1.0 + SkateScore.SPEED_K) + 0.3 and tsr.bails == 0, "TRICK SPEED: at full RUSH the AUTO cruise is x%.1f" % (1.0 + SkateScore.SPEED_K))
 	var pfc := _case("pin_fork")
 	var pin_pts: PackedVector3Array = SkateTrack.dense("pin", 0.0, 1.0)
 	var pf_end := _lz3(pfc.b)
@@ -1252,9 +1287,18 @@ func _checks_arcs() -> void:
 	var cl2 := _first_land(clt)
 	check(not cl2.is_empty() and not cl2.clean and clt.bails >= 1, "catch: a tap too early (0.35 s) does not save it")
 	var rs := SkateScore.new()
+	var rsb := SkateBoard.new()
+	rs.attach(rsb)
 	rs.rush = 1.8
+	rs._add("180", 100)
+	check(rsb.speed_k > 1.15, "TRICK SPEED: RUSH raises the board's top speed (speed_k %.2f at RUSH 1.9)" % rsb.speed_k)
 	rs._on_bail()
-	check(is_equal_approx(rs.rush, 1.4), "rush: a bail keeps half the RUSH gain (1.8 -> 1.4), not a reset")
+	check(is_equal_approx(rs.rush, 1.0) and is_equal_approx(rsb.speed_k, 1.0), "TRICK SPEED: a bail RESETS RUSH and the speed to x1 (T: \"resetting when you bail\")")
+	rs.rush = SkateScore.RUSH_MAX
+	rs._rush_hold = 0.0
+	rs.tick(10.0, rsb)
+	check(is_equal_approx(rsb.speed_k, 1.0), "TRICK SPEED: ... and it is TEMPORARY: RUSH drains and the speed goes with it")
+	rsb.free()
 	var rush_lk := SkateScore.new()
 	rush_lk.rush = SkateScore.RUSH_MAX - 0.05
 	rush_lk._add("180", 100)
