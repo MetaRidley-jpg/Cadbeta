@@ -154,7 +154,7 @@ func _ready() -> void:
 		layout = SkatePark.build(world, wk)
 	board = SkateBoard.new()
 	board.autocorrect = not _no_ac
-	board.auto_accel = not _manual and (not _demo or _demo_kind == "pin" or _demo_kind == "circuit")   # T: "auto accellerate" (scripted demos keep their own push)
+	board.auto_accel = not _manual and (not _demo or _demo_kind == "pin" or _demo_kind == "circuit" or _demo_kind == "wall")   # T: "auto accellerate" (scripted demos keep their own push)
 	board.auto_step = false
 	board.set_world_scale(wk)
 	board.rails = layout.rails                      # the world sits at the origin: local = world
@@ -162,11 +162,19 @@ func _ready() -> void:
 	board.launchers = layout.get("launchers", [])
 	board.crests = layout.get("crests", [])
 	board.hoops = layout.get("hoops", [])
+	if _circuit:
+		board.fwd_hint = SkateCircuit.road_dir_at   # a head-on barricade hit slides the course way
 	world.add_child(board)
 	cam = Camera3D.new()
 	cam.fov = CAM_CALM.fov
 	cam.far = 400.0 * wk
 	world.add_child(cam)
+	if _demo_kind == "wall":                        # WALL GLANCE demo: nose-first at THE DROP straight's right barricade, hands off
+		var wi := SkateCircuit.at("THE DROP", 70.0)
+		var wd := SkateCircuit.dir(wi)
+		_start = SkateCircuit.pos(wi) + wd.cross(Vector3.UP) * 5.0 + Vector3.UP * 0.4
+		_start_dir = wd.rotated(Vector3.UP, -deg_to_rad(60.0))
+		_spot_custom = true
 	_reset()
 	_build_hud()
 	_build_dust(world)
@@ -228,8 +236,9 @@ func _read_args() -> void:
 				_start_flow = SkateBoard.FLOW_MAX
 			if _demo_kind in ["track", "low", "sky", "deck", "drift", "pin"]:
 				_track = true
-			if _demo_kind == "circuit":
+			if _demo_kind == "circuit" or _demo_kind == "wall":
 				_circuit = true
+				_track = true
 		elif a.begins_with("--skscale="):
 			wk = clampf(float(a.trim_prefix("--skscale=")), 0.5, 4.0)
 			sk = sqrt(wk)
@@ -540,6 +549,8 @@ static func balance_input(b: SkateBoard) -> float:
 func _demo_inputs(dt: float) -> Vector3:
 	_demo_t += dt
 	var t := _demo_t
+	if _demo_kind == "wall":
+		return Vector3.ZERO                       # hands off: AUTO pushes into the wall
 	if _demo_kind == "rails" or _demo_kind == "riders":   # riders: + BOOST, BOOST CHAIN, GRIND DASH
 		if board.grinding:
 			if _demo_kind == "rails":                 # RAIL PASS: no balance input (TRUCKS LOCK) + a RAIL HOP in line
@@ -780,10 +791,7 @@ func _camera(dt: float) -> void:
 	var look := eye + d * _cam_lead
 	look = look.lerp(hs[1], hk)                     # the high shot looks AT the rider (a hair ahead)
 	if _track:                                      # K 3 doors are 7.5 m tall: never film the inside of a wing
-		var q := PhysicsRayQueryParameters3D.create(eye, cam.global_position, board.collision_mask, [board.get_rid()])
-		var hit := board.get_world_3d().direct_space_state.intersect_ray(q)
-		if not hit.is_empty():
-			cam.global_position = (hit.position as Vector3).lerp(eye, 0.15)
+		cam.global_position = cam_clear(board, eye, cam.global_position)
 	var roll_to := -_cam_drift * DRIFT_CAM_ROLL     # a plain carve does not bank (the study)
 	_cam_roll = lerpf(_cam_roll, roll_to, 1.0 - exp(-(DRIFT_ROLL_IN if absf(roll_to) > absf(_cam_roll) else DRIFT_ROLL_OUT) * dt))
 	if cam.global_position.distance_to(look) > 0.5:
@@ -792,6 +800,28 @@ func _camera(dt: float) -> void:
 	_fov_kick *= exp(-3.0 * dt)
 	var fov_to: float = lerpf(rig.fov + _fov_kick - absf(_cam_drift) * DRIFT_FOV_IN, TRICK_FOV, maxf(pk, hk))   # a trick air: tight
 	cam.fov = lerpf(cam.fov, fov_to, 1.0 - exp(-(5.0 if fov_to > cam.fov else 2.0) * dt))   # opens fast, closes slow
+
+## CAMERA CLEAR: pull the camera in front of a solid thing between it and the rider. The INVISIBLE
+## barricade walls (group "skate_wall", 40 m tall) are SEEN THROUGH: on T's phone the ray hit one and
+## put the camera INSIDE the rider. A hit closer than CAM_MIN_CLEAR to the rider lifts the camera instead.
+const CAM_MIN_CLEAR := 2.0
+static func cam_clear(b: SkateBoard, eye: Vector3, want: Vector3) -> Vector3:
+	var ex: Array[RID] = [b.get_rid()]
+	var space := b.get_world_3d().direct_space_state
+	for _i in 4:
+		var q := PhysicsRayQueryParameters3D.create(eye, want, b.collision_mask, ex)
+		var hit := space.intersect_ray(q)
+		if hit.is_empty():
+			return want
+		var o: Object = hit.collider
+		if o is Node and (o as Node).is_in_group("skate_wall"):
+			ex.append(hit.rid)
+			continue
+		var hp: Vector3 = hit.position
+		if hp.distance_to(eye) >= CAM_MIN_CLEAR:
+			return hp.lerp(eye, 0.15)
+		return eye + Vector3.UP * CAM_MIN_CLEAR * 1.2   # too close: over the rider, looking down
+	return want
 
 ## The HIGH SHOT: [camera spot, look point] for a rider at p moving vh (horizontal), camera heading d.
 static func high_shot(p: Vector3, vh: Vector3, d: Vector3, s: float) -> Array:

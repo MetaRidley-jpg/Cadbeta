@@ -480,3 +480,9 @@ Measured (2026-12-05): flat ollie 1.8 m / 1.1 s air. Kicker at 12 m/s: 1.0 s air
 T (2026-12-09): "fix the trick cam"
 - The HIGH SHOT (SET ARC airs: lines, THE CANNON) now sits `HIGH_UP` 2 m x sk over and `HIGH_BACK` 3.2 m x sk behind the rider, and looks `HIGH_LOOK` 0.12 s ahead: the rider stays near the frame centre. Before: 6 m up and 0.6 s ahead, so the rider fell off the bottom edge on a 22 m drop.
 - `TRICK_FOV` 62 deg: a trick air (pull or high) closes the FOV to it; the ground speed rig (up to 100 deg) comes back at the hand-back.
+
+## Wall glance + camera clear (2026-12-09)
+T (2026-12-09): a phone video (34 s, iPhone, upright), no words.
+- WALL GLANCE: a barricade hit slides you along it (nose turned along it, a small push off). Scrapes keep speed; a head-on hit keeps 55 %. A head-on hit goes the course way (`fwd_hint`). Knobs: `WALL_KEEP` 0.9, `WALL_KEEP_MIN` 0.55, `WALL_HIT` 2, `WALL_PUSH` 1.5, `WALL_NOSE_COS` 0.5.
+- CAMERA CLEAR: the camera sees through the invisible barricade walls; a solid thing closer than 2 m to the rider lifts the camera.
+- Demo: `--skdemo=wall`.

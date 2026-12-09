@@ -63,6 +63,7 @@ signal drift_boosted(tier: int)  # a charged DRIFT let go = the DRIFT BOOST
 signal launched                  # a pop inside a LAUNCH zone (SkateTrack THE SPLIT): the big arc
 signal door_hit                  # a hard hit on a revolving door wing (SkateTrack) = a bail
 signal pad_hit                   # an ADD speed pad (THE CIRCUIT): a small burst
+signal wall_glanced(into: float)   # a WALL GLANCE off a barricade (into = the speed into the wall, m/s)
 signal hoop_passed(chain: int, link: int, done: bool)   # a HOOP of a chain; link = hoops in order so far; done = the whole chain
 
 # --- KNOBS (exaggerated on purpose) ---
@@ -230,6 +231,16 @@ const LIP_KEEP := 0.5           # grounded: outward speed above this survives (m
 const FLING_K := 1.0            # convex curve: leave it when v² · curvature > FLING_K · g · n.y
 const STICK := 0.1             # grounded: press this into the surface (m/s). Motion exactly along a
                                 # face read as "moving away" by float noise, the snap let go = hops
+## WALL GLANCE (T's phone video 2026-12-09: a free ollie in a drift turn flew straight, landed nose-first
+## against a barricade, and AUTO + the dash pushed it INTO the wall for ~5 s): a hit on a wall in group
+## "skate_wall" keeps the part of the motion ALONG the wall, turns the board to it, and pushes it off.
+const WALL_KEEP := 0.9          # speed kept on a shallow glance ...
+const WALL_KEEP_MIN := 0.55     # ... and on a head-on hit (blended by the hit angle)
+const WALL_HIT := 2.0           # into the wall faster than this (m/s, x sk) = a HIT (speed lost); slower = a scrape
+const WALL_PUSH := 1.5          # off the wall (m/s, x sk): never pinned
+const WALL_NOSE_COS := 0.5      # a board whose nose points into a wall more than this is turned along it
+var wall_glances := 0
+var fwd_hint := Callable()      # (world pos) -> the course's forward (a track sets it): a head-on wall hit goes THAT way
 const SEAM_LOSS := 0.93         # grounded: a tick that keeps less than this share of the speed ...
 const SEAM_DIR_COS := 0.9       # ... with no real change of direction = a mesh seam catch (undo it)
 const SNAP := 0.35              # floor snap length while grounded (m)
@@ -1475,6 +1486,9 @@ func _move(dt: float) -> void:
 			door_hit.emit()
 			_bail(pre_v - col.get_normal() * pre_v.dot(col.get_normal()))
 			return
+		if o is Node and (o as Node).is_in_group("skate_wall") and absf(col.get_normal().y) < 0.5:
+			_wall_glance(pre_v, col.get_normal())
+			break
 	if grounded:
 		if is_on_floor():
 			var fn := _floor_n()
@@ -1499,6 +1513,36 @@ func _move(dt: float) -> void:
 		var fn := _floor_n()
 		if pre_v.dot(fn) < 0.0:
 			_land(pre_v, fn)
+
+## WALL GLANCE: slide along the wall (see WALL_*), the nose turned along it, a small push off.
+func _wall_glance(pre_v: Vector3, wn_in: Vector3) -> void:
+	var wn := Vector3(wn_in.x, 0, wn_in.z).normalized()
+	var hv := Vector3(pre_v.x, 0, pre_v.z)
+	var into := maxf(0.0, -hv.dot(wn))
+	var nose := Vector3(-board.z.x, 0, -board.z.z).normalized()
+	var tang := hv - wn * hv.dot(wn)
+	var t_dir := tang.normalized() if tang.length() > 0.5 else Vector3.ZERO
+	if t_dir == Vector3.ZERO:                    # head-on or at rest: along the wall the way the nose leans ...
+		t_dir = wn.cross(Vector3.UP).normalized()
+		if t_dir.dot(nose) < 0.0:
+			t_dir = -t_dir
+		if fwd_hint.is_valid() and absf(t_dir.dot(nose)) < 0.5:   # ... unless it is near head-on: the course way
+			var fw: Vector3 = fwd_hint.call(global_position)       # (a test board went head-on, chose the back way and
+			if fw != Vector3.ZERO and t_dir.dot(fw) < 0.0:          # rode up THE DROP to the dome)
+				t_dir = -t_dir
+	if into < 0.5 and nose.dot(-wn) < WALL_NOSE_COS:
+		return                                    # a light brush with the nose along the road: nothing to fix
+	var spd := hv.length()
+	var keep := tang.length()                    # a SCRAPE keeps its speed along the wall (a 10 % loss per tick of
+	if into > WALL_HIT * sk:                      # contact cost a hands-off wall ride 30 % of cruise); a HIT costs speed
+		keep = spd * lerpf(WALL_KEEP, WALL_KEEP_MIN, clampf(into / maxf(spd, 0.1), 0.0, 1.0))
+	velocity = t_dir * keep + wn * WALL_PUSH * sk + Vector3.UP * velocity.y
+	if grounded and not grinding:
+		var face := t_dir if nose.dot(t_dir) >= 0.0 else -t_dir   # keep riding regular / fakie
+		board = Basis.looking_at(face, n)
+	wall_glances += 1
+	if into > WALL_HIT * sk:
+		wall_glanced.emit(into)
 
 ## Pass 4: the lip came while an early release waited for it = a timed lip pop.
 func _lip_release() -> void:

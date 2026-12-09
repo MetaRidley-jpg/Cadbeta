@@ -1095,3 +1095,12 @@ T (2026-12-09): "fix the trick cam"
 - Fix (`scripts/skate/skate_test.gd`): `HIGH_UP` 6 -> 2, `HIGH_BACK` 3 -> 3.2, `HIGH_LOOK` 0.6 -> 0.12 s (it looks AT the rider, a hair ahead); new `TRICK_FOV` 62 deg: in a trick air (pull / high) the FOV closes to it. New `high_shot()` (static: tests).
 - Test: the high shot sits 6.5 m from the rider, the rider 6.3 deg off the look axis (check: under 7 m, under 12 deg, FOV 70 or less). Skate 275 -> 276. All 10 suites pass.
 - Frames checked: THE LEDGE line drop (rider centred, the landing ahead in view), THE KICK air, THE RISE crest line.
+
+## Skate: wall glance + camera clear (from T's phone video, 2026-12-09)
+T (2026-12-09): a phone video (34 s, iPhone, upright), no words.
+- What the video showed: (1) a free ollie in a BLOCKS drift turn flew straight, the road bent away, and the rider landed NOSE-FIRST against a barricade; AUTO and the charge dash pushed INTO the wall, about 5 s stuck (114 -> 9 km/h). (2) In a later air the screen filled with the rider: the camera was INSIDE the rider. The camera's line-of-sight ray hit the INVISIBLE 40 m barricade wall and pulled the camera in to the rider.
+- WALL GLANCE (`SkateBoard._wall_glance`, `WALL_*`, group "skate_wall" on the barricades): a hit keeps the motion ALONG the wall, turns the nose along it (regular / fakie kept) and pushes 1.5 m/s x sk off. A scrape (into the wall under `WALL_HIT` 2 m/s x sk) keeps its speed; a hit keeps 90 % (shallow) to 55 % (head-on). A head-on hit goes the COURSE way (`fwd_hint` = `SkateCircuit.road_dir_at`): the first test went the back way up THE DROP.
+- CAMERA CLEAR (`SkateTestScene.cam_clear`): the ray sees THROUGH "skate_wall" bodies; a solid hit closer than `CAM_MIN_CLEAR` 2 m to the rider lifts the camera over the rider instead of into it.
+- New demo `--skdemo=wall` (nose-first at THE DROP straight's right barricade, hands off).
+- Tests: skate 276 -> 279 (2 wall lanes: hands off at 55 deg at cruise, and nose-first from rest: both slide on and roll 190 m+ forward on the road at 21+ m/s; camera clear through a barricade and lifted off the road). All 10 suites pass; 8 / 8 jitter seeds pass.
+- Frames checked: the wall demo (the board turns along the wall and reaches 112 km/h hands off; the camera stays on the road side).

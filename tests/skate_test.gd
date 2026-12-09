@@ -280,6 +280,11 @@ func _ready() -> void:
 			"input": func(t, b): return _circ_in(t, b, "drift")},
 		{"name": "circ_wall", "share": "circ_kick_pop", "circuit": ["THE DROP", 50.0, "THE BLOCKS", 0.0], "speed": SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K), "auto": true, "late_row": true,
 			"input": func(t, b): return _circ_in(t, b, "wallhug")},
+		# WALL GLANCE (T's phone video 2026-12-09: nose-first into a barricade = stuck ~5 s): hands off, AUTO on
+		{"name": "circ_wall_glance", "share": "circ_kick_pop", "circuit": ["THE DROP", 70.0, "THE BLOCKS", 0.0], "speed": SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K), "auto": true, "late_row": true,
+			"spawn_side": 4.0, "spawn_yaw": 55.0, "input": func(_t, _b): return Vector3.ZERO},
+		{"name": "circ_wall_nose", "share": "circ_kick_pop", "circuit": ["THE DROP", 70.0, "THE BLOCKS", 0.0], "speed": 0.5, "auto": true, "late_row": true,
+			"spawn_side": 6.5, "spawn_yaw": 90.0, "input": func(_t, _b): return Vector3.ZERO},
 	]
 	var park_n := specs.filter(func(x): return not x.get("origin", false) and not x.get("late_row", false)).size()   # a "late_row" lane sits past the grid: it never moves the others (a new row moved every lane and broke the big pipe)
 	var gi := 0
@@ -321,8 +326,12 @@ func _ready() -> void:
 			b.set_meta("route", crt)
 			b.set_meta("cst", {})
 			b.set_meta("layout", layout)
+			var c_org: Vector3 = lane.position
+			b.fwd_hint = func(wp: Vector3) -> Vector3: return SkateCircuit.road_dir_at(wp - c_org)
 			sp.at = crt[0] + Vector3.UP * 0.35
 			sp.dir = Vector3(crt[1].x - crt[0].x, 0, crt[1].z - crt[0].z).normalized()
+			sp.at += sp.dir.cross(Vector3.UP) * sp.get("spawn_side", 0.0)       # + = right of the road centre
+			sp.dir = sp.dir.rotated(Vector3.UP, -deg_to_rad(sp.get("spawn_yaw", 0.0)))   # + = turned right
 		if not shared.is_empty():
 			b.collision_layer = shared.bits
 			b.collision_mask = shared.bits
@@ -1667,6 +1676,40 @@ func _checks_circuit() -> void:
 	print("BARRICADES: %d blocks, %d inside walled stretches, THE DROP straight L %d R %d, crossing clear %s" % [bars.size(), bar_walled.size(), bar_drop[0], bar_drop[1], x_ok])
 	check(bars.size() > 200 and bar_walled.is_empty() and bar_drop[0] >= 12 and bar_drop[1] >= 12 and x_ok,
 			"BARRICADES: walls on both edges of the open road (THE DROP straight), none in a walled stretch, none across a road that meets at grade")
+	for wgn in ["circ_wall_glance", "circ_wall_nose"]:
+		var wgc := _case(wgn)
+		var wg_far := 0.0
+		for wgi in wgc.xs.size():
+			var wg_d := SkateTrack.off_line(Vector3(wgc.xs[wgi], wgc.ys[wgi], wgc.zs[wgi]), SkateCircuit.plan().pts)   # (the whole lap: it runs past its route)
+			if OS.has_environment("SKDBG") and wgi % 10 == 0:
+				print("  %s %d %s off %.1f" % [wgn, wgi, str(Vector3(wgc.xs[wgi], wgc.ys[wgi], wgc.zs[wgi]).snapped(Vector3.ONE * 0.1)), wg_d])
+			wg_far = maxf(wg_far, wg_d)
+		var wg_pts: PackedVector3Array = SkateCircuit.plan().pts
+		var wg_i := [0, 0]
+		for wge in 2:                            # metres FORWARD along the road (plan points are 1 m apart)
+			var wgp := Vector3(wgc.xs[0 if wge == 0 else -1], wgc.ys[0 if wge == 0 else -1], wgc.zs[0 if wge == 0 else -1])
+			var wg_bd := INF
+			for wgk in wg_pts.size():
+				var wgdd := Vector3(wg_pts[wgk].x - wgp.x, (wg_pts[wgk].y - wgp.y) * 2.0, wg_pts[wgk].z - wgp.z).length_squared()
+				if wgdd < wg_bd:
+					wg_bd = wgdd
+					wg_i[wge] = wgk
+		var wg_run: int = wg_i[1] - wg_i[0]
+		print("%s: glances %d, speed end %.1f, ran %d m forward, furthest off the line %.1f, bails %d" % [wgn, wgc.b.wall_glances, wgc.b.speed(), wg_run, wg_far, wgc.bails])
+		check(wgc.b.wall_glances > 0 and wgc.b.speed() > 15.0 and wg_run > 40.0 and wg_far < SkateTrack.ROAD_W * 0.5 + 0.2 and wgc.bails == 0,
+				"WALL GLANCE %s: a board driven at a barricade (hands off, AUTO on) slides along it and rolls on, never stuck" % wgn)
+	var clr_b: SkateBoard = _case("circ_wall_glance").b    # CAMERA CLEAR (T's phone video: the camera ended INSIDE the rider)
+	var cc_org := (clr_b.get_parent() as Node3D).global_position
+	var cc_bar: Dictionary = SkateCircuit.barricades()[0]
+	for cbb in SkateCircuit.barricades():
+		if (cbb.pos as Vector3).distance_to(clr_b.global_position - cc_org) < (cc_bar.pos as Vector3).distance_to(clr_b.global_position - cc_org):
+			cc_bar = cbb
+	var cc_eye: Vector3 = cc_org + cc_bar.pos - (cc_bar.right as Vector3) * cc_bar.side * 3.0 + Vector3.UP * 1.5   # 3 m inside the wall
+	var cc_want: Vector3 = cc_eye + (cc_bar.right as Vector3) * cc_bar.side * 8.0                            # 5 m outside it
+	var cc_got := SkateTestScene.cam_clear(clr_b, cc_eye, cc_want)
+	var cc_low := SkateTestScene.cam_clear(clr_b, cc_eye, cc_eye + Vector3.DOWN * 6.0)                       # into the road: solid
+	print("camera clear: through a barricade %.2f m off the wanted spot | into the road -> %.1f m over the eye" % [cc_got.distance_to(cc_want), cc_low.y - cc_eye.y])
+	check(cc_got.distance_to(cc_want) < 0.01 and cc_low.y > cc_eye.y, "CAMERA CLEAR: the camera sees THROUGH the invisible barricade walls, and a solid hit close to the rider lifts it (never inside the rider)")
 	var cwl := _case("circ_wall")
 	var cw_route: PackedVector3Array = cwl.b.get_meta("route")
 	var cw_far := 0.0

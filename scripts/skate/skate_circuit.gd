@@ -274,6 +274,18 @@ static func dir(i: int) -> Vector3:
 	return Vector3(b.x - a.x, 0, b.z - a.z).normalized()
 
 ## A ride route: plan indices i0 .. i1 (i1 < i0 = wrap past THE LEDGE onto the road below).
+## The road's forward at a point (the nearest plan point; height counts half: stacked roads). WALL GLANCE hint.
+static func road_dir_at(p: Vector3) -> Vector3:
+	var pts: PackedVector3Array = plan().pts
+	var best := 0
+	var bd := INF
+	for i in pts.size():
+		var d := Vector3(pts[i].x - p.x, (pts[i].y - p.y) * 2.0, pts[i].z - p.z).length_squared()
+		if d < bd:
+			bd = d
+			best = i
+	return dir(best)
+
 static func route_idx(i0: int, i1: int) -> PackedVector3Array:
 	var pts: PackedVector3Array = plan().pts
 	if i1 >= i0:
@@ -800,7 +812,7 @@ func _barricade_build(draw: bool) -> Array:
 		var ch: float = bb.col_h
 		var cb := Basis(bb.right * BAR_T, Vector3.UP * (ch + 0.5), bb.fwd * bb.len)
 		faces.append_array(_box_faces(Transform3D(cb, bb.pos + Vector3.UP * (ch - 0.5) * 0.5)))
-	_static_faces("Barricades", faces)
+	_static_faces("Barricades", faces, "skate_wall")
 	if draw:
 		_multi(xfs, BoxMesh.new(), _stripes(Color(0.98, 0.82, 0.22), Color(0.14, 0.14, 0.2), 0.5))
 		var posts: Array[Transform3D] = []
@@ -1056,7 +1068,7 @@ static func _box_faces(xf: Transform3D) -> PackedVector3Array:
 	return out
 
 ## One static body with one concave shape (both faces collide).
-func _static_faces(nm: String, faces: PackedVector3Array) -> void:
+func _static_faces(nm: String, faces: PackedVector3Array, group := "") -> void:
 	if faces.is_empty():
 		return
 	var shape := ConcavePolygonShape3D.new()
@@ -1067,6 +1079,8 @@ func _static_faces(nm: String, faces: PackedVector3Array) -> void:
 	var cs := CollisionShape3D.new()
 	cs.shape = shape
 	body.add_child(cs)
+	if group != "":
+		body.add_to_group(group)                  # "skate_wall": the board GLANCES off it; the camera sees through it
 	add_child(body)
 
 ## Many copies of one mesh in ONE draw call.
