@@ -1104,3 +1104,13 @@ T (2026-12-09): a phone video (34 s, iPhone, upright), no words.
 - New demo `--skdemo=wall` (nose-first at THE DROP straight's right barricade, hands off).
 - Tests: skate 276 -> 279 (2 wall lanes: hands off at 55 deg at cruise, and nose-first from rest: both slide on and roll 190 m+ forward on the road at 21+ m/s; camera clear through a barricade and lifted off the road). All 10 suites pass; 8 / 8 jitter seeds pass.
 - Frames checked: the wall demo (the board turns along the wall and reaches 112 km/h hands off; the camera stays on the road side).
+
+## Skate: map holes + section bands (2026-12-09)
+T (2026-12-09): "Fix map holes and push" + "And enhance further"
+- HOLE HUNT: new debug flags `--skholes` (magenta void, no fog: a hole in the map shows magenta) and `--skcam=x,y,z,lx,ly,lz` (a fixed camera at a point, looking at a point). A full demo lap with `--skholes` was scanned (magenta under geometry, every 3rd frame) and the top frames checked by eye.
+- Holes found and fixed, all at THE BORE (`scripts/skate/skate_circuit.gd`):
+  - The lid had a jagged crack along its edge: a cell drew only when all 4 corners sat over the tunnel. Now a cell with 1+ covered corner draws; open corners take the land height. A cell is skipped only at the portal mouth (an open corner that is cut).
+  - Each portal was one flat slab that stood up like a billboard over the dome. It is now 2 m strips across the road: over the road they fill from the tunnel roof to the land; at the sides they stay 0.2 m UNDER the land (an early version poked 0.3 m out and drew a line across the dome).
+- SECTION BANDS ("enhance further"): every section has its own colour, as 2 solid 1 m bands just inside the kerbs (`SECTION_COL`, `BAND_W`, `BAND_IN`, `section_spans()`; look only, 2 cm up, no collision). You read which section you are in at speed without the banner.
+- Tests: skate 279 / 279. All 10 suites pass. 8 / 8 jitter seeds pass.
+- Frames checked: 4 fixed views around THE BORE (lid sealed, portals fitted), the full magenta lap (no holes found), a normal-sky lap with the bands.

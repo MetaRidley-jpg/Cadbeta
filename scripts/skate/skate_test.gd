@@ -116,6 +116,8 @@ var _cst := {}                                  # THE CIRCUIT demo: the autopilo
 static var _track_toggle := -1                  # key T: survives the scene reload
 var _route := PackedVector3Array()              # track demos: the line the autopilot follows
 var _rush_bar: RushBar
+var _cam_shot := PackedFloat32Array()          # --skcam=x,y,z,lx,ly,lz: a fixed debug camera (map checks)
+var _holes := false                            # --skholes: a MAGENTA void + no fog (a hole in the map = magenta under geometry)
 var _overview := false                          # --skview=top: a fixed camera high over the track
 var _sideview := false                          # --skview=side: a debug camera 7 m to the board's side (trail checks)
 var _side_dir := Vector3.ZERO
@@ -222,6 +224,12 @@ func _read_args() -> void:
 			_track = true
 		elif a == "--skcircuit":
 			_circuit = true
+		elif a.begins_with("--skcam="):
+			for v in a.trim_prefix("--skcam=").split(","):
+				_cam_shot.append(float(v))
+			_overview = true
+		elif a == "--skholes":
+			_holes = true
 		elif a == "--skview=top":
 			_overview = true
 		elif a == "--skview=side":
@@ -270,6 +278,9 @@ func _build_env(world: Node3D) -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.55, 0.72, 0.86)
 	env.fog_density = 0.0016 if _track else 0.006   # the track: see the floating cubes
+	if _holes:
+		env.background_color = Color(1, 0, 1)
+		env.fog_enabled = false
 	var we := WorldEnvironment.new()
 	we.environment = env
 	world.add_child(we)
@@ -734,6 +745,11 @@ func _camera_dir(dt: float) -> void:
 
 ## Render frame: place the camera from the INTERPOLATED skater (smooth on 120 Hz screens).
 func _camera(dt: float) -> void:
+	if _overview and _cam_shot.size() == 6:
+		cam.fov = 70.0
+		cam.global_position = Vector3(_cam_shot[0], _cam_shot[1], _cam_shot[2])
+		cam.look_at(Vector3(_cam_shot[3], _cam_shot[4], _cam_shot[5]), Vector3.UP)
+		return
 	if _overview:
 		cam.fov = 62.0
 		if _circuit:                                # THE CIRCUIT is long (north-south): straight down from high up

@@ -434,6 +434,7 @@ func _build_circuit(with_bg: bool) -> Dictionary:
 	_land_body(with_bg)
 	var kerb := _stripes(Color(0.95, 0.95, 0.92), Color(0.9, 0.2, 0.25), 0.25)
 	_road(pts, false, 0.0, SkatePark._checker(Color(0.86, 0.86, 0.9), Color(0.62, 0.64, 0.74), 0.125), kerb)
+	_section_bands(pts)
 	# P2 THE PLAZA: a wide slab, coplanar with the road (drawn 1 cm under it)
 	var plaza := pts.slice(at("THE PLAZA", -4.0), at("THE PLAZA", PLAZA_L + 4.0) + 1)
 	_road(plaza, false, -0.01, _tiles(Color(0.25, 0.72, 0.6), Color(0.2, 0.62, 0.52), Color(0.1, 0.3, 0.27), 0.125), kerb, PLAZA_W)
@@ -686,6 +687,56 @@ void fragment() {
 }
 """
 
+## SECTION BANDS (T 2026-12-09 "enhance further"): each section gets its own colour,
+## as 2 solid bands just inside the kerbs (look only, no collision, 2 cm up).
+## You read which section you are in at speed, without the banner.
+const SECTION_COL := {
+	"THE BLOCKS": Color(0.98, 0.82, 0.22), "THE RISE": Color(0.95, 0.45, 0.2),
+	"THE BORE": Color(0.2, 0.85, 0.95), "THE TRENCH": Color(0.55, 0.35, 0.85),
+	"THE CLIMB": Color(0.98, 0.35, 0.55), "THE PLAZA": Color(0.25, 0.8, 0.6),
+	"THE HAIRPIN": Color(0.95, 0.25, 0.25), "THE DOME": Color(0.4, 0.55, 0.98)}
+const BAND_W := 1.0          # band width (m)
+const BAND_IN := 1.2         # inner edge of the kerb, from the road edge (m)
+
+## The sections in lap order: [[name, first plan index, last plan index], ...].
+static func section_spans() -> Array:
+	var order := []
+	for nm in C_SECTIONS:
+		order.append([nm, at(nm)])
+	order.sort_custom(func(a, b): return a[1] < b[1])
+	var n: int = (plan().pts as PackedVector3Array).size()
+	var out := []
+	for k in order.size():
+		var i1: int = order[k + 1][1] if k + 1 < order.size() else n - 1
+		out.append([order[k][0], order[k][1], i1])
+	return out
+
+func _section_bands(pts: PackedVector3Array) -> void:
+	var hw := ROAD_W * 0.5
+	var a := hw - BAND_IN
+	var b := a - BAND_W
+	for sp in section_spans():
+		var seg := pts.slice(int(sp[1]), int(sp[2]) + 1)
+		if seg.size() < 2:
+			continue
+		var path := Path3D.new()
+		var c := Curve3D.new()
+		var n := seg.size()
+		for i in n:
+			var pa := seg[maxi(i - 1, 0)]
+			var pb := seg[mini(i + 1, n - 1)]
+			c.add_point(seg[i], -(pb - pa) / 6.0, (pb - pa) / 6.0)
+		path.curve = c
+		add_child(path)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = SECTION_COL.get(sp[0], Color.WHITE)
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		for sgn: float in [-1.0, 1.0]:
+			var poly := PackedVector2Array([Vector2(b * sgn, 0.0), Vector2(a * sgn, 0.0), Vector2(a * sgn, 0.02), Vector2(b * sgn, 0.02)])
+			if sgn < 0.0:
+				poly.reverse()
+			_sweep(path, poly, mat, false)
+
 ## SkateCourse spec: section entries + bit arcs, from the plan (SkateCourse.setup reads it).
 static func course_spec() -> Dictionary:
 	var secs := []
@@ -861,10 +912,18 @@ func _bore(draw: bool) -> void:
 		while w < 140.0 and land_at(pp.x + rt.x * w * 0.5, pp.z + rt.z * w * 0.5) < land_h(pp.x + rt.x * w * 0.5, pp.z + rt.z * w * 0.5) - 0.5:
 			w += 4.0                                    # as wide as the cut is at the portal
 		var inside := pp - d * 1.5
-		portal.append(Transform3D(Basis(rt * (w + 6.0), Vector3.UP * (top - pp.y - BORE_H), d * 3.0), inside + Vector3.UP * (BORE_H + (top - pp.y - BORE_H) * 0.5)))
-		for sd in [-1.0, 1.0]:
-			var sw := (w + 6.0 - ROAD_W - 2.0) * 0.5
-			portal.append(Transform3D(Basis(rt * sw, Vector3.UP * (BORE_H + 1.0), d * 3.0), inside + rt * sd * (ROAD_W * 0.5 + 1.0 + sw * 0.5) + Vector3.UP * (BORE_H - 1.0) * 0.5))
+		var half := (w + 6.0) * 0.5                    # MAP HOLES fix (T 2026-12-09): the face is 2 m STRIPS, each up to
+		var o := -half + 1.0                           # the land at its own column (one slab to the highest point stood
+		while o < half:                                # up like a billboard where the land beside the mouth is lower)
+			var cq := inside + rt * o
+			var over_road := absf(o) < ROAD_W * 0.5 + 1.0
+			var col_top := maxf(land_h(cq.x, cq.z), top - 0.5) + 0.3 if over_road else land_h(cq.x, cq.z) - 0.2   # a side strip stays
+																																# UNDER the land (0.3 m over it = a tick line across the dome)
+			var y0 := pp.y + BORE_H if absf(o) < ROAD_W * 0.5 + 1.0 else pp.y - 0.5   # over the road: above the mouth
+			if col_top - y0 > (0.3 if absf(o) < ROAD_W * 0.5 + 1.0 else 1.5):   # (a low side strip filled nothing: a
+																			   # striped line ran across the flat ground)
+				portal.append(Transform3D(Basis(rt * 2.2, Vector3.UP * (col_top - y0), d * 3.0), cq + Vector3.UP * ((y0 + col_top) * 0.5 - pp.y)))
+			o += 2.0
 	for xf in portal:
 		faces.append_array(_box_faces(xf))
 	_static_faces("Bore", faces)
@@ -927,12 +986,24 @@ static func bore_lid() -> PackedVector3Array:
 	for j in range(j0, j1):
 		for i in range(i0, i1):
 			var m := (j - j0) * nx + (i - i0)
-			if mask[m] == 0 or mask[m + 1] == 0 or mask[m + nx] == 0 or mask[m + nx + 1] == 0:
+			var corners := [[m, j * LAND_NX + i], [m + 1, j * LAND_NX + i + 1], [m + nx, (j + 1) * LAND_NX + i], [m + nx + 1, (j + 1) * LAND_NX + i + 1]]
+			var n_in := 0
+			var seal := true                          # MAP HOLES fix (T 2026-12-09): the EDGE ring of the lid is drawn too,
+			var cy := PackedFloat32Array()            # its outside corners at the land (a jagged crack showed the cut below);
+			for cr in corners:                        # never where an outside corner is CUT (the open mouth at a portal)
+				if mask[cr[0]] == 1:
+					n_in += 1
+					cy.append(ly[cr[0]])
+				else:
+					cy.append(h[cr[1]])
+					if nat[cr[1]] - h[cr[1]] >= 0.5:
+						seal = false
+			if n_in == 0 or not seal:
 				continue
-			var v00 := Vector3(LAND_X0 + i * LAND_CELL, ly[m], LAND_Z0 + j * LAND_CELL)
-			var v10 := Vector3(v00.x + LAND_CELL, ly[m + 1], v00.z)
-			var v01 := Vector3(v00.x, ly[m + nx], v00.z + LAND_CELL)
-			var v11 := Vector3(v00.x + LAND_CELL, ly[m + nx + 1], v00.z + LAND_CELL)
+			var v00 := Vector3(LAND_X0 + i * LAND_CELL, cy[0], LAND_Z0 + j * LAND_CELL)
+			var v10 := Vector3(v00.x + LAND_CELL, cy[1], v00.z)
+			var v01 := Vector3(v00.x, cy[2], v00.z + LAND_CELL)
+			var v11 := Vector3(v00.x + LAND_CELL, cy[3], v00.z + LAND_CELL)
 			tri.append_array([v00, v10, v01, v10, v11, v01])
 	return tri
 
