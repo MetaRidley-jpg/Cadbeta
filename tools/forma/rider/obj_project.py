@@ -105,6 +105,12 @@ FRONT_TRIM = 2                   # px trimmed off T's render outline: its anti-a
 for name, path, (ax, sg), look in VIEWS:
     img = Image.open(path).convert("RGBA")
     if name == "front":
+        # the cut-out kept small pockets of the render's grey background (under the chin): drop
+        # grey pixels (low saturation, value 66-104) so the bleed fills them from the skin round them
+        fa = np.asarray(img).copy(); c = fa[:, :, :3].astype(int)
+        grey = (c.max(2) - c.min(2) < 10) & (c.max(2) >= 66) & (c.max(2) <= 104)
+        fa[grey, 3] = 0; img = Image.fromarray(fa, "RGBA")
+    if name == "front":
         # exact: the model is built on this picture's pixel grid
         k = ATLAS_H / img.height
         maps[name] = (x_at, k, lambda p, k=k: ((p[0] * U + CX) * k, (H - p[2] * U) * k))
@@ -178,10 +184,10 @@ for fi, (nm, idx) in enumerate(faces):
         else:
             _edge[e] = fi
 FACET = [_find(i) for i in range(len(faces))]
-# LIMB BANDS: an arm / a leg gets one colour per 40 px height band all round (the sheet's patches
-# wrap the limb; per-facet picks gave stripes). Front faces still show T's render.
+# LIMB BANDS: an arm / a leg gets one colour per 40 px height band all round, front included
+# (the sheet's patches wrap the limb; projected limb fronts smeared at the edges: T "Fix textures").
 for fi, (nm, idx) in enumerate(faces):
-    if nm.startswith(("arm", "leg")) and float(NRM[fi] @ np.array([0.0, -1.0, 0.0])) < FRONT_MIN:
+    if nm.startswith(("arm", "leg")):
         FACET[fi] = ("band", nm, int(V[idx][:, 2].mean() * U // 40))
 _members = {}
 for fi, r in enumerate(FACET): _members.setdefault(r, []).append(fi)
@@ -206,20 +212,22 @@ def facet_colour(fi):
 # below (her right foot skin, her left foot purple, toes on the front); the buckle = the skull.
 SOCK_Z = (H - 805.0) / U         # sock top (under the knee), Forma z
 FOOT_Z = (H - 966.0) / U         # foot top
+SOCK_TOL, FOOT_TOL = 0.15, 0.08  # the caps tilt with the leg (a face of the sock / foot tops out under these)
 PAINT = {"foot_l": ("decal", SKIN_C, toes_decal(tuple(int(c) for c in SKIN_C))),
          "foot_r": ("decal", PURP_C, toes_decal(tuple(int(c) for c in PURP_C))),
          "buckle": ("decal", np.array([34.0, 30.0, 40.0]), skull_decal())}
 FRONT = np.array([0.0, -1.0, 0.0])
 def paint_of(nm, idx, n):
     """-> (kind, colour, decal key) or None (= T's pictures: front projection / snapped colour)"""
-    cz = V[idx][:, 2].mean()
+    zt = V[idx][:, 2].max()        # by the face's TOP: a face that reaches above a cap is not under it
     if nm == "hair": return ("flat", HAIR_C, None)
     if nm == "buckle": return ("decal", PAINT["buckle"][1], "buckle")
     if nm.startswith("leg"):
-        if cz < FOOT_Z:
+        if zt < FOOT_Z + FOOT_TOL:
             key = "foot_" + nm[-1]
             return ("decal" if float(n @ FRONT) > 0.7 else "flat", PAINT[key][1], key)
-        if cz < SOCK_Z: return ("flat", PURP_C, None)
+        if zt < SOCK_Z + SOCK_TOL: return ("flat", PURP_C, None)
+    if nm.startswith(("leg", "arm")): return ("band", None, None)
     return None
 # decal frame = the front faces of the whole decal region (a merged face is split in triangles)
 _dbox = {}
@@ -227,7 +235,7 @@ for _nm, _idx in faces:
     _P = V[_idx]; _c = _P.mean(0)
     _n = np.cross(_P[1] - _P[0], _P[2] - _P[0]); _n /= (np.linalg.norm(_n) + 1e-9)
     if float(_n @ FRONT) <= 0.7: continue
-    _k = "buckle" if _nm == "buckle" else ("foot_" + _nm[-1] if _nm.startswith("leg") and _c[2] < FOOT_Z else None)
+    _k = "buckle" if _nm == "buckle" else ("foot_" + _nm[-1] if _nm.startswith("leg") and _P[:, 2].max() < FOOT_Z + FOOT_TOL else None)
     if _k is None: continue
     b = _dbox.get(_k, [1e9, -1e9, 1e9, -1e9])
     _dbox[_k] = [min(b[0], _P[:, 0].min()), max(b[1], _P[:, 0].max()), min(b[2], _P[:, 2].min()), max(b[3], _P[:, 2].max())]
@@ -281,6 +289,10 @@ for _fi, (nm, idx) in enumerate(faces):
         n += np.array([(c[1] - d[1]) * (c[2] + d[2]), (c[2] - d[2]) * (c[0] + d[0]), (c[0] - d[0]) * (c[1] + d[1])])
     n /= (np.linalg.norm(n) + 1e-9)
     pt = paint_of(nm, idx, n)
+    if pt is not None and pt[0] == "band":
+        # LIMBS: one flat colour per height band all round, from T's render + Meshy views, snapped
+        col = facet_colour(_fi)
+        pt = ("flat", snap(col, nm) if col is not None else SKIN_C, None)
     if pt is not None:
         vns.append(n); corner = []
         key = pt[2]

@@ -1157,3 +1157,11 @@ T (2026-12-09): "This model is all fucked up but it's really close", then "No it
 - PAINT (`obj_project.py`): front faces (within 60 deg, `FRONT_MIN` 0.5) = T's render (outline fringe trimmed 2 px). Every other face = one flat palette colour (hair, skin, purple, black) from its best view, shaded by its normal. FACETS: triangles that lie flat together share one colour (the union split surfaces into slivers: per-triangle colours gave spikes). LIMB BANDS: arms / legs take one colour per 40 px height band all round (no stripes). Hair = flat hair everywhere; legs = sock purple from under the knee, bare feet with toes.
 - Tests: all 10 suites pass (skate 279 / 279). Frames checked: 8 angles on magenta (no see-through), a demo-lap frame.
 
+## Skate: the rider's textures fixed (2026-12-09)
+T (2026-12-09): "Fix textures".
+- LIMBS: arms + legs are now flat colour all round (front included), one colour per 40 px height band from T's render + Meshy views, snapped to the palette and shaded per face. The projected limb fronts smeared at their edges.
+- SOCK + FOOT EDGES: a face is sock / foot by its TOP (highest vertex), not its centre: the sock top and the ankle are straight lines (the centre rule gave a saw-tooth).
+- GREY POCKETS: the cut-out kept small pockets of the render's grey background (under the chin). `obj_project.py` drops low-saturation grey (value 66-104) from the front picture before the bleed; T's cut-out file is unchanged.
+- IMPORT: `rider_tex.png.import` `detect_3d/compress_to=0`: Godot can no longer switch the atlas to lossy VRAM compression when it sees it on a 3D material.
+- Tests: all 10 suites pass (skate 279 / 279). Frames checked: 8 angles on magenta, a close-up of the face, a demo-lap frame.
+

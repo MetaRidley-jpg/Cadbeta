@@ -132,3 +132,4 @@ T picked "Fix design details" for Cadavire's sheet (`art/ref/t_cadavire_sheet.jp
 
 ### Condensed to 7 solids (2026-12-09)
 T: "you made holes in the model clearly review basic skills and condense". Primitives are now local (`_name`) and unioned into `GROUPS` (hair, head, body, arms, legs) + `buckle`: closed shells, 2,508 tris. `obj_project.py` paints by solid + height (`paint_of`, `SOCK_Z`, `FOOT_Z`), groups flat triangles into FACETS and limbs into 40 px BANDS for one colour each. Check holes with an 8-angle turnaround on a magenta background.
+- Textures (T: "Fix textures", 2026-12-09): T's render is projected only on the head + body fronts. Arms + legs = flat banded colour all round; sock / foot by the face's TOP vertex; grey background pockets dropped from the front picture; the atlas import never goes lossy (`detect_3d/compress_to=0`).
