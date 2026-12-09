@@ -568,6 +568,9 @@ func _demo_inputs(dt: float) -> Vector3:
 			print("DBG lap t %.0f idx %d pos %s v %.1f %s%s" % [_demo_t, _cst.get("i", 0), clp.snapped(Vector3.ONE * 0.1), board.speed(), "G" if board.grounded else "A", " GRIND" if board.grinding else ""])
 		if not board.grounded:
 			return Vector3(0, 1.0 if board.set_arc and board.air_time > 0.15 and absf(board.air_spin) < TAU - 0.1 and board.velocity.y > -6.0 * sk else 0.0, 0)   # spin on LAUNCH airs only: a free air spin bends the line (off the high road)
+		var cdr := SkateCircuit.drift_input(board, clp, cturn)   # DRIFT-MATCHED TURNS: every turn in a drift
+		if not is_nan(cdr.x):
+			return Vector3(cdr.x, cdr.y, 0.0)
 		var lips: Array = layout.kickers.map(func(k): return {"lip": k.lip, "dir": k.dir, "l": SkateTrack.KICK_L})
 		var lgi := SkateCircuit.at("THE LEDGE")
 		lips.append({"lip": SkateCircuit.pos(lgi), "dir": SkateCircuit.dir(lgi), "l": 2.0})
@@ -749,7 +752,7 @@ func _camera(dt: float) -> void:
 	if board.vert_air:                              # vert: pull back and up, see the whole air
 		target += (Vector3.UP * 1.5 - d * 1.5) * sk
 	var air := not board.grounded and not board.grinding and not board.rail_hop and board.bail_t <= 0.0   # a hop: chase
-	var t_hit := time_to_ground(ground_below(board), board.velocity.y) if air else 0.0
+	var t_hit := (board.line_left() if board.on_line else time_to_ground(ground_below(board), board.velocity.y)) if air else 0.0
 	cam_mode = cam_air_mode(air and not board.vert_air, board.set_arc, board.air_time, t_hit)
 	_pull = move_toward(_pull, 1.0 if cam_mode == "pull" else 0.0, dt / (MODE_IN if cam_mode == "pull" else MODE_OUT))
 	_high = move_toward(_high, 1.0 if cam_mode == "high" else 0.0, dt / (MODE_IN if cam_mode == "high" else MODE_OUT))

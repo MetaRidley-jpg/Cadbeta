@@ -12,7 +12,7 @@ extends RefCounted
 ## Pure logic: the scene draws bits + the sign; tests check it headless.
 
 const TURN_R := 27.0            # a turn tighter than this radius (m) is HARD (every bean curve is 31 m+)
-const TURN_MIN_DEG := 45.0      # ... and turns at least this much in total
+const TURN_MIN_DEG := 135.0     # ... and turns at least this much in total (T 2026-12-09 drift turns: a 90 at the DRIFT radius is read by the drift, not signed; was 45)
 const SIGN_LEAD := 0.9          # the sign shows this long (s at the current speed) before the turn ...
 const SIGN_MIN_D := 6.0         # ... but not inside the last few metres (you are in it)
 const SIGN_SIDE := 12.0         # the rider must be within this of the line into the turn (m)

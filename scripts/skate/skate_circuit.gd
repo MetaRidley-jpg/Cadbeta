@@ -48,6 +48,13 @@ const DROP_VY := 14.0                   # THE DROP: a pop at the ledge = a set a
 const DROP_H := [26.0, 30.0]            # ... and along (m/s, clamped): lands on the straight below at any speed
 const START_PAST := 12.0                # START sits this far past the dome top, on the way down: the ledge pop ~5 s after the go
 const PLAN_STEP := 1.0                  # point spacing (m)
+## DRIFT-MATCHED TURNS (T 2026-12-09: "make turns match drift closer even if it adjusts road"): every
+## TURN piece (the 90s, THE HAIRPIN) has the radius a drift holds at cruise with the stick CENTRED:
+## AUTO_CRUISE x sqrt K / DRIFT_RATE = 31.2 / 1.3 = 24 m, less ~1 m for the drift's own drag over a 90.
+## So a drift with no stick follows the road; stick in = tighter (to 14 m), out = wider (to 100 m).
+## A 90 takes ~1.2 s (DRIFT BOOST, tier 1); THE HAIRPIN ~2.3 s (MAX DRIFT BOOST, tier 2).
+const DRIFT_R := 23.0
+const BASE_RUN := 61.0                  # the leg north to THE BASE: keeps THE CLIMB at z -346 (on the cube's face)
 
 ## The turtle. s = straight (m), a = arc radius + deg (+ = right), to_x / to_z = straight until the
 ## coordinate is reached, y = height at the END of the piece (smoothstep), mark = a named spot here.
@@ -55,38 +62,39 @@ const PLAN := [
 	{"mark": "THE DROP"},
 	{"s": DROP_RUN},
 	{"mark": "THE BLOCKS"},
-	{"a": 30.0, "deg": -90.0},
+	{"a": DRIFT_R, "deg": -90.0},
 	{"s": 10.0},
-	{"a": 30.0, "deg": -90.0},
+	{"a": DRIFT_R, "deg": -90.0},
 	{"s": 10.0},
-	{"a": 30.0, "deg": 90.0},
+	{"a": DRIFT_R, "deg": 90.0},
 	{"s": 10.0},
-	{"a": 30.0, "deg": -90.0},
+	{"a": DRIFT_R, "deg": -90.0},
 	{"mark": "THE KICK"},
 	{"s": 40.0},
 	{"mark": "THE RISE"},
 	{"s": RISE_L, "y": RISE_H},
 	{"s": RISE_L, "y": 0.0},
 	{"to_z": -217.0},
-	{"a": 45.0, "deg": -90.0},
+	{"a": DRIFT_R, "deg": -90.0},
 	{"mark": "THE TRENCH"},
 	{"s": TRENCH_IN, "y": TRENCH_Y},
 	{"s": TRENCH_FLAT},
 	{"s": TRENCH_IN, "y": 0.0, "wig": 20.0},         # R1-R6 rebuild: the way out WIGGLES (R 50)
 	{"to_x": -190.0},
-	{"a": 45.0, "deg": 90.0},
+	{"a": DRIFT_R, "deg": 90.0},
+	{"s": BASE_RUN},                                # (the drift-radius turns moved THE CLIMB off the cube: this puts it back)
 	{"mark": "THE BASE"},                           # the old START (the gate moved to the dome: R3)
-	{"a": 40.0, "deg": 90.0},
+	{"a": DRIFT_R, "deg": 90.0},
 	{"mark": "THE CLIMB"},
 	{"s": CLIMB_L, "y": ROOF_H, "wig": 16.0},       # the climb WIGGLES up the cube's face (R 157)
-	{"to_x": 25.0},                             # 40 m+ of LEVEL roof before THE ROOF crosses it (a rising climb = a step)
-	{"a": 30.0, "deg": -90.0},
+	{"to_x": 3.0 + DRIFT_R},                    # (the plan closes over the start: x = this + R - 2 R = 3) 40 m+ of LEVEL roof before THE ROOF crosses it (a rising climb = a step)
+	{"a": DRIFT_R, "deg": -90.0},
 	{"mark": "THE PLAZA"},
 	{"s": PLAZA_L},
 	{"mark": "THE RUNWAY"},
 	{"s": RUNWAY_L},
 	{"mark": "THE HAIRPIN"},
-	{"a": 26.0, "deg": -180.0},
+	{"a": DRIFT_R, "deg": -180.0},
 	{"mark": "THE ROOF"},
 	{"to_z": -332.0},
 	{"mark": "THE SADDLE"},
@@ -122,6 +130,12 @@ const C_KICK_H := [20.0, 24.0]          # ... along (m/s, clamped): ~18 m up, ~7
 										# free pop flew 5.4 s, 40 m up, and a held spin bent it 29 m off the road). No ROLL CAP
 										# here: a capped no-pop roll-off clipped a climb and was knocked 48 m off.
 const KICK_RUNOUT := 120.0
+## SCRIPTED RAMP LINES (T 2026-12-09, SkateBoard.LINE_*): every RAMP on the circuit (both kickers, THE
+## LEDGE) puts the board on an authored line to a SET landing spot on the road centre (+ the take-off's
+## side offset). [pop land m, pop h m, roll land m, roll h m]: land = metres of road past the lip (the
+## ledge: past THE DROP), h = the apex over the higher end. A pop = the high line, a roll-off = the low.
+const KICK_LINE := [85.0, 16.0, 45.0, 5.0]
+const DROP_LINE := [90.0, 6.0, 60.0, 1.0]
 const RAILS := [["PLAZA RAIL L", "THE PLAZA", 6.0, 74.0, -14.0], ["PLAZA RAIL R", "THE PLAZA", 6.0, 74.0, 14.0],
 		["CLIMB RAIL", "THE CLIMB", 4.0, 170.0, 5.5], ["TRENCH RAIL", "THE TRENCH", 80.0, 170.0, -5.5],
 		["DOME RAIL", "THE SADDLE", 100.0, 255.0, -5.5]]   # name, mark, from, to, side (DOME RAIL: over the top)
@@ -146,16 +160,35 @@ const HOOPS := [[["THE SADDLE", 22.0, 3.0], ["THE SADDLE", 45.0, -3.0], ["THE SA
 const HOOP_R := 3.5                     # ring radius (m); its centre sits HOOP_Y over the road
 const HOOP_Y := 3.3
 const ARROW_R := 60.0                   # R6: chevron boards on every bend this tight or tighter (THE HAIRPIN has its own)
-const AIR_RUN := 85.0                   # a launch air covers this much road after its lip (for the R1 count)
+## THE BORE (T 2026-12-09: "make and underground section"): the road dives UNDER the dome's east flank.
+## The land stays ON TOP (a lid at its natural height, 13-30 m over the road), a tunnel inside (walls + a
+## ceiling BORE_H up), a portal face at each end. It holds THE TRENCH's drift turn and a speed pad: a
+## drift in the dark. It starts past THE RISE's crest-air landing (a capped crest air peaks ~11 m: never
+## into the portal) and ends before THE TRENCH's pipe walls (their wall airs need the sky).
+const BORE := ["THE RISE", 245.0, "THE TRENCH", 60.0]   # mark, m, mark, m (in: 20 m past the furthest capped crest-air landing)
+const BORE_H := 9.0
+## BARRICADES (T 2026-12-09: "make wall barricades in open sections"): a BAR_H wall on each road edge
+## where no cut bank stands beside the road (there the bank IS the wall), never where another road meets
+## this one at grade (THE ROOF over THE CLIMB's top), and not in THE TUBE / THE BORE / the pipe walls.
+const BAR_H := 2.0
+const BAR_T := 1.0
+const BAR_STEP := 4                     # plan points (m) per wall block
+const BAR_BANK := 3.0                   # the natural land this high (m) over the road, 3 m past its edge = a bank
+## DETAIL (T 2026-12-09: "add more detail to map"): lamps on the barricades, section gantries, a scatter
+## of monoliths on the land away from the roads, light strips + lamps + ribs inside THE TUBE and THE BORE.
+const LAMP_EVERY := 6                   # a lamp post every N barricade blocks (24 m), sides alternate
+const PROP_N := 240                     # monoliths on the land ...
+const PROP_CLEAR := 24.0                # ... at least this far (m) from any road point
 ## Spawn spots: [mark, metres past it, speed]. Never inside a ramp.
 const C_SPOTS := [["START", 0.0, 0.0], ["THE PLAZA", -20.0, 22.0], ["THE BLOCKS", -10.0, 22.0], ["THE HAIRPIN", -30.0, 22.0],
 		["THE CLIMB", 0.0, 24.0], ["THE TRENCH", 20.0, 26.0], ["THE SADDLE", 0.0, 26.0], ["THE RISE", 0.0, 24.0]]
 ## Bit arcs (SkateCourse): [mark, metres past it, side].
 const C_ARCS := [["THE ROOF", 60.0, 1.0], ["THE RISE", 200.0, -1.0], ["THE TRENCH", 240.0, 1.0], ["THE DOME", 50.0, -1.0], ["THE DROP", 110.0, 1.0]]
-const C_SECTIONS := ["THE BLOCKS", "THE RISE", "THE TRENCH", "THE CLIMB", "THE PLAZA", "THE HAIRPIN", "THE DOME"]
+const C_SECTIONS := ["THE BLOCKS", "THE RISE", "THE BORE", "THE TRENCH", "THE CLIMB", "THE PLAZA", "THE HAIRPIN", "THE DOME"]
 
 static var _plan_cache := {}
 static var _land_cache := {}
+static var _bar_cache := []
 
 ## The plan as {pts (1 m), marks {name: index}}.
 static func plan() -> Dictionary:
@@ -163,6 +196,7 @@ static func plan() -> Dictionary:
 		return _plan_cache
 	var pts := PackedVector3Array()
 	var marks := {}
+	var turns := []                                # [i0, i1, side (+1 right), radius] of every "a" piece
 	var p := Vector3(3.0, ROAD_Y, -7.0)             # under THE LEDGE (the plan closes there: a test checks it)
 	var h := Vector3.BACK                          # heading south, away from the dome
 	pts.append(p)
@@ -195,6 +229,7 @@ static func plan() -> Dictionary:
 				pts.append(p)
 		elif c.has("a"):
 			var sgn := signf(c.deg)
+			turns.append([pts.size() - 1, pts.size() - 1 + n, sgn, c.a])
 			var right := h.cross(Vector3.UP)
 			var ctr: Vector3 = p + right * sgn * c.a
 			var d_ang := -sgn * deg_to_rad(absf(c.deg)) / n
@@ -210,8 +245,9 @@ static func plan() -> Dictionary:
 				p += h * step
 				p.y = lerpf(y0, y1, smoothstep(0.0, 1.0, float(i + 1) / n))
 				pts.append(p)
-	marks["START"] = marks["THE DOME"] + int(START_PAST / PLAN_STEP)   # R3: the gate just over the dome top (on the flat top a
-	_plan_cache = {"pts": pts, "marks": marks}                         # board at rest drifted back and turned round)
+	marks["START"] = marks["THE DOME"] + int(START_PAST / PLAN_STEP)
+	marks["THE BORE"] = marks[BORE[0]] + int(BORE[1] / PLAN_STEP)   # R3: the gate just over the dome top (on the flat top a
+	_plan_cache = {"pts": pts, "marks": marks, "turns": turns}                         # board at rest drifted back and turned round)
 	return _plan_cache
 
 ## The plan index `m` metres past a mark (negative = before it).
@@ -392,8 +428,12 @@ func _build_circuit(with_bg: bool) -> Dictionary:
 		layout.kickers.append({"lip": kfoot + d * KICK_L + Vector3.UP * KICK_H, "foot": kfoot, "dir": d})
 		var kc := kfoot + d * (KICK_L + 1.0)
 		var kext := (d * 8.0).abs() + (d.cross(Vector3.UP) * (1.5 * K + 1.0)).abs()
+		var klip := kfoot + d * KICK_L + Vector3.UP * KICK_H
 		layout.launchers.append({"aabb": AABB(Vector3(kc.x - kext.x, kc.y - 0.5, kc.z - kext.z), Vector3(kext.x * 2.0, KICK_H + 5.0, kext.z * 2.0)),
-				"dir": d, "vy": C_KICK_VY, "vy_max": C_KICK_VY, "h_min": C_KICK_H[0], "h_max": C_KICK_H[1]})
+				"dir": d, "vy": C_KICK_VY, "vy_max": C_KICK_VY, "h_min": C_KICK_H[0], "h_max": C_KICK_H[1],
+				"line": {"pop": [pos(at(kp[0], kp[1] + KICK_L + KICK_LINE[0])), KICK_LINE[1]],
+						"roll": [pos(at(kp[0], kp[1] + KICK_L + KICK_LINE[2])), KICK_LINE[3]],
+						"dir": d, "centre": klip, "side_max": 1.5 * K}})
 	var steel := SkatePark._flat(Color(0.98, 0.84, 0.3))
 	for rr in RAILS:
 		var rp: Array = []
@@ -406,7 +446,9 @@ func _build_circuit(with_bg: bool) -> Dictionary:
 	var lc := pos(li) - ld * 6.0
 	var lext := (ld * 7.0).abs() + (ld.cross(Vector3.UP) * (ROAD_W * 0.5 + 1.0)).abs()
 	layout.launchers.append({"aabb": AABB(Vector3(lc.x - lext.x, lc.y - 0.5, lc.z - lext.z), Vector3(lext.x * 2.0, 5.0, lext.z * 2.0)),
-			"dir": ld, "vy": DROP_VY, "h_min": DROP_H[0], "h_max": DROP_H[1]})
+			"dir": ld, "vy": DROP_VY, "h_min": DROP_H[0], "h_max": DROP_H[1],
+			"line": {"pop": [pos(at("THE DROP", DROP_LINE[0])), DROP_LINE[1]], "roll": [pos(at("THE DROP", DROP_LINE[2])), DROP_LINE[3]],
+					"dir": dir(at("THE DROP", DROP_LINE[0])), "centre": pos(li), "side_max": ROAD_W * 0.5 - 2.0}})
 	_ledge_lip(pos(li), ld)
 	# THE TRENCH: a quarter-pipe on each edge of its flat floor: ride up = a wall air, it comes back in
 	var w0 := at(TRENCH_WALL[0], TRENCH_WALL[1])
@@ -441,6 +483,12 @@ func _build_circuit(with_bg: bool) -> Dictionary:
 			_pad_strip(pi0, pi1, pd[3])
 	# R4 THE TUBE
 	_tube(pts, at(TUBE[0], TUBE[1]), at(TUBE[0], TUBE[2]))
+	if with_bg:
+		_interior(at(TUBE[0], TUBE[1]), at(TUBE[0], TUBE[2]), TUBE_H)
+	# THE BORE: the tunnel, its lid (the land on top) and portals
+	_bore(with_bg)
+	# BARRICADES on the open road edges
+	layout["barricades"] = _barricade_build(with_bg)
 	# HOOP chains (in order = a LINK; the whole chain = a burst)
 	layout["hoops"] = []
 	var ring := _stripes(Color(0.3, 0.95, 1.0), Color(1.0, 0.3, 0.75), 0.5)
@@ -487,6 +535,8 @@ func _build_circuit(with_bg: bool) -> Dictionary:
 		add_child(pb)
 	_gate(pos(at("START", 2.0)), dir(at("START", 2.0)))
 	if with_bg:
+		_signs()
+		_props()
 		_background()
 		for b in bg:                                 # SkateTrack's cubes ring the origin: move them round
 			var nd: Node3D = b.node                  # this map's centre, further out and up (over the land)
@@ -656,6 +706,378 @@ func _tube(pts: PackedVector3Array, i0: int, i1: int) -> void:
 	r.material = roof
 	add_child(r)
 
+## THE BORE's plan indices (x = in, y = out).
+static func bore_span() -> Vector2i:
+	return Vector2i(at(BORE[0], BORE[1]), at(BORE[2], BORE[3]))
+
+## Plan index i is in a stretch with its own walls (THE BORE, THE TUBE, the pipe walls): no barricade.
+static func walled(i: int) -> bool:
+	var b := bore_span()
+	if i >= b.x - 2 and i <= b.y + 2:
+		return true
+	if i >= at(TUBE[0], TUBE[1]) - 2 and i <= at(TUBE[0], TUBE[2]) + 2:
+		return true
+	return i >= at(TRENCH_WALL[0], TRENCH_WALL[1]) and i <= at(TRENCH_WALL[0], TRENCH_WALL[2])
+
+## BARRICADE blocks (static: the build + tests): {"pos" (the block's foot centre), "fwd" (along, unit,
+## with the slope), "right", "len", "side", "i"}.
+static func barricades() -> Array:
+	if not _bar_cache.is_empty():
+		return _bar_cache
+	var pts: PackedVector3Array = plan().pts
+	var grid := {}                                    # plan points by 8 m cell: the at-grade meeting test
+	for k in pts.size():
+		var key := Vector2i(floori(pts[k].x / 8.0), floori(pts[k].z / 8.0))
+		if not grid.has(key):
+			grid[key] = []
+		grid[key].append(k)
+	var plaza0 := at("THE PLAZA", -4.0)
+	var plaza1 := at("THE PLAZA", PLAZA_L + 4.0)
+	var out := []
+	var i := 0
+	while i + BAR_STEP < pts.size():
+		var j := i + BAR_STEP
+		if walled(i) or walled(j):
+			i = j
+			continue
+		var a := pts[i]
+		var b := pts[j]
+		var fwd := (b - a).normalized()
+		var right := Vector3(fwd.x, 0, fwd.z).normalized().cross(Vector3.UP).normalized()
+		var hw := PLAZA_W * 0.5 if (i >= plaza0 and j <= plaza1) else ROAD_W * 0.5
+		for sd in [-1.0, 1.0]:
+			var e: Vector3 = (a + b) * 0.5 + right * sd * (hw + BAR_T * 0.5)
+			var q: Vector3 = e + right * sd * 3.0
+			if land_h(q.x, q.z) > e.y + BAR_BANK:
+				continue                              # a cut bank stands here: it is the wall
+			var meets := false
+			var key := Vector2i(floori(e.x / 8.0), floori(e.z / 8.0))
+			for gx in range(-2, 3):
+				for gz in range(-2, 3):
+					for k in grid.get(key + Vector2i(gx, gz), []):
+						if absi(k - i) > 40 and absf(pts[k].y - e.y) < 6.0 and Vector2(pts[k].x - e.x, pts[k].z - e.z).length() < ROAD_W * 0.5 + 3.0:
+							meets = true
+			if meets:
+				continue                              # another road meets this one at grade
+			out.append({"pos": e, "fwd": fwd, "right": right, "len": a.distance_to(b) + 0.6, "side": sd, "i": i})
+		i = j
+	_bar_cache = out
+	return out
+
+## The barricades in the scene: one collision shape (closed boxes) + one MultiMesh, + lamp posts (with_bg).
+func _barricade_build(draw: bool) -> Array:
+	var bars := barricades()
+	var faces := PackedVector3Array()
+	var xfs: Array[Transform3D] = []
+	for bb in bars:
+		var bs := Basis(bb.right * BAR_T, Vector3.UP * (BAR_H + 0.5), bb.fwd * bb.len)
+		var xf := Transform3D(bs, bb.pos + Vector3.UP * (BAR_H - 0.5) * 0.5)   # 0.5 m under the road: no gap
+		xfs.append(xf)
+		faces.append_array(_box_faces(xf))
+	_static_faces("Barricades", faces)
+	if draw:
+		_multi(xfs, BoxMesh.new(), _stripes(Color(0.98, 0.82, 0.22), Color(0.14, 0.14, 0.2), 0.5))
+		var posts: Array[Transform3D] = []
+		var heads: Array[Transform3D] = []
+		var n := 0
+		for bb in bars:
+			n += 1
+			if n % LAMP_EVERY != 0 or int(bb.side) != (1 if (n / LAMP_EVERY) % 2 == 0 else -1):
+				continue
+			var base: Vector3 = bb.pos + bb.right * bb.side * 0.2
+			posts.append(Transform3D(Basis.IDENTITY.scaled(Vector3(0.35, 8.0, 0.35)), base + Vector3.UP * 4.0))
+			heads.append(Transform3D(Basis(bb.right, Vector3.UP, bb.right.cross(Vector3.UP)).scaled(Vector3(2.4, 0.45, 0.9)), base - bb.right * bb.side * 0.9 + Vector3.UP * 8.0))
+		_multi(posts, BoxMesh.new(), SkatePark._flat(Color(0.2, 0.2, 0.28)))
+		_multi(heads, BoxMesh.new(), _glow(Color(1.0, 0.93, 0.62)))
+	return bars
+
+## THE BORE: walls + a ceiling (collision), the lid (the land on top, collision), 2 portal faces, its
+## inside dressed (with_bg).
+func _bore(draw: bool) -> void:
+	var b := bore_span()
+	var faces := PackedVector3Array()
+	var walls: Array[Transform3D] = []
+	var i := b.x
+	while i < b.y:
+		var j := mini(i + BAR_STEP, b.y)
+		var a := pos(i)
+		var c := pos(j)
+		var fwd := (c - a).normalized()
+		var right := Vector3(fwd.x, 0, fwd.z).normalized().cross(Vector3.UP).normalized()
+		var mid := (a + c) * 0.5
+		var ln := a.distance_to(c) + 2.4                # overlap: no wedge gaps on the outside of the R 23 turn
+		for sd in [-1.0, 1.0]:
+			walls.append(Transform3D(Basis(right * 1.0, Vector3.UP * (BORE_H + 1.0), fwd * ln), mid + right * sd * (ROAD_W * 0.5 + 0.5) + Vector3.UP * (BORE_H - 1.0) * 0.5))
+		walls.append(Transform3D(Basis(right * (ROAD_W + 3.0), Vector3.UP * 1.0, fwd * ln), mid + Vector3.UP * (BORE_H + 0.5)))
+		i = j
+	for xf in walls:
+		faces.append_array(_box_faces(xf))
+	# the portals: a face over the mouth (to the land's top) + a block each side of it
+	var portal: Array[Transform3D] = []
+	for e in [[b.x, -1.0], [b.y, 1.0]]:
+		var pp := pos(e[0])
+		var d: Vector3 = dir(e[0]) * e[1]               # pointing OUT of the bore
+		var rt := d.cross(Vector3.UP).normalized()
+		var top := land_h(pp.x, pp.z) + 0.5
+		var w := ROAD_W
+		while w < 140.0 and land_at(pp.x + rt.x * w * 0.5, pp.z + rt.z * w * 0.5) < land_h(pp.x + rt.x * w * 0.5, pp.z + rt.z * w * 0.5) - 0.5:
+			w += 4.0                                    # as wide as the cut is at the portal
+		var inside := pp - d * 1.5
+		portal.append(Transform3D(Basis(rt * (w + 6.0), Vector3.UP * (top - pp.y - BORE_H), d * 3.0), inside + Vector3.UP * (BORE_H + (top - pp.y - BORE_H) * 0.5)))
+		for sd in [-1.0, 1.0]:
+			var sw := (w + 6.0 - ROAD_W - 2.0) * 0.5
+			portal.append(Transform3D(Basis(rt * sw, Vector3.UP * (BORE_H + 1.0), d * 3.0), inside + rt * sd * (ROAD_W * 0.5 + 1.0 + sw * 0.5) + Vector3.UP * (BORE_H - 1.0) * 0.5))
+	for xf in portal:
+		faces.append_array(_box_faces(xf))
+	_static_faces("Bore", faces)
+	var lid := bore_lid()
+	_static_faces("BoreLid", lid)
+	if draw:
+		_multi(walls, BoxMesh.new(), _tiles(Color(0.2, 0.19, 0.28), Color(0.16, 0.15, 0.23), Color(0.09, 0.09, 0.13), 0.125))
+		_multi(portal, BoxMesh.new(), _stripes(Color(0.98, 0.82, 0.22), Color(0.14, 0.14, 0.2), 0.25))
+		_lid_mesh(lid)
+		_interior(b.x, b.y, BORE_H)
+		var lbl := _label("THE BORE", 36)
+		var pp0 := pos(b.x)
+		var d0 := dir(b.x)
+		add_child(lbl)
+		lbl.global_position = pp0 + Vector3.UP * (BORE_H + 3.0) - d0 * 3.2
+		lbl.look_at(lbl.global_position + d0, Vector3.UP)
+
+## THE BORE's lid: the natural land over the bore's cut (triangles, world): every 2 m cell whose
+## carved height is under the natural one and whose nearest road point is INSIDE the bore.
+static func bore_lid() -> PackedVector3Array:
+	var ld := land()
+	var h: PackedFloat32Array = ld.h
+	var nat: PackedFloat32Array = ld.nat
+	var b := bore_span()
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for k in range(b.x, b.y + 1, 2):
+		var q := pos(k)
+		lo = lo.min(Vector2(q.x, q.z))
+		hi = hi.max(Vector2(q.x, q.z))
+	var i0 := clampi(int((lo.x - 70.0 - LAND_X0) / LAND_CELL), 0, LAND_NX - 1)
+	var i1 := clampi(int((hi.x + 70.0 - LAND_X0) / LAND_CELL), 0, LAND_NX - 1)
+	var j0 := clampi(int((lo.y - 70.0 - LAND_Z0) / LAND_CELL), 0, LAND_NZ - 1)
+	var j1 := clampi(int((hi.y + 70.0 - LAND_Z0) / LAND_CELL), 0, LAND_NZ - 1)
+	var all: PackedVector3Array = plan().pts
+	var nx := i1 - i0 + 1
+	var mask := PackedByteArray()
+	mask.resize(nx * (j1 - j0 + 1))
+	var ly := PackedFloat32Array()                    # the lid height: the land, or a BERM over the tunnel where
+	ly.resize(nx * (j1 - j0 + 1))                     # the land is thin (the outside of the turn: 7.5 m of cover)
+	for j in range(j0, j1 + 1):
+		for i in range(i0, i1 + 1):
+			var c := j * LAND_NX + i
+			if nat[c] - h[c] < 0.5:
+				continue
+			var x := LAND_X0 + i * LAND_CELL
+			var z := LAND_Z0 + j * LAND_CELL
+			var best := -1
+			var bd := INF
+			for k in range(maxi(b.x - 60, 0), mini(b.y + 60, all.size() - 1), 2):
+				var dd := Vector2(all[k].x - x, all[k].z - z).length_squared()
+				if dd < bd:
+					bd = dd
+					best = k
+			if best > b.x + 1 and best < b.y - 1 and bd < 70.0 * 70.0:
+				mask[(j - j0) * nx + (i - i0)] = 1
+				var berm := all[best].y + BORE_H + 1.5 if bd < pow(ROAD_W * 0.5 + 4.0, 2.0) else -INF
+				ly[(j - j0) * nx + (i - i0)] = maxf(nat[c], berm)
+	var tri := PackedVector3Array()
+	for j in range(j0, j1):
+		for i in range(i0, i1):
+			var m := (j - j0) * nx + (i - i0)
+			if mask[m] == 0 or mask[m + 1] == 0 or mask[m + nx] == 0 or mask[m + nx + 1] == 0:
+				continue
+			var v00 := Vector3(LAND_X0 + i * LAND_CELL, ly[m], LAND_Z0 + j * LAND_CELL)
+			var v10 := Vector3(v00.x + LAND_CELL, ly[m + 1], v00.z)
+			var v01 := Vector3(v00.x, ly[m + nx], v00.z + LAND_CELL)
+			var v11 := Vector3(v00.x + LAND_CELL, ly[m + nx + 1], v00.z + LAND_CELL)
+			tri.append_array([v00, v10, v01, v10, v11, v01])
+	return tri
+
+## The lid drawn with the land's look (its colours + the banded land shader).
+func _lid_mesh(tri: PackedVector3Array) -> void:
+	if tri.is_empty():
+		return
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	for t in range(0, tri.size(), 3):
+		var nn := (tri[t + 2] - tri[t]).cross(tri[t + 1] - tri[t]).normalized()
+		if nn.y < 0.0:
+			nn = -nn
+		for k in 3:
+			norms.append(nn)
+			cols.append(Color(0.88, 0.52, 0.38) if land_part(tri[t + k].x, tri[t + k].z) == 2 else Color(0.3, 0.32, 0.4))
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = tri
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_COLOR] = cols
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var sh := Shader.new()
+	sh.code = LAND_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	mesh.surface_set_material(0, mat)
+	var mi := MeshInstance3D.new()
+	mi.name = "BoreLidMesh"
+	mi.mesh = mesh
+	add_child(mi)
+
+## An enclosed stretch's inside (THE TUBE, THE BORE): a light strip on each wall, a lamp on the ceiling
+## every 8 m, a striped rib every 16 m. Look only.
+func _interior(i0: int, i1: int, h: float) -> void:
+	var strips: Array[Transform3D] = []
+	var lamps: Array[Transform3D] = []
+	var ribs: Array[Transform3D] = []
+	var i := i0
+	var k := 0
+	while i < i1:
+		var j := mini(i + BAR_STEP, i1)
+		var a := pos(i)
+		var c := pos(j)
+		var fwd := (c - a).normalized()
+		var right := Vector3(fwd.x, 0, fwd.z).normalized().cross(Vector3.UP).normalized()
+		var mid := (a + c) * 0.5
+		var ln := a.distance_to(c) + 0.2
+		for sd in [-1.0, 1.0]:
+			strips.append(Transform3D(Basis(right * 0.15, Vector3.UP * 0.45, fwd * ln), mid + right * sd * (ROAD_W * 0.5 - 0.05) + Vector3.UP * 2.6))
+		if k % 2 == 0:
+			lamps.append(Transform3D(Basis(right * 3.0, Vector3.UP * 0.3, fwd * 1.2), mid + Vector3.UP * (h - 0.2)))
+		if k % 4 == 0:
+			for sd in [-1.0, 1.0]:
+				ribs.append(Transform3D(Basis(right * 0.6, Vector3.UP * h, fwd * 0.9), mid + right * sd * (ROAD_W * 0.5 + 0.1) + Vector3.UP * h * 0.5))
+			ribs.append(Transform3D(Basis(right * ROAD_W, Vector3.UP * 0.8, fwd * 0.9), mid + Vector3.UP * (h - 0.4)))
+		k += 1
+		i = j
+	_multi(strips, BoxMesh.new(), _glow(Color(0.35, 0.9, 1.0)))
+	_multi(lamps, BoxMesh.new(), _glow(Color(1.0, 0.9, 0.6)))
+	_multi(ribs, BoxMesh.new(), _stripes(Color(0.95, 0.35, 0.6), Color(0.18, 0.14, 0.26), 0.5))
+
+## Section gantries: 2 posts + a beam + the name (pixel font), 30 m before each section (not inside a
+## walled stretch).
+func _signs() -> void:
+	var posts: Array[Transform3D] = []
+	for nm in C_SECTIONS:
+		var i := at(nm, -30.0)
+		if walled(i) or nm == "THE BORE":
+			continue
+		var p := pos(i)
+		var d := dir(i)
+		var rt := d.cross(Vector3.UP).normalized()
+		var hw := (PLAZA_W if nm == "THE PLAZA" else ROAD_W) * 0.5 + 2.0
+		for sd in [-1.0, 1.0]:
+			posts.append(Transform3D(Basis.IDENTITY.scaled(Vector3(0.8, 12.0, 0.8)), p + rt * sd * hw + Vector3.UP * 6.0))
+		posts.append(Transform3D(Basis(rt * (hw * 2.0 + 1.0), Vector3.UP * 3.2, rt.cross(Vector3.UP) * 0.6), p + Vector3.UP * 11.0))
+		var lbl := _label(nm, 27)
+		add_child(lbl)
+		lbl.global_position = p + Vector3.UP * 11.0 - d * 0.4
+		lbl.look_at(lbl.global_position + d, Vector3.UP)
+	_multi(posts, BoxMesh.new(), SkatePark._checker(Color(0.16, 0.16, 0.24), Color(0.98, 0.82, 0.22), 0.5))
+
+## Monoliths on the land (look only): tall slabs on the ground, low vents on the cube, short stacks on the
+## dome; never within PROP_CLEAR m of a road (an 8 m occupancy grid). Seeded: the same map every run.
+func _props() -> void:
+	var occ := {}
+	var r := int(ceilf(PROP_CLEAR / 8.0))
+	for q in (plan().pts as PackedVector3Array):
+		var key := Vector2i(floori(q.x / 8.0), floori(q.z / 8.0))
+		for gx in range(-r, r + 1):
+			for gz in range(-r, r + 1):
+				occ[key + Vector2i(gx, gz)] = true
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var tall: Array[Transform3D] = []
+	var vents: Array[Transform3D] = []
+	var stacks: Array[Transform3D] = []
+	var x1 := LAND_X0 + (LAND_NX - 1) * LAND_CELL
+	var z1 := LAND_Z0 + (LAND_NZ - 1) * LAND_CELL
+	var tries := 0
+	while tall.size() + vents.size() + stacks.size() < PROP_N and tries < PROP_N * 6:
+		tries += 1
+		var x := rng.randf_range(LAND_X0 + 10.0, x1 - 10.0)
+		var z := rng.randf_range(LAND_Z0 + 10.0, z1 - 10.0)
+		if occ.has(Vector2i(floori(x / 8.0), floori(z / 8.0))):
+			continue
+		var g := land_at(x, z)
+		var part := land_part(x, z)
+		var yaw := Basis(Vector3.UP, rng.randf() * TAU)
+		if part == 0:
+			var hh := rng.randf_range(5.0, 22.0)
+			tall.append(Transform3D(yaw.scaled(Vector3(rng.randf_range(3.0, 7.0), hh, rng.randf_range(3.0, 7.0))), Vector3(x, g + hh * 0.5 - 0.3, z)))
+		elif part == 1:
+			var vh := rng.randf_range(1.5, 4.0)
+			vents.append(Transform3D(yaw.scaled(Vector3(rng.randf_range(4.0, 9.0), vh, rng.randf_range(4.0, 9.0))), Vector3(x, g + vh * 0.5 - 0.3, z)))
+		else:
+			var sh := rng.randf_range(2.0, 6.0)
+			stacks.append(Transform3D(yaw.scaled(Vector3(rng.randf_range(2.0, 4.0), sh, rng.randf_range(2.0, 4.0))), Vector3(x, g + sh * 0.5 - 0.6, z)))
+	_multi(tall, BoxMesh.new(), _tiles(Color(0.42, 0.4, 0.58), Color(0.36, 0.34, 0.5), Color(0.95, 0.4, 0.55), 0.25))
+	_multi(vents, BoxMesh.new(), _stripes(Color(0.5, 0.54, 0.8), Color(0.3, 0.32, 0.5), 0.5))
+	_multi(stacks, BoxMesh.new(), _tiles(Color(0.98, 0.66, 0.45), Color(0.88, 0.56, 0.4), Color(0.55, 0.28, 0.25), 0.25))
+
+## A box's 12 triangles (world), from a transform over the unit box.
+static func _box_faces(xf: Transform3D) -> PackedVector3Array:
+	var c := []
+	for k in 8:
+		c.append(xf * Vector3(0.5 if k & 1 else -0.5, 0.5 if k & 2 else -0.5, 0.5 if k & 4 else -0.5))
+	var out := PackedVector3Array()
+	for q in [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]]:
+		out.append_array([c[q[0]], c[q[1]], c[q[2]], c[q[0]], c[q[2]], c[q[3]]])
+	return out
+
+## One static body with one concave shape (both faces collide).
+func _static_faces(nm: String, faces: PackedVector3Array) -> void:
+	if faces.is_empty():
+		return
+	var shape := ConcavePolygonShape3D.new()
+	shape.backface_collision = true
+	shape.set_faces(faces)
+	var body := StaticBody3D.new()
+	body.name = nm
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	body.add_child(cs)
+	add_child(body)
+
+## Many copies of one mesh in ONE draw call.
+func _multi(xfs: Array[Transform3D], mesh: Mesh, mat: Material) -> void:
+	if xfs.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = xfs.size()
+	for k in xfs.size():
+		mm.set_instance_transform(k, xfs[k])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	add_child(mmi)
+
+## A lit-looking (unshaded) flat colour: lamps, light strips.
+static func _glow(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = c
+	return m
+
+## A sign in the pixel font (nearest filter, whole-number size).
+static func _label(text: String, size: int) -> Label3D:
+	var l := Label3D.new()
+	l.text = text
+	l.font = DfPix.font()
+	l.font_size = size
+	l.pixel_size = 0.1
+	l.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	l.modulate = Color(1.0, 0.95, 0.7)
+	l.outline_size = 0
+	l.shaded = false
+	return l
+
 ## A speed pad's look: short tilted plates along the road (they follow its slope and bends).
 func _pad_strip(i0: int, i1: int, side: float) -> void:
 	var img := Image.create(1, 4, false, Image.FORMAT_RGB8)
@@ -724,9 +1146,41 @@ func _arrows() -> void:
 			q.mesh = qm
 			q.material_override = cmat if bd[2] < 0.0 else flip_mat
 			add_child(q)
-			var at_p: Vector3 = p - right * bd[2] * (ROAD_W * 0.5 + 2.5) + Vector3.UP * 1.6
+			var at_p: Vector3 = p - right * bd[2] * (ROAD_W * 0.5 + 2.5) + Vector3.UP * (BAR_H + 1.4)   # over the barricade
 			q.global_position = at_p
 			q.look_at(at_p + d, Vector3.UP)
+
+## The TURN pieces: [i0, i1, side (+1 = right), radius].
+static func turns() -> Array:
+	return plan().turns
+
+## DRIFT AUTOPILOT (demo + tests): in a TURN piece (seen a few m early), brake + the turn's side = a
+## drift; then `steer` (the line autopilot) trims the drift rate; let go past the turn's end = the
+## DRIFT BOOST. Returns Vector2(push, turn), or Vector2(NAN, 0) outside a turn.
+static func drift_input(b: SkateBoard, p: Vector3, steer: float) -> Vector2:
+	if not b.grounded or b.grinding:
+		return Vector2(NAN, 0.0)
+	var n: int = plan().pts.size()
+	var best := -1
+	var bd := INF
+	var bt: Array = []
+	for tn in turns():                              # the NEAREST road point (a turn +- 8 m): 10 m straights
+		for i in range(maxi(tn[0] - 8, 0), mini(tn[1] + 8, n - 1) + 1):   # between turns must read as straight
+			var q := pos(i)
+			if absf(q.y - p.y) > 3.0:
+				continue
+			var d := Vector2(q.x - p.x, q.z - p.z).length_squared()
+			if d < bd:
+				bd = d
+				best = i
+				bt = tn
+	if best < 0 or bd > pow(ROAD_W * 0.5 + 2.0, 2.0) or best < bt[0] - 3 or best > bt[1]:
+		return Vector2(NAN, 0.0)
+	if b.drifting and b.drift_dir != bt[2]:
+		return Vector2(0.0, steer)                    # a drift the wrong way (an S): let go first
+	if not b.drifting:
+		return Vector2(-1.0, bt[2])
+	return Vector2(-1.0, clampf(steer, -1.0, 1.0))
 
 ## HOOP line (demo + tests): the side (m right of centre) of the next hoop ahead within 45 m, else NAN.
 static func hoop_side(p: Vector3) -> float:
@@ -744,9 +1198,9 @@ static func things() -> Array:
 	var n: int = plan().pts.size()
 	var out := []
 	out.append([at("THE LEDGE", -20.0), n - 1, "ledge"])
-	out.append([0, at("THE DROP", AIR_RUN), "drop air"])
+	out.append([0, at("THE DROP", DROP_LINE[0]), "drop air"])
 	for kp in C_KICKERS:
-		out.append([at(kp[0], kp[1] - 15.0), at(kp[0], kp[1] + AIR_RUN), "kicker " + kp[0]])
+		out.append([at(kp[0], kp[1] - 15.0), at(kp[0], kp[1] + KICK_L + KICK_LINE[0]), "kicker " + kp[0]])
 	for rr in RAILS:
 		out.append([at(rr[1], rr[2] - 10.0), at(rr[1], rr[3]), "rail " + rr[0]])
 	out.append([at(TRENCH_WALL[0], TRENCH_WALL[1] - 10.0), at(TRENCH_WALL[0], TRENCH_WALL[2]), "pipe walls"])
@@ -755,6 +1209,7 @@ static func things() -> Array:
 	for pd in PADS:
 		out.append([at(pd[0], pd[1] - 15.0), at(pd[0], pd[1] + pd[2]), "pads " + pd[0]])
 	out.append([at(TUBE[0], TUBE[1] - 10.0), at(TUBE[0], TUBE[2]), "tube"])
+	out.append([at(BORE[0], BORE[1] - 10.0), at(BORE[2], BORE[3]), "bore"])
 	for chain in HOOPS:
 		out.append([at(chain[0][0], chain[0][1] - 15.0), at(chain[-1][0], chain[-1][1] + 5.0), "hoops"])
 	for bd in bends():

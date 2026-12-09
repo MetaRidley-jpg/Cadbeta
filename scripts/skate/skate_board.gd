@@ -350,6 +350,8 @@ var air_flip := 0.0             # signed, radians: + = front flip, - = back flip
 var autocorrect := true         # SOFT TRICK AUTOCORRECT on (`--skac=0` = off)
 var assist := 0.0               # autocorrect help this air (rad, spin + flip)
 var set_arc := false            # this air is a LAUNCH arc: the line is set (no air carve), the stick only spins
+var on_line := false            # SCRIPTED RAMP LINE: this air follows an authored line (a launch zone's "line")
+var _ln := {}                   # the line: p0, p1 (landing, world), hb (bump height), T (s), t, spd, dir
 var spin_wind := 0.0            # WIND-UP 0..1 (held time / WIND_T) for the spin
 var flip_wind := 0.0            # WIND-UP 0..1 for the flip
 var _spin_sgn := 0.0            # the spin direction the wind belongs to
@@ -396,7 +398,16 @@ var _hoop_prev := Vector3.INF
 var _hoop_chain := -1           # the chain in progress, and the hoops passed in order
 var _hoop_link := 0
 var crests: Array = []          # CREST zones, WORLD coords: {"aabb", "v_min", "vy_k"}: fast over the top = air
-var launchers: Array = []       # LAUNCH zones, WORLD coords: {"aabb", "dir", "vy", "h_min", "h_max", opt. "roll_max", "vy_max"}
+var launchers: Array = []       # LAUNCH zones, WORLD coords: {"aabb", "dir", "vy", "h_min", "h_max", opt. "roll_max", "vy_max", "line"}
+## SCRIPTED RAMP LINES (T 2026-12-09: "im pretty sure the ramps in riders are scripted lines, please follow
+## this for ramps but free jumps still are in place"). A launch zone with a "line" {"pop": [land, h],
+## "roll": [land, h], "dir"} puts a take-off from its ramp on an AUTHORED line: from the lip to a SET
+## landing point (world), h m over the higher end, in a time from that height (LINE_T_K). Speed does
+## not change the line; the speed is kept for the landing. A pop = the high line, a roll-off (no pop)
+## = the low line. Tricks spin and flip on it; the stick never steers it. Free ollies + crests = physics.
+const LINE_WARP := 0.3          # the apex slows (a hang): u = s + LINE_WARP sin(2 pi s) / (2 pi)
+const LINE_T_K := 1.15          # line time = this x a fall from the apex (up at G, down at G x FALL_K)
+const LINE_END := 0.25          # the line ends this far (m) over the landing point: physics lands it
 var grinding := false
 var grind_kind := ""
 var grind_name := ""
@@ -461,6 +472,7 @@ func place(pos: Vector3, facing: Vector3, speed := 0.0) -> void:
 	flip_wind = 0.0
 	_spin_sgn = 0.0
 	set_arc = false
+	on_line = false
 	flipping = false
 	_flip_dir = 0.0
 	_flip_block = true                      # a stick held at a spawn never flips ...
@@ -547,7 +559,9 @@ func step(dt: float) -> void:
 			_ground(dt)
 		else:
 			_air(dt)
-		if not grinding:                          # a lock in _air already placed us on the line
+			if on_line and not grounded and not grinding:
+				_line_tick(dt)
+		if not grinding and not on_line:          # a lock in _air already placed us on the line; a LINE placed us
 			_move(dt)
 	_spring(dt)
 	_cur_pos = global_position
@@ -816,6 +830,10 @@ func _lip_pop(err: float, window: float, late: bool) -> void:
 func _launch() -> void:
 	for ln in launchers:
 		if (ln.aabb as AABB).has_point(global_position):
+			if ln.has("line"):
+				_start_line(ln, true)
+				launched.emit()
+				return
 			var d: Vector3 = ln.dir
 			var hs := clampf(Vector2(velocity.x, velocity.z).length(), ln.h_min, ln.h_max)
 			velocity = d * hs + Vector3.UP * clampf(velocity.y, ln.vy, ln.get("vy_max", INF))   # vy_max: a FIXED arc
@@ -823,6 +841,59 @@ func _launch() -> void:
 			set_arc = true                        # Riders shape: a ramp trick's line is set; tricks do not steer it
 			launched.emit()
 			return
+
+## SCRIPTED LINE start: from here to the zone's landing point (pop = the high line, roll = the low one).
+func _start_line(ln: Dictionary, pop: bool) -> void:
+	var L: Dictionary = ln.line
+	var spec: Array = L.pop if pop else L.roll
+	var d: Vector3 = L.dir
+	var right := d.cross(Vector3.UP).normalized()
+	var p0 := global_position
+	var side := clampf((p0 - (L.centre as Vector3)).dot(right), -L.get("side_max", 3.0), L.get("side_max", 3.0))
+	var p1: Vector3 = (spec[0] as Vector3) + right * side + Vector3.UP * (RADIUS + LINE_END)
+	var h: float = spec[1] * (1.0 + 0.15 * lip_q if pop else 1.0)
+	var lt := line_shape(p0, p1, h, sk)
+	_ln = {"p0": p0, "p1": p1, "hb": lt.x, "T": lt.y, "t": 0.0, "spd": maxf(speed(), Vector2(p1.x - p0.x, p1.z - p0.z).length() / lt.y), "dir": d}
+	on_line = true
+	set_arc = true
+	hang_k = HANG_SLOW
+
+## A line's shape: x = the bump height hb (y(u) = lerp(y0, y1, u) + 4 hb u (1 - u)) that peaks h m over the
+## higher end; y = its time (s). Static: tests + the course builder check lines with it.
+static func line_shape(p0: Vector3, p1: Vector3, h: float, s := 1.0) -> Vector2:
+	var a := p1.y - p0.y
+	var h0 := maxf(a, 0.0) + h                    # the apex over p0
+	var hb := ((16.0 * h0 - 8.0 * a) + sqrt(maxf(0.0, pow(8.0 * a - 16.0 * h0, 2.0) - 64.0 * a * a))) / 32.0
+	var t_up := sqrt(2.0 * h0 / G)
+	var t_dn := sqrt(2.0 * maxf(h0 - a, 0.1) / (G * FALL_K))
+	return Vector2(hb, (t_up + t_dn) * LINE_T_K)
+
+## A point on the line at time fraction sf (0..1), with the apex WARP.
+static func line_at(p0: Vector3, p1: Vector3, hb: float, sf: float) -> Vector3:
+	var u := clampf(sf + LINE_WARP * sin(TAU * sf) / TAU, 0.0, 1.0)
+	var q := p0.lerp(p1, u)
+	q.y += 4.0 * hb * u * (1.0 - u)
+	return q
+
+## The time left on the line (s), or -1 off a line (the camera + autocorrect read it).
+func line_left() -> float:
+	return maxf(0.0, _ln.T - _ln.t) if on_line else -1.0
+
+## One tick on the line: aim the velocity at the next line point (move_and_slide moves there). At the
+## end: off the line, falling at the landing with the KEPT speed along the landing road.
+func _line_tick(dt: float) -> void:
+	_ln.t += dt
+	var sf: float = _ln.t / _ln.T
+	if sf >= 1.0:
+		on_line = false
+		var e0: Vector3 = line_at(_ln.p0, _ln.p1, _ln.hb, 0.98)
+		var vy: float = (_ln.p1.y - e0.y) / (0.02 * _ln.T)
+		var dh: Vector3 = _ln.dir
+		velocity = dh * _ln.spd + Vector3.UP * minf(vy, -2.0)
+		return
+	var q: Vector3 = line_at(_ln.p0, _ln.p1, _ln.hb, sf)
+	velocity = (q - global_position) / dt         # (the camera, the trail and the tricks read it)
+	global_position = q                           # SCRIPTED: placed on the line, never pushed off it
 
 ## Arc pass: the apex hang for a take-off speed (our own curve: a straight blend).
 static func hang_for(spd: float, s := 1.0) -> float:
@@ -860,6 +931,7 @@ func _take_off() -> void:
 	flip_wind = 0.0
 	_spin_sgn = 0.0
 	set_arc = false
+	on_line = false
 	flipping = false
 	_flip_dir = 0.0
 	_flip_block = absf(in_push) >= FLIP_IN
@@ -882,6 +954,10 @@ func _take_off() -> void:
 func _kick() -> void:
 	if not vert_air and velocity.y > KICK_VY_MIN * sk:
 		velocity.y *= KICK_VY_K
+	for ln in launchers:                          # SCRIPTED LINE: a roll-off a lined ramp = its LOW line
+		if ln.has("line") and (ln.aabb as AABB).has_point(global_position):
+			_start_line(ln, false)
+			return
 	for ln in launchers:                          # ROLL CAP: a NO-POP roll-off a launch zone's kicker keeps the
 		if ln.has("roll_max") and (ln.aabb as AABB).has_point(global_position) and velocity.length() > ln.roll_max:
 			velocity *= ln.roll_max / velocity.length()   # arc it was tuned for at any cruise (a pop sets the launch arc)
@@ -948,7 +1024,8 @@ func _air(dt: float) -> void:
 		k = hang_k
 	elif vy < 0.0:
 		k = FALL_K
-	velocity.y -= G * k * dt
+	if not on_line:
+		velocity.y -= G * k * dt
 	var raw := 0.0
 	if in_push >= FLIP_IN:
 		raw = 1.0
@@ -959,7 +1036,7 @@ func _air(dt: float) -> void:
 		_flip_block = false
 	elif _flip_block and not _carry_done and air_time >= FLIP_MIN_AIR:   # FLIP CARRY: a held input, once
 		_carry_done = true
-		if (raw > 0.0 or velocity.y > -FLIP_VY * sk) and air_left(_ground_h(), velocity.y, hang_k, sk) >= wind_time(TAU, FLIP_RATE * trick_k) * CARRY_K:
+		if (raw > 0.0 or velocity.y > -FLIP_VY * sk) and (line_left() if on_line else air_left(_ground_h(), velocity.y, hang_k, sk)) >= wind_time(TAU, FLIP_RATE * trick_k) * CARRY_K:
 			_flip_dir = raw
 			_flip_block = false
 	elif _flip_dir == 0.0 and not _flip_block and air_time >= FLIP_MIN_AIR and (raw > 0.0 or flipping or velocity.y > -FLIP_VY * sk):
@@ -968,7 +1045,7 @@ func _air(dt: float) -> void:
 	var trick_air := absf(air_spin) > 0.05 or flipping
 	var land_soon := false                        # AUTOCORRECT landing window
 	if autocorrect and trick_air and not vert_air:
-		land_soon = time_to_ground(_ground_h(), velocity.y) < AC_LAND_T
+		land_soon = (line_left() if on_line else time_to_ground(_ground_h(), velocity.y)) < AC_LAND_T
 	var f_err0 := absf(air_flip - roundf(air_flip / TAU) * TAU)
 	if land_soon and flip_in != 0.0 and f_err0 < AC_FLIP_RANGE:
 		flip_in = 0.0                             # a held flip that can land: stop it, the deck levels below
@@ -985,9 +1062,12 @@ func _air(dt: float) -> void:
 		board = board.rotated(board.x.normalized(), -fa).orthonormalized()   # -x turn = nose down
 		air_flip += fa
 	fast_falling = in_push <= -FAST_FALL_IN and not vert_air and not flipping and not (_flip_block and not _carry_done)   # hard brake on the way down (not while FLIP CARRY decides)
+	if on_line:
+		fast_falling = false                      # a scripted line: no fast fall, no drag
 	if fast_falling:
 		velocity.y -= FAST_FALL * dt
-	velocity -= velocity * velocity.length() * AIR_DRAG / wk * dt
+	if not on_line:
+		velocity -= velocity * velocity.length() * AIR_DRAG / wk * dt
 	var sgn := signf(st)
 	if sgn != 0.0 and sgn != _spin_sgn:           # a fresh press, or a reverse: start slow again
 		spin_wind = 0.0
@@ -1506,6 +1586,7 @@ func _flung(fn: Vector3, v: Vector3, dt: float) -> bool:
 	return spd * spd * curvature > FLING_K * G * maxf(n.y, 0.05)
 
 func _land(pre_v: Vector3, fn: Vector3) -> void:
+	on_line = false
 	rail_hop = false
 	_side_rail = PackedVector3Array()
 	var vt := pre_v - fn * pre_v.dot(fn)
@@ -1579,6 +1660,7 @@ func _land(pre_v: Vector3, fn: Vector3) -> void:
 
 # ------------------------------------------------------------------ bail
 func _bail(vt: Vector3) -> void:
+	on_line = false
 	rail_hop = false
 	_side_rail = PackedVector3Array()
 	bail_t = BAIL_TIME
