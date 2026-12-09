@@ -1131,3 +1131,11 @@ T (2026-12-09): "Use forma 3d to try to replicate my image as closely as possibl
 - STYLE LINKS: the low-poly skill page was read (curl): applied = character budget 500-3000 tris (ours ~2600), no subdivision / bevels, flat normals, the texture carries the detail, nearest filter, silhouette check. The PS2 filter page (mcpmarket.com) sits behind a bot check that needs a real browser; not read.
 - Tests: skate 279 / 279. All 10 suites pass.
 - Frames checked: a 6-angle turnaround beside T's picture; a demo lap (ground, drift, kicker + ledge airs, THE BORE).
+
+## Skate: the rider painted from 4 views (2026-12-09)
+T (2026-12-09): a Meshy link to his own 3D model of the character, then "It won't let me save it for free", then a screen recording of the Meshy viewer turning the model.
+- VIEWS (`tools/forma/rider/cut_views.py` -> `art/skate/rider_views/`): right side (7.5 s), back (17.0 s), left side (21.9 s) cut from T's recording. Background = close to the row colour at the frame edges; a 2nd pass removes the viewer's lighter SPOTLIGHT HALO (43-50 vs edge 34-39) and keeps the outfit black (under 30). Bugs on the way: a plain "dark" test ate the black outfit and split the body (the legs were lost); the halo clung round the outline.
+- PAINT (`obj_project.py`, rewritten): each face takes the picture whose camera it faces most; T's render always wins within ~70 deg of the front (`FRONT_MIN`). Side / back views are placed by their outline (height = the model's, centred). One unshaded atlas 1926 x 1024 (4 cut-outs, 3 px edge trim, colours bled 48 px). The flat invented back colours are gone.
+- DEPTH FIT (`fit_rider.py`, `make_rider_forma.py`): 2 more numbers per part (depth move, depth scale), scored on T's front (0.6) + the 2 Meshy side outlines (0.2 each). Combined score 0.769 -> 0.823; front IoU 0.894 -> 0.899.
+- Tests: all 10 suites pass (skate 279 / 279).
+- Frames checked: a 6-angle turnaround; a demo lap (the back reads: straps, sleeves, the outfit back).

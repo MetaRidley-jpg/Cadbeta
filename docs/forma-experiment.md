@@ -117,3 +117,9 @@ T: "Use forma 3d to try to replicate my image as closely as possible even using 
 - Fit: `python3 tools/forma/rider/fit_rider.py <forma-3d>/bin/forma.mjs [sweeps]` (rewrites `rider_fit.json`; ~4 min for 4 sweeps, 8 threads). Score = overlap / (overlap + model-only + 1.5 x picture-only).
 - Knobs: `obj_project.FRONT_MIN` 0.34 (the widest angle that shows the picture), `PALETTE` (side / back colours), `RIDER_H` 1.75; generator `SEG` 8 (sphere sides).
 - Limits: spheres are rounder than T's faceted buns; the outline misses ~6 % of the picture (thin curls, the fists' corners); the back is invented flat colour (T has no back view).
+
+### The rider from 4 views (2026-12-09)
+- T has his own Meshy model but no free download: T screen-recorded the Meshy viewer turning it. `cut_views.py VIDEO art/skate/rider_views` cuts the right / back / left frames (times in `VIEWS`).
+- `obj_project.py IN.obj CUTOUT.png VIEWS_DIR OUT_DIR [--fit=PNG]`: per-face best view, T's render on the front, one atlas.
+- `fit_rider.py` now also fits depth (6 numbers per part) to the side outlines.
+- Limits: the side views are perspective frames from a dragged turnaround (not exact 90 deg), so side faces streak where parts do not line up; a face switches views with a hard seam.

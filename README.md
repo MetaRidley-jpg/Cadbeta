@@ -539,6 +539,7 @@ T (2026-12-05): "Build a skate game physic test with a capsule character for now
 - DRIFT (T: "add drifting", "With boost after drift"): S + A / D at speed; hold 0.9 s = DRIFT BOOST, 1.8 s = MAX; the camera swings out and banks in (`--skdemo=drift`).
 - Camera study (T: "Figure it out"): the Riders camera decoded from the assembly. Applied: CALM / FAST rigs blended by speed, a TURN SWING (9 + 5 deg into the turn), no bank on a carve, a stiffer camera on rails.
 - AUTO + THE PIN (T: "auto accellerate, make a track"): the board pushes itself to cruise; a detour loop with a half-pipe, a hairpin and rollers (`--skdemo=pin`).
+- RIDER FROM 4 VIEWS (T's Meshy recording): the rider's back and sides now come from T's own Meshy model (cut from a screen recording), the front from T's picture.
 - RIDER 3D MODEL (T: "Use forma 3d to try to replicate my image ..."): the skate rider is now a low-poly 3D model of T's character, built with Forma and fitted to T's picture. From the front it shows T's picture exactly; it turns with the board, so spins show.
 - RIDER CUT-OUT (T: "can you just cut out the image"): the skate rider is now T's character, cut out of T's own render, standing on the deck. It replaces the grey capsule.
 - MAP HOLES + SECTION BANDS (T: "Fix map holes and push" / "And enhance further"): THE BORE's lid and portals are sealed (no more gaps or a slab over the dome). Each circuit section now has its own colour bands along the road, so you can tell where you are at speed.
