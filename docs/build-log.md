@@ -1114,3 +1114,10 @@ T (2026-12-09): "Fix map holes and push" + "And enhance further"
 - SECTION BANDS ("enhance further"): every section has its own colour, as 2 solid 1 m bands just inside the kerbs (`SECTION_COL`, `BAND_W`, `BAND_IN`, `section_spans()`; look only, 2 cm up, no collision). You read which section you are in at speed without the banner.
 - Tests: skate 279 / 279. All 10 suites pass. 8 / 8 jitter seeds pass.
 - Frames checked: 4 fixed views around THE BORE (lid sealed, portals fitted), the full magenta lap (no holes found), a normal-sky lap with the bands.
+
+## Skate: rider cut-out (2026-12-09)
+T (2026-12-09): "I don't really trust you to not make her scary can you just cut out the image" (T's render of his character).
+- `art/skate/rider_cutout.png`: T's render with the grey background removed (flood fill from the edges over smooth grey; a 6-level step limit keeps the near-black outfit; largest blob kept, a 1 px edge trim). No pixel of the character was changed or redrawn.
+- `SkateBoard`: an upright billboard (`Sprite3D`, `BILLBOARD_FIXED_Y`, alpha cut) on the deck, `RIDER_H` 1.75 m. It replaces the capsule + visor (they stay built, hidden; `RIDER_CUTOUT` false brings them back).
+- Tests: skate 279 / 279. All 10 suites pass.
+- Frames checked: a demo lap (ground, drift, kicker air, ledge air, THE BORE).

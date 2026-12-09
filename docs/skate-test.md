@@ -486,3 +486,8 @@ T (2026-12-09): a phone video (34 s, iPhone, upright), no words.
 - WALL GLANCE: a barricade hit slides you along it (nose turned along it, a small push off). Scrapes keep speed; a head-on hit keeps 55 %. A head-on hit goes the course way (`fwd_hint`). Knobs: `WALL_KEEP` 0.9, `WALL_KEEP_MIN` 0.55, `WALL_HIT` 2, `WALL_PUSH` 1.5, `WALL_NOSE_COS` 0.5.
 - CAMERA CLEAR: the camera sees through the invisible barricade walls; a solid thing closer than 2 m to the rider lifts the camera.
 - Demo: `--skdemo=wall`.
+
+## Rider cut-out (T 2026-12-09)
+T: "I don't really trust you to not make her scary can you just cut out the image"
+- T's character render, background removed: `art/skate/rider_cutout.png`. A billboard on the deck (`SkateBoard.RIDER_TEX`, `RIDER_CUTOUT`, `RIDER_H` 1.75 m). The capsule + visor stay built and hidden.
+- Limit: one front view. It always faces the camera, so the rider never shows her back or a spin; the deck still spins.

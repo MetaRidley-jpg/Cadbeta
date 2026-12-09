@@ -163,6 +163,9 @@ const RAIL_SPEED := 20.0        # RAIL SPEED: a grind rides at least this fast (
 								# with cruise 15: rails stay faster than cruise) ...
 const RAIL_ACCEL := 16.0        # ... and gets there at this (m/s², x sk): a slow entry is pulled up to it
 const GRIND_DASH_K := 1.4      # a GRIND DASH tops out at this x the rail speed (the rail speed is already fast)
+const RIDER_TEX := "res://art/skate/rider_cutout.png"   # T's rider, cut out of T's render
+const RIDER_CUTOUT := true       # false = the old capsule + visor
+const RIDER_H := 1.75            # drawn rider height (m), deck to the top of the hair
 const RAIL_LEAN_K := 0.6        # RAIL LEAN (T: "lean visually when on the rails"): the drawn rider + deck lean
 const RAIL_LEAN_MAX := 0.7      # ... into a curved rail: atan(v² x curve / g) x K, capped (rad, 40 deg)
 const RAIL_LEAN_RATE := 8.0     # ... eased at this (1/s), in and out. VISUAL ONLY: `board`, the pop and the
@@ -1854,6 +1857,24 @@ func _build_visual() -> void:
 	visor.material_override = _mat(Color(0.1, 0.8, 0.85))
 	visor.position = Vector3(0, 1.3, -0.22)
 	_body_pivot.add_child(visor)
+	# RIDER CUT-OUT (T 2026-12-09: "can you just cut out the image"): T's character,
+	# cut from T's render (art/skate/rider_cutout.png), as an upright billboard that
+	# stands on the deck. It replaces the capsule + visor; they stay built (tests,
+	# fallback if the texture is missing). Stand-in until T's own art pass.
+	var tex := load(RIDER_TEX) as Texture2D if ResourceLoader.exists(RIDER_TEX) else null
+	if tex != null and RIDER_CUTOUT:
+		var spr := Sprite3D.new()
+		spr.name = "RiderCutout"
+		spr.texture = tex
+		spr.pixel_size = RIDER_H / float(tex.get_height())
+		spr.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+		spr.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		spr.shaded = false
+		spr.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		spr.position = Vector3(0, RIDER_H * 0.5, 0)
+		_body_pivot.add_child(spr)
+		cap.visible = false
+		visor.visible = false
 
 func _tick_visual(dt: float) -> void:
 	if _visual == null:
