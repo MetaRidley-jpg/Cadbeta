@@ -87,6 +87,7 @@ var _cam_drift := 0.0                            # -1 .. 1: the drift's side, sm
 var _cam_roll := 0.0
 var _demo_kind := ""
 var _demo_boost := false
+var _no_ac := false                              # --skac=0: SOFT TRICK AUTOCORRECT off (A/B)
 var _manual := false                             # --skmanual: no AUTO-ACCELERATE (W pushes again)
 var layout: Dictionary
 var score := SkateScore.new()
@@ -138,6 +139,7 @@ func _ready() -> void:
 	else:
 		layout = SkatePark.build(world, wk)
 	board = SkateBoard.new()
+	board.autocorrect = not _no_ac
 	board.auto_accel = not _manual and (not _demo or _demo_kind == "pin")   # T: "auto accellerate" (scripted demos keep their own push)
 	board.auto_step = false
 	board.set_world_scale(wk)
@@ -213,6 +215,8 @@ func _read_args() -> void:
 			_start_flow = clampf(float(a.trim_prefix("--skflow=")), 0.0, SkateBoard.FLOW_MAX)
 		elif a.begins_with("--skspot="):
 			_spot = clampi(int(a.trim_prefix("--skspot=")), 0, 15)   # _reset clamps to the layout
+		elif a == "--skac=0":
+			_no_ac = true
 		elif a == "--skmanual":
 			_manual = true
 		elif a.begins_with("--skat="):
@@ -627,7 +631,8 @@ func _demo_inputs(dt: float) -> Vector3:
 	var lip_z := (SkatePark.KICKER.z - SkatePark.KICKER_L) * wk + 0.27 + board.speed() * 0.03
 	var push := 1.0 if t < 2.2 * sk or (_demo_lands >= 1 and t < _demo_land_t + 5.0 * sk) else 0.0
 	var jump := 1.0 if t > 1.0 * sk and _demo_lands == 0 and board.global_position.z > lip_z else 0.0
-	var turn := 1.0 if not board.grounded and _demo_lands == 0 and board.air_time > 0.15 and absf(board.air_spin) < TAU - 0.1 else 0.0
+	var spin_to := deg_to_rad(116.0) if _demo_kind == "ac" else TAU - 0.1   # =ac: let a 120 go (AUTOCORRECT; A/B with --skac=0)
+	var turn := (0.5 if _demo_kind == "ac" else 1.0) if not board.grounded and _demo_lands == 0 and board.air_time > 0.15 and absf(board.air_spin) < spin_to else 0.0
 	if _demo_lands >= 1 and t < _demo_land_t + 3.0 * sk and board.grounded:   # after the 360: steer back to north (-Z)
 		var h := Vector3(board.velocity.x, 0, board.velocity.z)
 		if h.length() > 1.0:

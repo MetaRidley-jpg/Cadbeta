@@ -896,6 +896,13 @@ T (2026-12-07): "You failed last night, continue"
 T (2026-12-07): "MP4 demos"
 - 4 demos, 12 s, 1280x720 30 fps H.264 + AAC: START, RAILS, MEGA, BIG PIPE (`build/mp4/`, not committed). Frames checked at 6 s. Recipe in `docs/skate-test.md`.
 
+## Skate: SOFT TRICK AUTOCORRECT + slower wind-up (2026-12-09)
+T (2026-12-08): "need a soft trick autocorrect" / "also trick ramp up needs to be slower"
+- Built: a soft, capped pull after let-go in trick airs: spin onto the nearer of nose / tail within 65 deg, near-whole flips level within 80 deg; help > 15 deg costs the PERFECT. `--skac=0` A/B, `--skdemo=ac`. Wind-up `WIND_T` 0.35 -> 0.7 s.
+- Tuned against a real miss: an 80 deg range saved a ~110 deg spin; 65 keeps it a bail. Gated to trick airs (a plain crooked drop is still graded as before).
+- Test debt found: the 1x quarter-pipe twin air time moves ~12 % with the lane count (solver order), not the game. Its tolerance widened to +-16 % with the evidence in the test.
+- Tests: skate 221, all suites pass, 8 jitter seeds pass. Frames: A/B side by side: ON lands fakie S+ (CLEAN), OFF bails.
+
 ## Skate: THE SPRING + RAIL LEAN (2026-12-08)
 T (2026-12-08): "Make a tall spring shaped rail for testing purposes, you should lean visually when on the rails but your jump isn't effecyed"
 - Built: THE SPRING (a 3 1/3-turn helix rail on a mast, top 31 m in the game park, spot 7, `--skdemo=spring`); RAIL LEAN (visual only, up to 40 deg into a curve); the hop turns with a curved rail; the camera stays in chase on a hop.

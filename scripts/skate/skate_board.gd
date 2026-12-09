@@ -183,7 +183,8 @@ const SPIN_RATE := 9.0          # air spin TOP rate (rad/s, after the wind-up) =
 # input. Every whole turn in the same air adds WIND_REV to the top rate, up to WIND_CAP.
 # Let go or reverse = the wind drops (WIND_DROP s) and the next press starts slow again.
 const WIND_LO := 0.3            # start rate (x top)
-const WIND_T := 0.35            # time to the top rate (s)
+const WIND_T := 0.7             # time to the top rate (s) (T 2026-12-08: "trick ramp up needs to be slower": was 0.35;
+                                # from rest a 180 now takes 0.67 s (was 0.51), a 360 1.02 s, a flip 1.11 s)
 const WIND_DROP := 0.15         # wind falls to 0 this fast with no input (s)
 const WIND_REV := 0.12          # + top rate per whole turn done in this air
 const WIND_CAP := 1.5           # top rate cap (x)
@@ -195,6 +196,17 @@ const FLIP_VY := 1.0            # a brake press starts a back flip only while vy
 const FLIP_MIN_AIR := 0.12      # no flip in the first ticks of an air (a curb, a 5 cm drop, a fresh spawn)
 const FLIP_SNAP := 0.6          # input let go within this of a whole flip (rad): the deck levels out
 const RP_FLIP := 1.5            # rank points per whole flip (a 180 is 0.5)
+# SOFT TRICK AUTOCORRECT (T 2026-12-08: "need a soft trick autocorrect"). Only with the stick LET GO
+# (spin wind run down / no flip input): a soft, capped pull toward the nearest LANDABLE pose. Inside
+# the capture range only (a 90 or a half flip is a real mistake: no help). Help over AC_FREE costs
+# the PERFECT grade (the most is CLEAN), so a clean hand still pays.
+const AC_SPIN_RANGE := 1.13     # spin: nose OR tail within this of the line (rad, 65 deg) is pulled onto it
+                                # (80 saved a 110 deg spin: a real mistake. Landing alone allows 55 deg)
+const AC_SPIN_K := 6.0          # ... at this share of the error per second (1/s) ...
+const AC_SPIN_MAX := 3.0        # ... capped at this (rad/s, 170 deg/s): soft, not a snap
+const AC_FLIP_RANGE := 1.4      # flip: within this of a whole flip (rad, 80 deg; FLIP_SNAP 34 deg levels at full rate)
+const AC_FLIP_K := 2.5          # ... levels at this rate outside FLIP_SNAP (1/s)
+const AC_FREE := 0.26           # help up to this (rad, 15 deg) is free; more = no PERFECT
 const AIR_LEVEL_RATE := 4.0     # how fast the deck levels to the ground below in the air (1/s)
 const VERT_NY := 0.45           # take off from a wall steeper than this (n.y) = vert air
 const VERT_DRIFT := 0.4         # vert air: drift out of the wall (m/s), off the coping
@@ -312,6 +324,8 @@ var vert_air := false
 var air_time := 0.0
 var air_spin := 0.0             # signed, radians
 var air_flip := 0.0             # signed, radians: + = front flip, - = back flip
+var autocorrect := true         # SOFT TRICK AUTOCORRECT on (`--skac=0` = off)
+var assist := 0.0               # autocorrect help this air (rad, spin + flip)
 var set_arc := false            # this air is a LAUNCH arc: the line is set (no air carve), the stick only spins
 var spin_wind := 0.0            # WIND-UP 0..1 (held time / WIND_T) for the spin
 var flip_wind := 0.0            # WIND-UP 0..1 for the flip
@@ -413,6 +427,7 @@ func place(pos: Vector3, facing: Vector3, speed := 0.0) -> void:
 	air_time = 0.0
 	air_spin = 0.0
 	air_flip = 0.0
+	assist = 0.0
 	spin_wind = 0.0
 	flip_wind = 0.0
 	_spin_sgn = 0.0
@@ -801,6 +816,29 @@ static func wind_time(angle: float, rate: float) -> float:
 		t += h
 	return t
 
+## SOFT AUTOCORRECT, spin: turn the nose (or the tail: fakie) toward the line of motion, if it is
+## within AC_SPIN_RANGE; a share of the error a second, capped. The turn counts as spin.
+func _ac_spin(dt: float) -> void:
+	var vh := Vector3(velocity.x, 0.0, velocity.z)
+	var nose := -board.z
+	nose.y = 0.0
+	if vh.length() < 1.5 or nose.length() < 0.1:
+		return
+	var e := ac_spin_err(nose, vh)
+	if absf(e) < 0.001 or absf(e) > AC_SPIN_RANGE:
+		return
+	var step := signf(e) * minf(absf(e) * minf(1.0, AC_SPIN_K * dt), AC_SPIN_MAX * dt)
+	board = board.rotated(Vector3.UP, step).orthonormalized()
+	air_spin += step
+	assist += absf(step)
+
+## Signed yaw (rad, about UP) from the nose to the nearest of nose / tail on the line `vh`: -PI/2 .. PI/2.
+static func ac_spin_err(nose: Vector3, vh: Vector3) -> float:
+	var e := Vector3(nose.x, 0.0, nose.z).signed_angle_to(Vector3(vh.x, 0.0, vh.z), Vector3.UP)
+	if absf(e) > PI * 0.5:
+		e -= signf(e) * PI                        # the tail is nearer: land fakie
+	return e
+
 func _air(dt: float) -> void:
 	air_time += dt
 	var vy := velocity.y
@@ -847,10 +885,20 @@ func _air(dt: float) -> void:
 			var h := Vector3(velocity.x, 0.0, velocity.z).rotated(Vector3.UP, c)   # against the landing
 			velocity = Vector3(h.x, velocity.y, h.z)
 			board = board.rotated(Vector3.UP, c).orthonormalized()
-	var level := flip_in == 0.0 and absf(air_flip - roundf(air_flip / TAU) * TAU) < FLIP_SNAP   # mid-flip: no levelling
+	if autocorrect and in_turn == 0.0 and spin_wind == 0.0 and flip_in == 0.0 and not vert_air and board.y.y > 0.3 and absf(air_spin) > 0.05:   # a TRICK air only
+		_ac_spin(dt)                              # SOFT AUTOCORRECT: the spin
+	var f_whole := roundf(air_flip / TAU) * TAU
+	var f_err := absf(air_flip - f_whole)
+	var level := flip_in == 0.0 and f_err < FLIP_SNAP   # mid-flip: no levelling
+	var ac_level := autocorrect and flip_in == 0.0 and not level and f_err < AC_FLIP_RANGE and not vert_air
 	if not vert_air:
-		if level:
-			board = _align(board, _ground_below(), minf(1.0, AIR_LEVEL_RATE * dt))
+		if level or ac_level:                     # SOFT AUTOCORRECT: a near-whole flip levels out (slower)
+			var was_up := board.y
+			board = _align(board, _ground_below(), minf(1.0, (AIR_LEVEL_RATE if level else AC_FLIP_K) * dt))
+			var turned := was_up.angle_to(board.y)
+			air_flip = move_toward(air_flip, f_whole, turned)   # the counter follows the deck
+			if ac_level:
+				assist += turned
 		if rail_hop:
 			_hop_hold()
 		else:
@@ -1325,6 +1373,8 @@ func _land(pre_v: Vector3, fn: Vector3) -> void:
 	var grade := "BAIL"
 	if clean:
 		grade = "PERFECT" if err < PERFECT_DEG else ("SKETCHY" if err > SKETCHY_DEG or saved else "CLEAN")
+		if grade == "PERFECT" and assist > AC_FREE:
+			grade = "CLEAN"                        # AUTOCORRECT helped: no PERFECT
 	var info := {
 		"air": air_time,
 		"height": air_peak - _takeoff_y,
@@ -1337,6 +1387,7 @@ func _land(pre_v: Vector3, fn: Vector3) -> void:
 		"lip": lip_q,
 		"grind": _grind_rp,
 		"caught": saved,
+		"assist": rad_to_deg(assist),
 	}
 	_grind_rp = 0.0
 	var rk := rank_of(info, wk) if clean else 0

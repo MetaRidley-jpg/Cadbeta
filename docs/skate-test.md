@@ -242,6 +242,18 @@ T (2026-12-08): "Adjust the emission and flow of it to be like decomp riders how
   - The ribbons face the camera. They stop `TRAIL_CAM_NEAR` 2.5 m from the lens.
 - Check views: `--skview=side` (debug: 7 m to the side), the drift demo shows cyan -> green -> yellow -> slate (boost spent).
 
+## SOFT TRICK AUTOCORRECT + slower wind-up (2026-12-09)
+T (2026-12-08): "need a soft trick autocorrect"
+T (2026-12-08): "also trick ramp up needs to be slower"
+- **SOFT TRICK AUTOCORRECT** (`SkateBoard.AC_*`, `_ac_spin`, `ac_spin_err`; on by default, `--skac=0` = off; demo `--skdemo=ac`, a 120 let go). Acts ONLY in a TRICK air (some spin input) and only with the stick LET GO (spin wind run down, no flip input):
+  - SPIN: the nose OR the tail (fakie), whichever is nearer, is pulled onto the line of motion if it is within `AC_SPIN_RANGE` 65 deg; `AC_SPIN_K` 6 /s of the error, capped `AC_SPIN_MAX` 3 rad/s. The turn counts as spin (a 120 becomes a 180).
+  - FLIP: a flip let go within `AC_FLIP_RANGE` 80 deg of a whole flip levels out at `AC_FLIP_K` 2.5 /s (inside `FLIP_SNAP` 34 deg it is the old full-rate level). The flip counter follows the deck.
+  - COST: help over `AC_FREE` 15 deg = no PERFECT (CLEAN at best). Landing info carries `assist` (deg).
+  - The range is the line between a near miss and a mistake: 80 deg first saved a 110 (combo_lost lane); 65 does not. A 90 still bails.
+- Measured (kicker, 1x): a 130 let go: OFF = SKETCHY 47 deg off, ON = CLEAN 0.6 deg (46 deg help). A ~120 (62 deg off): OFF = BAIL, ON = CLEAN. A back flip let go 46 deg short: OFF = SKETCHY 44 deg, ON = CLEAN 28 deg.
+- **SLOWER WIND-UP:** `WIND_T` 0.35 -> 0.7 s (time to the top spin / flip rate). From rest: a 180 0.51 -> 0.67 s, a 360 0.86 -> 1.02 s, a flip 0.95 -> 1.11 s (kicker air 1.33 s: a flip still fits).
+- Test note: the 1x QUARTER air-time twin moves with the body count (seed 2, same lane: 0 vs 6 extra lanes = 1.53 vs 1.72 s; its k 2 twin 2.08 s both). Its tolerance is now +-16 % (others +-12 %). Tests 221, 8 jitter seeds pass.
+
 ## THE SPRING + RAIL LEAN (2026-12-08)
 T (2026-12-08): "Make a tall spring shaped rail for testing purposes, you should lean visually when on the rails but your jump isn't effecyed"
 - **THE SPRING** (`SkatePark.SPRING_*`, `spring_pts()`, `spring_frame(i)`): a helix rail on a mast with spokes, NE corner of the park (1x centre x 125, z -140). Lead-in 10 m straight at 0.55 m, 3 1/3 turns of R 8 m rising 4.5 m a turn (top 15.6 m; 31 m in the game park at K 2), then a 10 m straight run-out on the tangent. No posts (they would stab the turns below). Spot 7 "SPRING" (`--skspot=6`). Demo `--skdemo=spring`: ollie on, ride up, one hop halfway, off the top.
