@@ -831,6 +831,8 @@ func _launch() -> void:
 	for ln in launchers:
 		if (ln.aabb as AABB).has_point(global_position):
 			if ln.has("line"):
+				if not (ln.line as Dictionary).has("pop"):
+					continue                          # a ROLL-only line (a crest gate): a pop there is a free jump
 				_start_line(ln, true)
 				launched.emit()
 				return
@@ -853,7 +855,12 @@ func _start_line(ln: Dictionary, pop: bool) -> void:
 	var p1: Vector3 = (spec[0] as Vector3) + right * side + Vector3.UP * (RADIUS + LINE_END)
 	var h: float = spec[1] * (1.0 + 0.15 * lip_q if pop else 1.0)
 	var lt := line_shape(p0, p1, h, sk)
-	_ln = {"p0": p0, "p1": p1, "hb": lt.x, "T": lt.y, "t": 0.0, "spd": maxf(speed(), Vector2(p1.x - p0.x, p1.z - p0.z).length() / lt.y), "dir": d}
+	var spd_out := maxf(speed(), Vector2(p1.x - p0.x, p1.z - p0.z).length() / lt.y)
+	if L.get("keep_speed", false):              # a CREST line keeps the entry speed (a set 2 s float slowed 48 m/s to 35)
+		lt.y = minf(lt.y, Vector2(p1.x - p0.x, p1.z - p0.z).length() / maxf(speed(), 1.0))
+		spd_out = sqrt(speed() * speed() + 2.0 * G * maxf(p0.y - p1.y, 0.0))   # + the drop it flew over (the hill's speed)
+	_ln = {"p0": p0, "p1": p1, "hb": lt.x, "T": lt.y, "t": 0.0, "spd": spd_out, "dir": d,
+			"warp": 0.0 if L.get("keep_speed", false) else LINE_WARP}   # a crest hop: no apex hang (it dipped 48 m/s to 34 at the top)
 	on_line = true
 	set_arc = true
 	hang_k = HANG_SLOW
@@ -869,8 +876,8 @@ static func line_shape(p0: Vector3, p1: Vector3, h: float, s := 1.0) -> Vector2:
 	return Vector2(hb, (t_up + t_dn) * LINE_T_K)
 
 ## A point on the line at time fraction sf (0..1), with the apex WARP.
-static func line_at(p0: Vector3, p1: Vector3, hb: float, sf: float) -> Vector3:
-	var u := clampf(sf + LINE_WARP * sin(TAU * sf) / TAU, 0.0, 1.0)
+static func line_at(p0: Vector3, p1: Vector3, hb: float, sf: float, warp := LINE_WARP) -> Vector3:
+	var u := clampf(sf + warp * sin(TAU * sf) / TAU, 0.0, 1.0)
 	var q := p0.lerp(p1, u)
 	q.y += 4.0 * hb * u * (1.0 - u)
 	return q
@@ -886,12 +893,12 @@ func _line_tick(dt: float) -> void:
 	var sf: float = _ln.t / _ln.T
 	if sf >= 1.0:
 		on_line = false
-		var e0: Vector3 = line_at(_ln.p0, _ln.p1, _ln.hb, 0.98)
+		var e0: Vector3 = line_at(_ln.p0, _ln.p1, _ln.hb, 0.98, _ln.warp)
 		var vy: float = (_ln.p1.y - e0.y) / (0.02 * _ln.T)
 		var dh: Vector3 = _ln.dir
 		velocity = dh * _ln.spd + Vector3.UP * minf(vy, -2.0)
 		return
-	var q: Vector3 = line_at(_ln.p0, _ln.p1, _ln.hb, sf)
+	var q: Vector3 = line_at(_ln.p0, _ln.p1, _ln.hb, sf, _ln.warp)
 	velocity = (q - global_position) / dt         # (the camera, the trail and the tricks read it)
 	global_position = q                           # SCRIPTED: placed on the line, never pushed off it
 
@@ -955,7 +962,7 @@ func _kick() -> void:
 	if not vert_air and velocity.y > KICK_VY_MIN * sk:
 		velocity.y *= KICK_VY_K
 	for ln in launchers:                          # SCRIPTED LINE: a roll-off a lined ramp = its LOW line
-		if ln.has("line") and (ln.aabb as AABB).has_point(global_position):
+		if ln.has("line") and (ln.line as Dictionary).has("roll") and (ln.aabb as AABB).has_point(global_position):
 			_start_line(ln, false)
 			return
 	for ln in launchers:                          # ROLL CAP: a NO-POP roll-off a launch zone's kicker keeps the

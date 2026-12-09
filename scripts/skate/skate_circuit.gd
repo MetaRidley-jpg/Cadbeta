@@ -11,7 +11,7 @@ extends SkateTrack
 ## The land is a heightmap (2 m cells): the solid, then every road CUTS it (a bank where the land is
 ## higher) or FILLS it (an embankment where it is a little lower); a road high over the land = a bridge.
 ## Lap order (a figure 8; 8 height changes a lap, ~one every 8 s):
-##   THE DROP (22 m, off the dome's edge) > THE BLOCKS > THE KICK > THE RISE (over the dome's flank, 9 m)
+##   THE DROP (22 m, off the dome's edge) > THE BLOCKS > THE KICK > THE RISE (over the dome's flank, 6 m) > THE BORE (a tunnel)
 ##   > THE TRENCH (a sunken half-pipe at -4 m, cut through the dome, UNDER the saddle road) > START
 ##   > THE CLIMB (a cut up into the cube, 0 > 24 m) > THE PLAZA (on the roof) > THE HAIRPIN > THE ROOF
 ##   (crosses the top of THE CLIMB at grade) > THE SADDLE (24 > 18 m, a bridge over THE TRENCH)
@@ -138,15 +138,19 @@ const KICK_LINE := [85.0, 16.0, 45.0, 5.0]
 const DROP_LINE := [90.0, 6.0, 60.0, 1.0]
 const RAILS := [["PLAZA RAIL L", "THE PLAZA", 6.0, 74.0, -14.0], ["PLAZA RAIL R", "THE PLAZA", 6.0, 74.0, 14.0],
 		["CLIMB RAIL", "THE CLIMB", 4.0, 170.0, 5.5], ["TRENCH RAIL", "THE TRENCH", 80.0, 170.0, -5.5],
-		["DOME RAIL", "THE SADDLE", 100.0, 255.0, -5.5]]   # name, mark, from, to, side (DOME RAIL: over the top)
+		["DOME RAIL", "THE SADDLE", 100.0, 255.0, 5.5]]   # name, mark, from, to, side (DOME RAIL: over the top, on the RIGHT:
+																# the hoop line (last hoop +3) flows onto it; on the left a 50 m/s rider could not cross over)
 const TRENCH_WALL := ["THE TRENCH", 75.0, 175.0]  # mark, from, to (m): the pipe walls (on the flat floor)
 const WALL_APRON := 9.5                 # behind a pipe wall the land is AT ITS TOP (WALL_TOP up, this wide: the
 const WALL_TOP := 6.98                  # wall + its 2 m deck): a wall air that goes long lands on land, not in a gap
 ## CREST GATES (was THE HUMP): over a crest you ride at cruise; a BOOST over CREST_FLY = one set pop up.
-const CRESTS := [["THE RISE", RISE_L], ["THE DOME", 0.0]]   # mark, metres past it (the top)
+const CRESTS := [["THE RISE", RISE_L]]   # mark, metres past it (the top). THE DOME's gate is gone (2026-12-09): at a
+										# boost speed its air flew 3 s, over THE LEDGE and its scripted line, 13 m off the road below
 const CREST_FLY := 36.0                 # an air over a top only above this (m/s: cruise is 31, a boost adds 8)
 const CREST_VY := 2.0                   # up speed = (speed - CREST_FLY) x this: 40 m/s = 8 m/s up, ~1 s air
 const CREST_VY_MAX := 8.0               # ... never more (m/s): a boost CHAIN at 53 m/s threw the demo 79 m up
+const CREST_LINE := [70.0, 2.5]         # SCRIPTED (2026-12-09): a crest gate's air is a ROLL line (land m past the top, apex m
+										# over it): the capped arc floated 3.4 s at 50 m/s and landed IN THE BORE's portal
 ## THE R1-R6 KIT (T 2026-12-09: "yes rebuild it", after the MEASURED NOTES in docs/course-study.md: a
 ## Riders straight is short and FULL). R1 = no plain stretch over PLAIN_MAX m (~4 s at cruise).
 const PLAIN_MAX := 125.0
@@ -172,6 +176,9 @@ const BORE_H := 9.0
 ## this one at grade (THE ROOF over THE CLIMB's top), and not in THE TUBE / THE BORE / the pipe walls.
 const BAR_H := 2.0
 const BAR_T := 1.0
+const BAR_COL_H := 40.0                 # its COLLISION is this tall (invisible over the 2 m wall): no air reaches its top
+										# (the demo landed ON a 2 m top at 41 m/s and was thrown off the map; at 6 m a crest air
+										# came to REST on the invisible top, hanging in the air). Scripted lines are placed: not stopped.
 const BAR_STEP := 4                     # plan points (m) per wall block
 const BAR_BANK := 3.0                   # the natural land this high (m) over the road, 3 m past its edge = a bank
 ## DETAIL (T 2026-12-09: "add more detail to map"): lamps on the barricades, section gantries, a scatter
@@ -466,6 +473,10 @@ func _build_circuit(with_bg: bool) -> Dictionary:
 		var hext := (hd * 1.5).abs() + (hd.cross(Vector3.UP) * (ROAD_W * 0.5 + 1.0)).abs()
 		layout.crests.append({"aabb": AABB(Vector3(hc.x - hext.x, hc.y - 0.5, hc.z - hext.z), Vector3(hext.x * 2.0, 3.0, hext.z * 2.0)),
 				"v_min": CREST_FLY, "vy_k": CREST_VY, "vy_max": CREST_VY_MAX})
+		var gext := (hd * 3.0).abs() + (hd.cross(Vector3.UP) * (ROAD_W * 0.5 + 1.0)).abs()   # the gate's air = a ROLL line (no pop line:
+		layout.launchers.append({"aabb": AABB(Vector3(hc.x - gext.x, hc.y - 0.5, hc.z - gext.z), Vector3(gext.x * 2.0, 4.0, gext.z * 2.0)),   # an ollie on a crest stays free)
+				"dir": hd, "vy": 0.0, "h_min": 0.0, "h_max": 0.0,
+				"line": {"roll": [pos(at(cg[0], cg[1] + CREST_LINE[0])), CREST_LINE[1]], "dir": dir(at(cg[0], cg[1] + CREST_LINE[0])), "centre": hc, "side_max": ROAD_W * 0.5 - 1.0, "keep_speed": true}})
 	# R5 SPEED PADS (ADD pads): a striped strip on the road, one burst per entry
 	for pd in PADS:
 		var pi0 := at(pd[0], pd[1])
@@ -721,6 +732,10 @@ static func walled(i: int) -> bool:
 
 ## BARRICADE blocks (static: the build + tests): {"pos" (the block's foot centre), "fwd" (along, unit,
 ## with the slope), "right", "len", "side", "i"}.
+static func _edge_right(pts: PackedVector3Array, k: int) -> Vector3:
+	var t := pts[mini(k + 1, pts.size() - 1)] - pts[maxi(k - 1, 0)]
+	return Vector3(t.x, 0, t.z).normalized().cross(Vector3.UP).normalized()
+
 static func barricades() -> Array:
 	if not _bar_cache.is_empty():
 		return _bar_cache
@@ -745,21 +760,30 @@ static func barricades() -> Array:
 		var fwd := (b - a).normalized()
 		var right := Vector3(fwd.x, 0, fwd.z).normalized().cross(Vector3.UP).normalized()
 		var hw := PLAZA_W * 0.5 if (i >= plaza0 and j <= plaza1) else ROAD_W * 0.5
+		var ra := _edge_right(pts, i)                 # each block spans its two EDGE points: a centre-line chord left
+		var rb := _edge_right(pts, j)                 # 0.9 m gaps on the outside of a drift turn (a board went through)
 		for sd in [-1.0, 1.0]:
-			var e: Vector3 = (a + b) * 0.5 + right * sd * (hw + BAR_T * 0.5)
+			var ea: Vector3 = a + ra * sd * (hw + BAR_T * 0.5)
+			var eb: Vector3 = b + rb * sd * (hw + BAR_T * 0.5)
+			var e: Vector3 = (ea + eb) * 0.5
 			var q: Vector3 = e + right * sd * 3.0
 			if land_h(q.x, q.z) > e.y + BAR_BANK:
 				continue                              # a cut bank stands here: it is the wall
 			var meets := false
-			var key := Vector2i(floori(e.x / 8.0), floori(e.z / 8.0))
-			for gx in range(-2, 3):
-				for gz in range(-2, 3):
+			var col_h := BAR_COL_H                    # the invisible wall stops 2 m under any road ABOVE it (a 40 m wall
+			var key := Vector2i(floori(e.x / 8.0), floori(e.z / 8.0))   # under THE ROOF / THE BLOCKS stood up through the road)
+			for gx in range(-3, 4):
+				for gz in range(-3, 4):
 					for k in grid.get(key + Vector2i(gx, gz), []):
-						if absi(k - i) > 40 and absf(pts[k].y - e.y) < 6.0 and Vector2(pts[k].x - e.x, pts[k].z - e.z).length() < ROAD_W * 0.5 + 3.0:
+						var hd := Vector2(pts[k].x - e.x, pts[k].z - e.z).length()
+						if absi(k - i) > 40 and absf(pts[k].y - e.y) < 6.0 and hd < ROAD_W * 0.5 + 3.0:
 							meets = true
+						if pts[k].y > e.y + 4.0 and hd < ROAD_W * 0.5 + 6.0:
+							col_h = minf(col_h, pts[k].y - e.y - 2.0)
 			if meets:
 				continue                              # another road meets this one at grade
-			out.append({"pos": e, "fwd": fwd, "right": right, "len": a.distance_to(b) + 0.6, "side": sd, "i": i})
+			var efw := (eb - ea).normalized()
+			out.append({"pos": e, "fwd": efw, "right": Vector3(efw.x, 0, efw.z).normalized().cross(Vector3.UP).normalized(), "len": ea.distance_to(eb) + 0.6, "side": sd, "i": i, "col_h": maxf(col_h, BAR_H)})
 		i = j
 	_bar_cache = out
 	return out
@@ -773,7 +797,9 @@ func _barricade_build(draw: bool) -> Array:
 		var bs := Basis(bb.right * BAR_T, Vector3.UP * (BAR_H + 0.5), bb.fwd * bb.len)
 		var xf := Transform3D(bs, bb.pos + Vector3.UP * (BAR_H - 0.5) * 0.5)   # 0.5 m under the road: no gap
 		xfs.append(xf)
-		faces.append_array(_box_faces(xf))
+		var ch: float = bb.col_h
+		var cb := Basis(bb.right * BAR_T, Vector3.UP * (ch + 0.5), bb.fwd * bb.len)
+		faces.append_array(_box_faces(Transform3D(cb, bb.pos + Vector3.UP * (ch - 0.5) * 0.5)))
 	_static_faces("Barricades", faces)
 	if draw:
 		_multi(xfs, BoxMesh.new(), _stripes(Color(0.98, 0.82, 0.22), Color(0.14, 0.14, 0.2), 0.5))

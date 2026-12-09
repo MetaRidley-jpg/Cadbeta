@@ -354,8 +354,9 @@ func _ready() -> void:
 			lnw.aabb = AABB(ln.aabb.position + lane.position, ln.aabb.size)
 			if ln.has("line"):                        # SCRIPTED LINE points are world points too
 				var lw: Dictionary = ln.line.duplicate()
-				lw.pop = [ln.line.pop[0] + lane.position, ln.line.pop[1]]
-				lw.roll = [ln.line.roll[0] + lane.position, ln.line.roll[1]]
+				for lk in ["pop", "roll"]:
+					if ln.line.has(lk):
+						lw[lk] = [ln.line[lk][0] + lane.position, ln.line[lk][1]]
 				lw.centre = ln.line.centre + lane.position
 				lnw.line = lw
 			b.launchers.append(lnw)
@@ -569,7 +570,7 @@ func _circ_in(_t: float, b: SkateBoard, mode: String) -> Vector3:
 	if mode == "drail":                          # DOME RAIL: line up under it, ollie onto it once before its start
 		var si := SkateCircuit.at(SkateCircuit.RAILS[4][1], SkateCircuit.RAILS[4][2])
 		var s_al := (lp0 - SkateCircuit.pos(si)).dot(SkateCircuit.dir(si))
-		side = -5.5 if s_al > -45.0 and s_al < 150.0 else 0.0
+		side = SkateCircuit.RAILS[4][4] if s_al > -45.0 and s_al < 150.0 else 0.0
 		jump = 1.0 if b.grounded and s_al > -9.0 and s_al < -3.0 and not b.get_meta("popped", false) else 0.0
 		if jump > 0.0:
 			b.set_meta("popped", true)
@@ -584,7 +585,7 @@ func _circ_in(_t: float, b: SkateBoard, mode: String) -> Vector3:
 	if mode == "hoops":                          # the HOOP chain: thread each ring (its side of the road)
 		var hs := SkateCircuit.hoop_side(lp0)
 		side = 0.0 if is_nan(hs) else hs
-	var turn := SkateCircuit.steer_seq(b, b.get_meta("route"), org, b.get_meta("cst"), side)
+	var turn := SkateCircuit.steer_seq(b, b.get_meta("route"), org, b.get_meta("cst"), side, 10 if mode == "drift" else clampi(int(b.speed() * 0.4), 10, 24))   # (drift lanes: the 10-point aim the drift tests were tuned on)
 	if mode == "kickspin" and not b.grounded and b.air_time > 0.1 and b.air_time < 0.8:
 		turn = 1.0                                 # a spin held on the line: it must not move the line
 	if mode == "drift":                          # every TURN piece in a drift (SkateCircuit.drift_input)
@@ -1548,7 +1549,7 @@ func _checks_circuit() -> void:
 		if chp.zs[i] > c_cross_z + 10.0 and absf(chp.xs[i] - x_cr) < 6.0:
 			chp_past = true
 	var chp_hop: Array = chp.takeoffs.filter(func(x): return absf(x.pos.z - c_cross_z) < 25.0)
-	print("circ_roof: past the crossing %s, airs at it %d" % [str(chp_past), chp_hop.size()])
+	print("circ_roof: past the crossing %s, airs at it %d, bails %d, off road %.1f at %s" % [str(chp_past), chp_hop.size(), chp.bails, chp.get("circ_off", 0.0), str(chp.get("circ_off_at", Vector3.ZERO))])
 	check(chp_past and chp_hop.is_empty() and chp.bails == 0 and chp.get("circ_off", 0.0) < SkateTrack.ROAD_W * 0.5, "CIRCUIT: THE ROOF rolls over the level crossing on THE CLIMB's top (no hop, no step)")
 	var big_land := func(cx): return cx.lands.filter(func(x): return x.info.air > 1.0).front() if cx.lands.any(func(x): return x.info.air > 1.0) else {}
 	var cdr := _case("circ_drop")
@@ -1590,7 +1591,7 @@ func _checks_circuit() -> void:
 		dr_ok = dr_ok and absf(tn[3] - dr_r) < dr_r * 0.1
 	check(dr_ok, "DRIFT TURNS: every turn piece (%d) is within 10%% of the centred-stick drift radius at cruise (%.1f m)" % [SkateCircuit.turns().size(), dr_r])
 	var cdft := _case("circ_drift")
-	print("circ_drift: drifts %s | bails %d | off road %.1f at %s | speed end %.1f" % [str(cdft.drifts.map(func(x): return [x.tier, snappedf(x.speed, 0.1)])), cdft.bails, cdft.get("circ_off", 0.0), str(cdft.get("circ_off_at", Vector3.ZERO)), cdft.b.speed()])
+	print("circ_drift: drifts %s | bails %d | off road %.1f at %s | speed end %.1f | lands %s" % [str(cdft.drifts.map(func(x): return [x.tier, snappedf(x.speed, 0.1)])), cdft.bails, cdft.get("circ_off", 0.0), str(cdft.get("circ_off_at", Vector3.ZERO)), cdft.b.speed(), str(cdft.lands.map(func(x): return [x.info.get("grade", "?"), x.clean]))])
 	check(cdft.drifts.size() >= 3 and cdft.drifts.all(func(x): return x.tier >= 1) and cdft.bails == 0 and cdft.get("circ_off", 0.0) < SkateTrack.ROAD_W * 0.5 and cdft.b.speed() > SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K) + 10.0,
 			"DRIFT TURNS: THE BLOCKS in drifts = 3+ DRIFT BOOSTS (a 90 at 45 m/s+ is too short to charge), on the road, no bail, out 10 m/s+ over cruise")
 	# --- THE BORE ---
@@ -1661,9 +1662,13 @@ func _checks_circuit() -> void:
 	var cwl := _case("circ_wall")
 	var cw_route: PackedVector3Array = cwl.b.get_meta("route")
 	var cw_far := 0.0
+	var cw_at := Vector3.ZERO
 	for wi2 in cwl.xs.size():
-		cw_far = maxf(cw_far, SkateTrack.off_line(Vector3(cwl.xs[wi2], cwl.ys[wi2], cwl.zs[wi2]), cw_route))
-	print("circ_wall: furthest off the line %.1f m (road edge %.1f) | bails %d | speed end %.1f" % [cw_far, SkateTrack.ROAD_W * 0.5, cwl.bails, cwl.b.speed()])
+		var cw_d := SkateTrack.off_line(Vector3(cwl.xs[wi2], cwl.ys[wi2], cwl.zs[wi2]), cw_route)
+		if cw_d > cw_far:
+			cw_far = cw_d
+			cw_at = Vector3(cwl.xs[wi2], cwl.ys[wi2], cwl.zs[wi2])
+	print("circ_wall: furthest off the line %.1f m (road edge %.1f) at %s | bails %d | speed end %.1f" % [cw_far, SkateTrack.ROAD_W * 0.5, str(cw_at), cwl.bails, cwl.b.speed()])
 	check(cw_far < SkateTrack.ROAD_W * 0.5 + 0.2 and cwl.bails == 0 and cwl.b.speed() > 15.0,
 			"BARRICADES: steering hard at one on an open straight, the board stays ON the road (no bail, still rolling)")
 	var c_run_ok := true                            # every kicker: KICK_RUNOUT m of straight road after its lip
