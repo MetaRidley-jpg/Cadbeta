@@ -239,7 +239,7 @@ func _ready() -> void:
 			"input": func(t, b): return _circ_in(t, b, "")},
 		{"name": "circ_drop_pop", "circuit": ["THE DOME", 40.0, "THE BLOCKS", 30.0], "speed": 26.0, "auto": true, "late_row": true,
 			"input": func(t, b): return _circ_in(t, b, "pop")},
-		{"name": "circ_start", "circuit": ["START", 0.0, "THE PLAZA", 0.0], "speed": 0.0, "auto": true, "late_row": true,
+		{"name": "circ_start", "circuit": ["THE BASE", 0.0, "THE PLAZA", 0.0], "speed": 0.0, "auto": true, "late_row": true,
 			"input": func(t, b): return _circ_in(t, b, "")},
 		# FLIP CARRY (T 2026-12-09: "held forward and back buttons dont carry into tricks"): brake held from the ramp
 		{"name": "kicker_held_brake", "at": Vector3(0, 0.35, 0), "dir": Vector3.FORWARD, "speed": 6.0, "late_row": true,
@@ -253,7 +253,7 @@ func _ready() -> void:
 		# THE LANDFORM (T 2026-12-09: "a cube and oval put together"): the kit moved onto the carved solid.
 		{"name": "circ_dome_rail", "share": "circ_blocks", "circuit": ["THE SADDLE", 40.0, "THE DOME", 80.0], "speed": 26.0, "auto": true, "late_row": true,
 			"input": func(t, b): return _circ_in(t, b, "drail")},
-		{"name": "circ_trench_wall", "share": "circ_hairpin", "circuit": ["THE TRENCH", 50.0, "START", -10.0], "speed": 26.0, "auto": true, "late_row": true,
+		{"name": "circ_trench_wall", "share": "circ_hairpin", "circuit": ["THE TRENCH", 50.0, "THE BASE", -10.0], "speed": 26.0, "auto": true, "late_row": true,
 			"input": func(t, b): return _circ_in(t, b, "wall")},
 		{"name": "circ_crest", "share": "circ_plaza_pop", "circuit": ["THE RISE", -10.0, "THE TRENCH", 20.0], "speed": SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K), "auto": true, "late_row": true,
 			"input": func(t, b): return _circ_in(t, b, "")},
@@ -263,6 +263,11 @@ func _ready() -> void:
 			"input": func(t, b): return _circ_in(t, b, "")},
 		{"name": "circ_roof", "share": "circ_kick_pop", "circuit": ["THE ROOF", 40.0, "THE SADDLE", 60.0], "speed": SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K), "auto": true, "late_row": true,
 			"input": func(t, b): return _circ_in(t, b, "")},
+		# THE R1-R6 REBUILD (T 2026-12-09: "yes rebuild it"): the hoop chain, the start on the dome
+		{"name": "circ_hoops", "share": "circ_blocks", "circuit": ["THE SADDLE", -10.0, "THE DOME", 0.0], "speed": SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K), "auto": true, "late_row": true,
+			"input": func(t, b): return _circ_in(t, b, "hoops")},
+		{"name": "circ_go", "share": "circ_start", "circuit": ["START", 0.0, "THE DROP", 60.0], "speed": 0.0, "auto": true, "late_row": true,
+			"input": func(t, b): return _circ_in(t, b, "pop")},
 	]
 	var park_n := specs.filter(func(x): return not x.get("origin", false) and not x.get("late_row", false)).size()   # a "late_row" lane sits past the grid: it never moves the others (a new row moved every lane and broke the big pipe)
 	var gi := 0
@@ -323,7 +328,11 @@ func _ready() -> void:
 				wpts.append(q + lane.position)
 			b.rails.append({"name": r.name, "kind": r.kind, "pts": wpts})
 		for pd in layout.pads:
-			b.pads.append({"aabb": AABB(pd.aabb.position + lane.position, pd.aabb.size), "dir": pd.dir, "speed": pd.speed})
+			b.pads.append({"aabb": AABB(pd.aabb.position + lane.position, pd.aabb.size), "dir": pd.dir, "speed": pd.speed, "add": pd.get("add", 0.0)})
+		for hp in layout.get("hoops", []):
+			var hpw: Dictionary = hp.duplicate()
+			hpw.pos = hp.pos + lane.position
+			b.hoops.append(hpw)
 		for cr in layout.get("crests", []):
 			var crw: Dictionary = cr.duplicate()
 			crw.aabb = AABB(cr.aabb.position + lane.position, cr.aabb.size)
@@ -357,6 +366,10 @@ func _ready() -> void:
 		c.launches = []
 		b.launched.connect(func(): c.launches.append({"t": c.t, "pos": b.global_position - lane.position, "v": b.velocity}))
 		b.popped.connect(func(late): c.pops.append({"late": late, "t": c.t, "grounded_before": b.grounded, "grinding": b.grinding}))
+		c.hoops = []                              # THE R1-R6 KIT: hoop passes + speed pad bursts
+		c.pad_hits = []
+		b.hoop_passed.connect(func(ch, link, done): c.hoops.append({"chain": ch, "link": link, "done": done, "t": c.t, "speed": b.speed()}))
+		b.pad_hit.connect(func(): c.pad_hits.append({"t": c.t, "speed": b.speed()}))
 		c.lips = []
 		c.drifts = []
 		c.drift_t1 = []
@@ -546,6 +559,9 @@ func _circ_in(_t: float, b: SkateBoard, mode: String) -> Vector3:
 		var wi := SkateCircuit.at("THE TRENCH", 110.0)
 		var w_al := (lp0 - SkateCircuit.pos(wi)).dot(SkateCircuit.dir(wi))
 		side = 14.0 if w_al > -20.0 and w_al < 0.0 else 0.0
+	if mode == "hoops":                          # the HOOP chain: thread each ring (its side of the road)
+		var hs := SkateCircuit.hoop_side(lp0)
+		side = 0.0 if is_nan(hs) else hs
 	var turn := SkateCircuit.steer_seq(b, b.get_meta("route"), org, b.get_meta("cst"), side)
 	if mode == "pop" and b.grounded:
 		var li := SkateCircuit.at("THE LEDGE")
@@ -1537,6 +1553,35 @@ func _checks_circuit() -> void:
 	var sw_end := Vector3(csw.xs[-1], csw.ys[-1], csw.zs[-1])
 	print("circ_trench_wall: wall airs %d (%s) | lands %s | bails %d | end off road %.1f" % [sw_air.size(), str(sw_air.map(func(x): return x.pos.snapped(Vector3.ONE * 0.1))), str(csw.lands.map(func(x): return [x.pos.snapped(Vector3.ONE * 0.1), x.clean])), csw.bails, SkateTrack.off_line(sw_end, sw_route)])
 	check(not sw_air.is_empty() and csw.bails == 0 and SkateTrack.off_line(sw_end, sw_route) < SkateTrack.ROAD_W * 0.5, "CIRCUIT TRENCH WALL: steer into a pipe wall of THE TRENCH = a wall air, it comes back in, no bail, back on the road")
+	# THE R1-R6 REBUILD (T 2026-12-09: "Does riders have this many stretches of straight forward areas?" ->
+	# the MEASURED NOTES -> "yes rebuild it")
+	var c_gaps := SkateCircuit.plain_gaps()
+	var c_gap0: Array = c_gaps[0] if not c_gaps.is_empty() else [0.0, 0]
+	var c_str := 0
+	for i in range(2, cp.size() - 2):
+		var sa := Vector2(cp[i].x - cp[i - 2].x, cp[i].z - cp[i - 2].z).normalized()
+		var sb := Vector2(cp[i + 2].x - cp[i].x, cp[i + 2].z - cp[i].z).normalized()
+		if absf(sa.angle_to(sb)) / 2.0 < 1.0 / 300.0:
+			c_str += 1
+	var c_str_k := float(c_str) / cp.size()
+	var go_t := (SkateCircuit.at("THE LEDGE") - SkateCircuit.at("START")) * SkateCircuit.PLAN_STEP / (SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K))
+	print("circuit R1-R6: longest plain %.0f m at %s (max %.0f) | straight %.0f %% | start > ledge %.1f s at cruise | bends with arrows %d" % [c_gap0[0], str(cp[c_gap0[1]].snapped(Vector3.ONE)), SkateCircuit.PLAIN_MAX, 100.0 * c_str_k, go_t, SkateCircuit.bends().size()])
+	check(c_gap0[0] <= SkateCircuit.PLAIN_MAX, "CIRCUIT R1: no plain stretch over %d m (~4 s at cruise): every straight carries a thing" % int(SkateCircuit.PLAIN_MAX))
+	check(c_str_k > 0.4 and c_str_k < 0.6, "CIRCUIT R2: about half the lap is straight (was 74 %)")
+	check(SkateCircuit.bends().size() >= 8, "CIRCUIT R6: chevron boards on every bend at R %d or tighter (%d bends)" % [int(SkateCircuit.ARROW_R), SkateCircuit.bends().size()])
+	var cgo := _case("circ_go")
+	var go_l: Dictionary = cgo.launches[0] if not cgo.launches.is_empty() else {}
+	print("circ_go: first launch at %s s, bails %d, lands %s" % [str(go_l.get("t", -1.0)), cgo.bails, str(cgo.lands.map(func(x): return [x.pos.snapped(Vector3.ONE * 0.1), x.clean]))])
+	check(not go_l.is_empty() and go_l.t > 3.0 and go_l.t < 7.0 and cgo.bails == 0, "CIRCUIT R3: from a standstill at the START gate, the first air (THE LEDGE pop) comes 3-7 s in")
+	var croof := _case("circ_roof")
+	print("circ_roof (THE TUBE + pads): pad bursts %s, airs %d, bails %d" % [str(croof.pad_hits.map(func(x): return snappedf(x.speed, 0.1))), croof.takeoffs.size(), croof.bails])
+	check(croof.pad_hits.size() >= 1 and croof.takeoffs.is_empty() and croof.bails == 0, "CIRCUIT R4 + R5: through THE TUBE on the roof, its floor SPEED PADS add speed, no air, no bail")
+	var chs := _case("circ_hoops")
+	var chp_miss := _case("circ_hairpin")
+	print("circ_hoops: passes %s | bails %d | off road %.1f | centre line (circ_hairpin) passes %d" % [str(chs.hoops.map(func(x): return [x.link, x.done, snappedf(x.speed, 0.1)])), chs.bails, chs.get("circ_off", 0.0), chp_miss.hoops.size()])
+	check(chs.hoops.size() == 3 and chs.hoops[-1].done and chs.hoops[-1].link == 3 and chs.bails == 0 and chs.get("circ_off", 0.0) < SkateTrack.ROAD_W * 0.5, "CIRCUIT HOOPS: thread the 3 rings on THE SADDLE in order = LINK 1, 2, 3 + the LINK burst")
+	check(chs.hoops.size() == 3 and chs.hoops[-1].speed > chs.hoops[0].speed + 3.0, "CIRCUIT HOOPS: ... the chain adds speed")
+	check(chp_miss.hoops.is_empty(), "CIRCUIT HOOPS: the centre line misses them (a ring sits 3 m to one side: a line to read)")
 	var crest_top := SkateCircuit.pos(SkateCircuit.at(SkateCircuit.CRESTS[0][0], SkateCircuit.CRESTS[0][1]))
 	var near_crest := func(x): return Vector2(x.pos.x - crest_top.x, x.pos.z - crest_top.z).length() < 25.0
 	var ccr := _case("circ_crest")

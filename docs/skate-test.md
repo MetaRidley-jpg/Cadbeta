@@ -340,6 +340,11 @@ T (2026-12-08): "Create a ground lock that stops the small himps from creating t
 - **TRAIL** (`SkateBoard._trail_*`, `TRAIL_N` 27, `TRAIL_W` 0.3 m, `TRAIL_MIN_V` 4 m/s x sqrt K): an ImmediateMesh ribbon, rebuilt each frame from one point per physics tick at the deck tail, flat to the deck. 3 stepped bands, no gradient. Colour = state (cruise cyan, dash magenta, drift tier, grind orange). `trail_on` turns it off.
 - Tests (+3): see the build log. The lock-off twin lane was dropped (a knife edge, and it moved the quarter-pipe twin).
 
+## THE R1-R6 REBUILD (2026-12-09)
+T (2026-12-09): "yes rebuild it" (after the MEASURED NOTES; T before that: "Does riders have this many stretches of straight forward areas? I feel like you're not even really taking notes")
+- New board kit: `SkateBoard._burst(spd, add, t)` = an ADDITIVE burst (part at once, the rest pushed `t` s, never past CHAIN_MAX). ADD PADS: a pad with `"add"` fires one burst per entry (`pad_hit`); old floor pads (`"speed"`) are unchanged. HOOPS: `SkateBoard.hoops` (`pos`, `dir`, `r`, `chain`, `i`, `n`); a forward pass through the ring plane inside `HOOP_SIDE` 2.4 m = a hoop; in order = `hoop_passed(chain, link, done)`; done = the LINK burst.
+- Layout key `"hoops"` (the scene and the test lanes copy it like pads). Detail + rules: `docs/course-study.md` "THE R1-R6 REBUILD".
+
 ## THE LANDFORM (2026-12-09)
 T (2026-12-09): "I think elevation changes is what's bothering me we need way more. Structure the stage cut out of a cut and oval put together instead and then use that elevated cut shape as a guide for the stage design following riders rules as well. I think this is a good scheme" (picked: "3D landform"; map: "Integegrate/slash" = rebuild THE CIRCUIT)
 - `SkateCircuit` is now carved into ONE solid (a cube + an oval dome). Detail, knobs, tests: `docs/course-study.md` "THE LANDFORM".

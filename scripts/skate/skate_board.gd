@@ -62,6 +62,8 @@ signal drift_charged(tier: int)  # a DRIFT reached charge tier 1 / 2
 signal drift_boosted(tier: int)  # a charged DRIFT let go = the DRIFT BOOST
 signal launched                  # a pop inside a LAUNCH zone (SkateTrack THE SPLIT): the big arc
 signal door_hit                  # a hard hit on a revolving door wing (SkateTrack) = a bail
+signal pad_hit                   # an ADD speed pad (THE CIRCUIT): a small burst
+signal hoop_passed(chain: int, link: int, done: bool)   # a HOOP of a chain; link = hoops in order so far; done = the whole chain
 
 # --- KNOBS (exaggerated on purpose) ---
 const G := 16.0                 # gravity (m/s²)
@@ -258,6 +260,12 @@ const BOOST_COST := 35.0
 const BOOST_SPEED := 21.0       # a boost from a slow roll still dashes to at least this (m/s, x sk) ...
 const BOOST_ADD := 8.0          # ... and ADDS this to the current speed (m/s, x sk): ADDITIVE BURST (T 2026-12-09: "drift boost speed needs to be additive and feel like a good burst, apply the same change to boost and increase overall base speed")
 const BURST_KICK := 0.55        # share of an add given AT ONCE (the burst); the rest pushes (BOOST_DASH) over the boost time
+const PAD_T := 0.5               # an ADD speed pad pushes (BOOST_DASH) this long after its burst
+const HOOP_ADD := 1.0           # each HOOP of a chain, in order, ADDS this (m/s, x sk) ...
+const HOOP_CHAIN_ADD := 5.0     # ... and the WHOLE chain adds this on its last hoop (the LINK burst): a chain = ONE boost
+								# (2 + 7 = 2 boosts threw the demo off the dome at 54 m/s)
+const HOOP_SIDE := 2.4          # a pass counts within this of the ring's centre line (m, sideways) ...
+const HOOP_UP := 1.2            # ... and with the board under the ring's top (centre + r - this)
 const BOOST_TIME := 0.7
 const BOOST_DASH := 40.0        # dash push (m/s²)
 # Riders study (T 2026-12-07: "Look at riders thoroughly"), shapes only, our own numbers:
@@ -382,6 +390,11 @@ var last_grade := ""
 var pumping := false             # this tick added pump speed (HUD)
 var rails: Array = []           # grind lines, WORLD coords: {"name", "kind", "pts": PackedVector3Array}
 var pads: Array = []            # boost pads, WORLD coords: {"aabb", "dir", "speed"}
+var hoops: Array = []           # HOOP chains, WORLD coords: {"pos" (ring centre), "dir" (through), "r", "chain", "i", "n" (hoops in the chain)}
+var _pad_on := {}               # pad index -> true while inside (an ADD pad fires once per entry)
+var _hoop_prev := Vector3.INF
+var _hoop_chain := -1           # the chain in progress, and the hoops passed in order
+var _hoop_link := 0
 var crests: Array = []          # CREST zones, WORLD coords: {"aabb", "v_min", "vy_k"}: fast over the top = air
 var launchers: Array = []       # LAUNCH zones, WORLD coords: {"aabb", "dir", "vy", "h_min", "h_max", opt. "roll_max", "vy_max"}
 var grinding := false
@@ -465,6 +478,10 @@ func place(pos: Vector3, facing: Vector3, speed := 0.0) -> void:
 	boost_t = -9.0
 	dash_charge = 0.0
 	_drift_cancel()
+	_hoop_prev = Vector3.INF
+	_hoop_chain = -1
+	_hoop_link = 0
+	_pad_on.clear()
 	_grind_rp = 0.0
 	grinding = false
 	rail_hop = false
@@ -500,6 +517,7 @@ func speed() -> float:
 
 func step(dt: float) -> void:
 	_prev_pos = global_position
+	_hoop_check()
 	_vis_prev_basis = _vis_basis
 	_g_cd -= dt
 	boost_t -= dt
@@ -626,11 +644,22 @@ func _ground(dt: float) -> void:
 		v = v.normalized() * maxf(0.0, spd - (ROLL_DRAG + AIR_DRAG / wk * spd * spd) * dt)
 	if boost_t > 0.0 and v.dot(roll_dir) < boost_cap:   # FLOW dash (a chain raises the cap)
 		v += roll_dir * BOOST_DASH * dt
-	for pad in pads:                              # boost pads
+	for pi in pads.size():                        # boost pads
+		var pad: Dictionary = pads[pi]
 		if (pad.aabb as AABB).has_point(global_position):
+			if pad.get("add", 0.0) > 0.0:             # an ADD pad (THE CIRCUIT): one burst per entry
+				if not _pad_on.has(pi):
+					_pad_on[pi] = true
+					var pspd := v.length()
+					var pk := _burst(pspd, pad.add, PAD_T)
+					v += (v / pspd if pspd > 0.5 else -board.z) * pk
+					pad_hit.emit()
+				continue
 			var pd: Vector3 = pad.dir
 			if v.dot(pd) < pad.speed:
 				v += pd * BOOST_ACCEL * dt
+		else:
+			_pad_on.erase(pi)
 	velocity = v
 	_roll_speed = v.length()
 	if in_jump:
@@ -686,6 +715,49 @@ func _drift_end(spd: float, released: bool) -> float:
 	grind_dashed = false
 	drift_boosted.emit(tier)
 	return kick
+
+## An ADDITIVE burst from the kit (speed pad, hoop): raises the boost cap by `add` (m/s, absolute) over
+## `spd`, never past CHAIN_MAX, and pushes `t` s. Returns the part given AT ONCE (the caller adds it).
+func _burst(spd: float, add: float, t: float) -> float:
+	var cap := minf(spd + add, CHAIN_MAX * sk)
+	boost_cap = maxf(cap, boost_cap) if boost_t > 0.0 else cap
+	boost_t = maxf(boost_t, t)
+	return clampf(add * BURST_KICK, 0.0, maxf(0.0, boost_cap - spd))
+
+## HOOPS: a pass = the board crossed the ring's plane (forward) inside the ring. In order = a LINK;
+## the last hoop of a chain in order = the LINK burst. Out of order or a miss restarts the chain.
+func _hoop_check() -> void:
+	var p := global_position
+	if _hoop_prev == Vector3.INF or hoops.is_empty():
+		_hoop_prev = p
+		return
+	for h in hoops:
+		var hd: Vector3 = h.dir
+		var hp: Vector3 = h.pos
+		var a := (_hoop_prev - hp).dot(hd)
+		var b := (p - hp).dot(hd)
+		if a < 0.0 and b >= 0.0:
+			var x := _hoop_prev.lerp(p, a / (a - b)) - hp
+			var side := absf(x.dot(hd.cross(Vector3.UP).normalized()))
+			if side < HOOP_SIDE and x.y < float(h.r) - HOOP_UP and x.y > -float(h.r) - 1.0:
+				if int(h.i) == 0 or int(h.chain) != _hoop_chain or int(h.i) != _hoop_link:
+					_hoop_chain = int(h.chain)
+					_hoop_link = 0
+				if int(h.i) == _hoop_link:
+					_hoop_link += 1
+				var done: bool = _hoop_link == int(h.n)
+				var add := (HOOP_ADD + (HOOP_CHAIN_ADD if done else 0.0)) * sk
+				var spd := velocity.length()
+				var k := _burst(spd, add, PAD_T if not done else BOOST_TIME)
+				if grinding:
+					_g_speed += k
+				else:
+					velocity += (velocity / spd if spd > 0.5 else -board.z) * k
+				hoop_passed.emit(_hoop_chain, _hoop_link, done)
+				if done:
+					_hoop_chain = -1
+					_hoop_link = 0
+	_hoop_prev = p
 
 ## A drift stops with no boost (take-off, rail, bail, spawn).
 func _drift_cancel() -> void:
@@ -1515,6 +1587,10 @@ func _bail(vt: Vector3) -> void:
 	boost_t = -9.0
 	dash_charge = 0.0
 	_drift_cancel()
+	_hoop_prev = Vector3.INF
+	_hoop_chain = -1
+	_hoop_link = 0
+	_pad_on.clear()
 	velocity = vt * 0.4
 	grounded = false
 	charge = 0.0

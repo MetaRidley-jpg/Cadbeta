@@ -111,7 +111,19 @@ T (2026-12-09): "Does riders have this many stretches of straight forward areas?
 - **R5 SPEED PADS** on the floor of straights: they are the most common thing in all 6 logs.
 - **R6 ARROWS ON EVERY BEND** that needs a read (not only the signed U-turn).
 
+## THE R1-R6 REBUILD (2026-12-09)
+T (2026-12-09): "yes rebuild it" (after the MEASURED NOTES; T before that: "Does riders have this many stretches of straight forward areas? I feel like you're not even really taking notes")
+- **Result**: straight 74 % -> 53 %; longest plain stretch ~10 s -> 76 m (2.4 s, limit `PLAIN_MAX` 125 m); first air from the gate 4.6 s (from a standstill); 13 bends with chevron boards; lap 68 s (unchanged).
+- **R2 WIGGLES** (a new plan piece `"wig": deg`: bends +w, -2w, +w with ONE smoothstep height; heading AND line come back, so the crossings stay put): THE TRENCH's way out (20 deg, R 50), THE CLIMB (16 deg, R 157), THE SADDLE (24 deg, R 54, the hoop line), THE DOME climb (10 deg, R 179; 16 deg + a hoop burst threw the demo off the dome at 54 m/s).
+- **R3 START** moved to the dome top (`START_PAST` 12 m past it: on the flat top a board at rest drifted back and turned round). The ledge pop comes ~5 s after the go. The old start is THE BASE.
+- **R4 THE TUBE** (`TUBE`): 110 m roofed on the cube's top (THE ROOF), with pads inside.
+- **R5 SPEED PADS** (`PADS`, `PAD_ADD` 6.9 m/s = 4 x sqrt K): ADD pads (`SkateBoard._burst`, once per entry, `pad_hit`). 5 strips: after THE RISE's crest (before it they fed a 50 / 50 crest air at cruise), THE TRENCH run-in, 2 on THE CLIMB, 1 in THE TUBE.
+- **HOOP CHAIN** (`HOOPS`, `HOOP_R` 3.5): 3 rings on THE SADDLE's wiggle, 3 m to the inside of each bend. In order = LINK 1, 2, 3 (`SkateBoard.hoop_passed`); the 3rd = the LINK burst. A chain = ONE boost (`HOOP_ADD` 1 + 1 + (1 + `HOOP_CHAIN_ADD` 5)) x sqrt K. The centre line misses them: a line to read.
+- **R6 ARROWS** (`ARROW_R` 60, `SkateCircuit.bends()`): chevron boards on the outside of every bend at R 60 or tighter (THE HAIRPIN keeps its sign + boards).
+- `SkateCircuit.things()` + `plain_gaps()` = the R1 count (what covers each metre of the lap). A test fails if a stretch goes over `PLAIN_MAX`.
+
 ## Knobs
+R1-R6: `PLAIN_MAX` 125, `PADS` + `PAD_ADD` 6.9 + `PAD_W` 9, `TUBE` + `TUBE_H` 9, `HOOPS` + `HOOP_R` 3.5 + `HOOP_Y` 3.3 (+ `SkateBoard.HOOP_*`), `ARROW_R` 60, `START_PAST` 12, wiggle degrees in `PLAN`.
 `PLAN` (the shape), `CUBE_*`, `DOME_*` (the solid), `CUT_K` 1.6, `CUT_A`, `FILL_K` 1, `FILL_MAX` 8 (the carve), `ROOF_H` 24, `LEDGE_H` 22, `SADDLE_Y` 18, `DOME_Y` 31, `RISE_H` 6, `TRENCH_Y` -4, `CLIMB_L` 175, `DROP_VY` 14, `DROP_H` [26, 30], `C_KICKERS`, `RAILS`, `TRENCH_WALL`, `CRESTS` + `CREST_FLY` 36 / `CREST_VY` 2 / `CREST_VY_MAX` 8, `C_SPOTS`, `C_ARCS`, `C_SECTIONS`.
 
 ## Tests (skate suite)
@@ -119,3 +131,4 @@ T (2026-12-09): "Does riders have this many stretches of straight forward areas?
 - Rides on AUTO, no bail, on the road: THE BLOCKS, THE HAIRPIN, START under THE BRIDGE (no hop), THE LEDGE rolled off (clean, 1.6 s), THE LEDGE popped (one set arc, clean on the straight, 2.6 s).
 - The test lanes now use 27 of 32 physics layers (a check guards it).
 - LANDFORM (2026-12-09): the plan closes; lap 40-70 s; 6+ height legs + 40 m climb; overlapping roads level or 12 m+ apart; the carved land never covers the road; a 20 m+ cut; one signed turn; AUTO lanes on every section; THE ROOF crosses THE CLIMB's top with no hop; THE DROP roll vs pop; DOME RAIL 100 m+ over the top; a TRENCH wall air; THE RISE crest: no air at cruise, one clean air on a boost, small at the cap. Skate 255 -> 259. Lanes past their end mark keep a +150 m route.
+- R1-R6 (2026-12-09): R1 longest plain stretch <= 125 m; R2 40-60 % straight; R3 from a standstill at START the first air comes 3-7 s in (`circ_go`); R4 + R5 through THE TUBE the pads add speed, no air (`circ_roof`); HOOPS: LINK 1-2-3 + the burst, speed up, the centre line misses (`circ_hoops`, `circ_hairpin`); R6 13 bends with boards. Skate 259 -> 267.

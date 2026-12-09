@@ -39,13 +39,14 @@ const TRENCH_Y := -4.0                  # THE TRENCH: a sunken half-pipe (below 
 const CLIMB_L := 175.0                  # crest lengths (smoothstep L >= sqrt(6 H 189)): 0 > 24 m
 const SADDLE_L := 90.0                  # 24 > 18
 const DOME_UP := 125.0                  # 18 > 31
-const DOME_DOWN := 110.0                # 31 > 22
+const DOME_DOWN := 114.0                # 31 > 22 (+4 m: the wiggles before it shorten the line; the ledge stays over the start)
 const RISE_L := 90.0                    # 0 > 6, then 6 > 0 (its crest air at CHAIN_MAX lands before the trench turn)
 const TRENCH_IN := 70.0                 # 0 > -4 (and -4 > 0 out)
 const TRENCH_FLAT := 110.0              # the flat floor (the pipe walls)
 const DROP_RUN := 130.0                 # straight road after THE LEDGE (a pop lands ~80 m out)
 const DROP_VY := 14.0                   # THE DROP: a pop at the ledge = a set arc (up m/s) ...
 const DROP_H := [26.0, 30.0]            # ... and along (m/s, clamped): lands on the straight below at any speed
+const START_PAST := 12.0                # START sits this far past the dome top, on the way down: the ledge pop ~5 s after the go
 const PLAN_STEP := 1.0                  # point spacing (m)
 
 ## The turtle. s = straight (m), a = arc radius + deg (+ = right), to_x / to_z = straight until the
@@ -71,13 +72,13 @@ const PLAN := [
 	{"mark": "THE TRENCH"},
 	{"s": TRENCH_IN, "y": TRENCH_Y},
 	{"s": TRENCH_FLAT},
-	{"s": TRENCH_IN, "y": 0.0},
+	{"s": TRENCH_IN, "y": 0.0, "wig": 20.0},         # R1-R6 rebuild: the way out WIGGLES (R 50)
 	{"to_x": -190.0},
 	{"a": 45.0, "deg": 90.0},
-	{"mark": "START"},
+	{"mark": "THE BASE"},                           # the old START (the gate moved to the dome: R3)
 	{"a": 40.0, "deg": 90.0},
 	{"mark": "THE CLIMB"},
-	{"s": CLIMB_L, "y": ROOF_H},
+	{"s": CLIMB_L, "y": ROOF_H, "wig": 16.0},       # the climb WIGGLES up the cube's face (R 157)
 	{"to_x": 25.0},                             # 40 m+ of LEVEL roof before THE ROOF crosses it (a rising climb = a step)
 	{"a": 30.0, "deg": -90.0},
 	{"mark": "THE PLAZA"},
@@ -89,8 +90,8 @@ const PLAN := [
 	{"mark": "THE ROOF"},
 	{"to_z": -332.0},
 	{"mark": "THE SADDLE"},
-	{"s": SADDLE_L, "y": SADDLE_Y},
-	{"s": DOME_UP, "y": DOME_Y},
+	{"s": SADDLE_L, "y": SADDLE_Y, "wig": 24.0},    # the HOOP chain rides this wiggle's line (R 54)
+	{"s": DOME_UP, "y": DOME_Y, "wig": 10.0},       # (R 179: gentle, DOME RAIL rides it at speed)
 	{"mark": "THE DOME"},
 	{"s": DOME_DOWN, "y": LEDGE_H},
 	{"mark": "THE LEDGE"},
@@ -132,6 +133,20 @@ const CRESTS := [["THE RISE", RISE_L], ["THE DOME", 0.0]]   # mark, metres past 
 const CREST_FLY := 36.0                 # an air over a top only above this (m/s: cruise is 31, a boost adds 8)
 const CREST_VY := 2.0                   # up speed = (speed - CREST_FLY) x this: 40 m/s = 8 m/s up, ~1 s air
 const CREST_VY_MAX := 8.0               # ... never more (m/s): a boost CHAIN at 53 m/s threw the demo 79 m up
+## THE R1-R6 KIT (T 2026-12-09: "yes rebuild it", after the MEASURED NOTES in docs/course-study.md: a
+## Riders straight is short and FULL). R1 = no plain stretch over PLAIN_MAX m (~4 s at cruise).
+const PLAIN_MAX := 125.0
+const PAD_ADD := 6.9                    # R5 SPEED PADS on the floor: each ADDS this (m/s, = 4 x sqrt K) once per entry
+const PAD_W := 9.0
+const PADS := [["THE RISE", 120.0, 24.0, 0.0], ["THE TRENCH", 8.0, 24.0, 0.0], ["THE CLIMB", 30.0, 24.0, -2.5],  # RISE pads sit AFTER the crest: before it they fed a 50 / 50 crest air at cruise
+		["THE CLIMB", 110.0, 24.0, -2.5], ["THE ROOF", 40.0, 24.0, 0.0]]   # mark, from (m), length, side
+const TUBE := ["THE ROOF", 10.0, 120.0]  # R4 THE TUBE: mark, from, to (m): a roofed stretch on the cube's top
+const TUBE_H := 9.0                     # inside height (an ollie at K 3 peaks ~5 m)
+const HOOPS := [[["THE SADDLE", 22.0, 3.0], ["THE SADDLE", 45.0, -3.0], ["THE SADDLE", 68.0, 3.0]]]   # chains: [mark, m, side]
+const HOOP_R := 3.5                     # ring radius (m); its centre sits HOOP_Y over the road
+const HOOP_Y := 3.3
+const ARROW_R := 60.0                   # R6: chevron boards on every bend this tight or tighter (THE HAIRPIN has its own)
+const AIR_RUN := 85.0                   # a launch air covers this much road after its lip (for the R1 count)
 ## Spawn spots: [mark, metres past it, speed]. Never inside a ramp.
 const C_SPOTS := [["START", 0.0, 0.0], ["THE PLAZA", -20.0, 22.0], ["THE BLOCKS", -10.0, 22.0], ["THE HAIRPIN", -30.0, 22.0],
 		["THE CLIMB", 0.0, 24.0], ["THE TRENCH", 20.0, 26.0], ["THE SADDLE", 0.0, 26.0], ["THE RISE", 0.0, 24.0]]
@@ -167,7 +182,18 @@ static func plan() -> Dictionary:
 		elif c.has("a"):
 			length = deg_to_rad(absf(c.deg)) * c.a
 		var n := maxi(1, int(roundf(length / PLAN_STEP)))
-		if c.has("a"):
+		if c.has("wig"):                         # a WIGGLE: bends +w, -2w, +w deg (R = s / (4 w)): heading AND line
+			var wk := deg_to_rad(c.wig) * 4.0 / length   # come back; ONE smoothstep height over the whole piece
+			var step := length / n
+			for i in n:
+				var u := (i + 0.5) * step
+				var sg := 1.0 if (u < length * 0.25 or u >= length * 0.75) else -1.0
+				h = h.rotated(Vector3.UP, -sg * wk * step * 0.5)
+				p += h * step
+				h = h.rotated(Vector3.UP, -sg * wk * step * 0.5)
+				p.y = lerpf(y0, y1, smoothstep(0.0, 1.0, float(i + 1) / n))
+				pts.append(p)
+		elif c.has("a"):
 			var sgn := signf(c.deg)
 			var right := h.cross(Vector3.UP)
 			var ctr: Vector3 = p + right * sgn * c.a
@@ -184,7 +210,8 @@ static func plan() -> Dictionary:
 				p += h * step
 				p.y = lerpf(y0, y1, smoothstep(0.0, 1.0, float(i + 1) / n))
 				pts.append(p)
-	_plan_cache = {"pts": pts, "marks": marks}
+	marks["START"] = marks["THE DOME"] + int(START_PAST / PLAN_STEP)   # R3: the gate just over the dome top (on the flat top a
+	_plan_cache = {"pts": pts, "marks": marks}                         # board at rest drifted back and turned round)
 	return _plan_cache
 
 ## The plan index `m` metres past a mark (negative = before it).
@@ -397,6 +424,47 @@ func _build_circuit(with_bg: bool) -> Dictionary:
 		var hext := (hd * 1.5).abs() + (hd.cross(Vector3.UP) * (ROAD_W * 0.5 + 1.0)).abs()
 		layout.crests.append({"aabb": AABB(Vector3(hc.x - hext.x, hc.y - 0.5, hc.z - hext.z), Vector3(hext.x * 2.0, 3.0, hext.z * 2.0)),
 				"v_min": CREST_FLY, "vy_k": CREST_VY, "vy_max": CREST_VY_MAX})
+	# R5 SPEED PADS (ADD pads): a striped strip on the road, one burst per entry
+	for pd in PADS:
+		var pi0 := at(pd[0], pd[1])
+		var pi1 := at(pd[0], pd[1] + pd[2])
+		var lo := Vector3.INF
+		var hi := -Vector3.INF
+		for i in range(pi0, pi1 + 1):
+			var rt := dir(i).cross(Vector3.UP)
+			for e in [-1.0, 1.0]:
+				var q: Vector3 = pos(i) + rt * (pd[3] + e * PAD_W * 0.5)
+				lo = lo.min(q)
+				hi = hi.max(q)
+		layout.pads.append({"aabb": AABB(lo - Vector3(0, 0.5, 0), hi - lo + Vector3(0, 2.0, 0)), "dir": dir(pi0), "speed": 0.0, "add": PAD_ADD})
+		if with_bg:
+			_pad_strip(pi0, pi1, pd[3])
+	# R4 THE TUBE
+	_tube(pts, at(TUBE[0], TUBE[1]), at(TUBE[0], TUBE[2]))
+	# HOOP chains (in order = a LINK; the whole chain = a burst)
+	layout["hoops"] = []
+	var ring := _stripes(Color(0.3, 0.95, 1.0), Color(1.0, 0.3, 0.75), 0.5)
+	for ci in HOOPS.size():
+		var chain: Array = HOOPS[ci]
+		for hi in chain.size():
+			var hh: Array = chain[hi]
+			var ix := at(hh[0], hh[1])
+			var hd := dir(ix)
+			var hc: Vector3 = pos(ix) + hd.cross(Vector3.UP) * hh[2] + Vector3.UP * HOOP_Y
+			layout.hoops.append({"pos": hc, "dir": hd, "r": HOOP_R, "chain": ci, "i": hi, "n": chain.size()})
+			var tm := TorusMesh.new()
+			tm.inner_radius = HOOP_R - 0.35
+			tm.outer_radius = HOOP_R
+			tm.rings = 24
+			var mi := MeshInstance3D.new()
+			mi.mesh = tm
+			mi.material_override = ring
+			var hr := hd.cross(Vector3.UP)
+			mi.transform = Transform3D(Basis(hr, hd, hr.cross(hd)), hc)
+			add_child(mi)
+	# R6 ARROWS: chevron boards on the outside of every bend at ARROW_R or tighter
+	if with_bg:
+		_arrows()
 	# pillars under a BRIDGE (the road high over the carved land), never on a lower road
 	var pillar := _stripes(Color(0.98, 0.8, 0.2), Color(0.15, 0.15, 0.2), 0.5)
 	for i in range(0, pts.size(), 6):
@@ -561,6 +629,160 @@ static func course_spec() -> Dictionary:
 			bits.append(pos(i) + dir(i).cross(Vector3.UP) * off + Vector3.UP * SkateCourse.BIT_H)
 		arcs.append(bits)
 	return {"sections": secs, "arcs": arcs}
+
+## THE TUBE: 2 walls + a roof over a straight stretch (collision on: a wall is a wall).
+func _tube(pts: PackedVector3Array, i0: int, i1: int) -> void:
+	var mat := _stripes(Color(0.2, 0.22, 0.32), Color(0.35, 0.85, 0.95), 0.25)
+	var roof := _tiles(Color(0.16, 0.17, 0.25), Color(0.13, 0.14, 0.2), Color(0.35, 0.85, 0.95), 0.125)
+	var a := pts[i0]
+	var b := pts[i1]
+	var mid := (a + b) * 0.5
+	var d := Vector3(b.x - a.x, 0, b.z - a.z)
+	var l := d.length()
+	var yaw := atan2(d.x, d.z)
+	for sd in [-1.0, 1.0]:
+		var w := CSGBox3D.new()
+		w.size = Vector3(1.0, TUBE_H, l)
+		w.rotation = Vector3(0, yaw, 0)
+		w.position = mid + Basis(Vector3.UP, yaw) * Vector3(sd * (ROAD_W * 0.5 + 0.5), TUBE_H * 0.5, 0)
+		w.use_collision = true
+		w.material = mat
+		add_child(w)
+	var r := CSGBox3D.new()
+	r.size = Vector3(ROAD_W + 2.0, 1.0, l)
+	r.rotation = Vector3(0, yaw, 0)
+	r.position = mid + Vector3.UP * (TUBE_H + 0.5)
+	r.use_collision = true
+	r.material = roof
+	add_child(r)
+
+## A speed pad's look: short tilted plates along the road (they follow its slope and bends).
+func _pad_strip(i0: int, i1: int, side: float) -> void:
+	var img := Image.create(1, 4, false, Image.FORMAT_RGB8)
+	for y in 4:
+		img.set_pixel(0, y, Color(1, 0.2, 0.7) if y < 2 else Color(1, 0.85, 0.2))
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3.ONE * 0.5
+	for i in range(i0, i1, 3):
+		var j := mini(i + 3, i1)
+		var a: Vector3 = pos(i) + dir(i).cross(Vector3.UP) * side
+		var b: Vector3 = pos(j) + dir(j).cross(Vector3.UP) * side
+		var plate := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(PAD_W, 0.02, a.distance_to(b) + 0.05)
+		plate.mesh = bm
+		plate.material_override = m
+		add_child(plate)
+		var c := (a + b) * 0.5 + Vector3.UP * 0.03
+		plate.global_position = c
+		plate.look_at(c + (b - a), Vector3.UP)
+
+## R6 bends: runs of plan points turning at ARROW_R or tighter (one sign), not THE HAIRPIN.
+## [i0, i1, side] (side +1 = a right bend).
+static func bends() -> Array:
+	var cp: PackedVector3Array = plan().pts
+	var out := []
+	var h0 := at("THE HAIRPIN")
+	var h1 := at("THE ROOF")
+	var run0 := -1
+	var run_s := 0.0
+	for i in range(1, cp.size() - 1):
+		var d0 := Vector3(cp[i].x - cp[i - 1].x, 0, cp[i].z - cp[i - 1].z).normalized()
+		var d1 := Vector3(cp[i + 1].x - cp[i].x, 0, cp[i + 1].z - cp[i].z).normalized()
+		var k := d1.dot(d0.cross(Vector3.UP)) / PLAN_STEP       # + = turning right (1 / radius)
+		var sg := signf(k) if absf(k) >= 1.0 / ARROW_R - 0.0005 and (i < h0 or i > h1) else 0.0
+		if sg != run_s:
+			if run_s != 0.0 and i - run0 > 8:
+				out.append([run0, i - 1, run_s])
+			run0 = i
+			run_s = sg
+	return out
+
+func _arrows() -> void:
+	var tex := ImageTexture.create_from_image(SkateTestScene._chevron_img())
+	var cmat := StandardMaterial3D.new()
+	cmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cmat.albedo_texture = tex
+	cmat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	var flip_mat := cmat.duplicate()
+	flip_mat.uv1_scale = Vector3(-1, 1, 1)
+	for bd in bends():
+		var n := clampi(int((bd[1] - bd[0]) / 20), 2, 4)
+		for k in n:
+			var j: int = bd[0] + int((bd[1] - bd[0]) * (0.1 + 0.8 * k / maxf(1.0, n - 1.0)))
+			var p := pos(j)
+			var d := dir(j)
+			var right := d.cross(Vector3.UP).normalized()
+			var q := MeshInstance3D.new()
+			var qm := QuadMesh.new()
+			qm.size = Vector2(4.0, 2.0)
+			q.mesh = qm
+			q.material_override = cmat if bd[2] < 0.0 else flip_mat
+			add_child(q)
+			var at_p: Vector3 = p - right * bd[2] * (ROAD_W * 0.5 + 2.5) + Vector3.UP * 1.6
+			q.global_position = at_p
+			q.look_at(at_p + d, Vector3.UP)
+
+## HOOP line (demo + tests): the side (m right of centre) of the next hoop ahead within 45 m, else NAN.
+static func hoop_side(p: Vector3) -> float:
+	for chain in HOOPS:
+		for hh in chain:
+			var ix := at(hh[0], hh[1])
+			var hp := pos(ix)
+			var al := (p - hp).dot(dir(ix))
+			if al < 1.5 and al > -45.0 and absf(p.y - hp.y) < 8.0 and Vector2(p.x - hp.x, p.z - hp.z).length() < 50.0:
+				return hh[2]
+	return NAN
+
+## R1: what fills the lap. [i0, i1, kind] spans of plan indices (a thing is seen a little before it).
+static func things() -> Array:
+	var n: int = plan().pts.size()
+	var out := []
+	out.append([at("THE LEDGE", -20.0), n - 1, "ledge"])
+	out.append([0, at("THE DROP", AIR_RUN), "drop air"])
+	for kp in C_KICKERS:
+		out.append([at(kp[0], kp[1] - 15.0), at(kp[0], kp[1] + AIR_RUN), "kicker " + kp[0]])
+	for rr in RAILS:
+		out.append([at(rr[1], rr[2] - 10.0), at(rr[1], rr[3]), "rail " + rr[0]])
+	out.append([at(TRENCH_WALL[0], TRENCH_WALL[1] - 10.0), at(TRENCH_WALL[0], TRENCH_WALL[2]), "pipe walls"])
+	for cg in CRESTS:
+		out.append([at(cg[0], cg[1] - 30.0), at(cg[0], cg[1] + 20.0), "crest " + cg[0]])
+	for pd in PADS:
+		out.append([at(pd[0], pd[1] - 15.0), at(pd[0], pd[1] + pd[2]), "pads " + pd[0]])
+	out.append([at(TUBE[0], TUBE[1] - 10.0), at(TUBE[0], TUBE[2]), "tube"])
+	for chain in HOOPS:
+		out.append([at(chain[0][0], chain[0][1] - 15.0), at(chain[-1][0], chain[-1][1] + 5.0), "hoops"])
+	for bd in bends():
+		out.append([bd[0] - 10, bd[1], "bend"])
+	out.append([at("THE HAIRPIN", -30.0), at("THE ROOF"), "hairpin"])
+	out.append([at("THE PLAZA", -10.0), at("THE PLAZA", PLAZA_L), "plaza"])
+	return out
+
+## R1: the plain stretches (nothing in `things()`), longest first: [length m, from index].
+static func plain_gaps() -> Array:
+	var n: int = plan().pts.size()
+	var cov := PackedByteArray()
+	cov.resize(n)
+	for t in things():
+		for i in range(maxi(0, t[0]), mini(n - 1, t[1]) + 1):
+			cov[i] = 1
+	var gaps := []
+	var g0 := -1
+	for i in n:
+		if cov[i] == 0 and g0 < 0:
+			g0 = i
+		elif cov[i] == 1 and g0 >= 0:
+			gaps.append([(i - g0) * PLAN_STEP, g0])
+			g0 = -1
+	if g0 >= 0:
+		gaps.append([(n - g0) * PLAN_STEP, g0])
+	gaps.sort_custom(func(x, y): return x[0] > y[0])
+	return gaps
 
 ## A striped lip board across the ledge end (look only: you see where the road stops).
 func _ledge_lip(p: Vector3, d: Vector3) -> void:

@@ -896,6 +896,13 @@ T (2026-12-07): "You failed last night, continue"
 T (2026-12-07): "MP4 demos"
 - 4 demos, 12 s, 1280x720 30 fps H.264 + AAC: START, RAILS, MEGA, BIG PIPE (`build/mp4/`, not committed). Frames checked at 6 s. Recipe in `docs/skate-test.md`.
 
+## Skate: THE CIRCUIT rebuilt to rules R1-R6 (2026-12-09)
+T (2026-12-09): "yes rebuild it" (after the MEASURED NOTES; T before that: "Does riders have this many stretches of straight forward areas? I feel like you're not even really taking notes")
+- Straight 74 % -> 53 % (WIGGLE pieces), plain stretches <= 76 m (2.4 s), START on the dome (first air 4.6 s from a standstill), THE TUBE on the roof, 5 strips of ADD speed pads, a 3-hoop chain (LINK burst = one boost), chevron boards on 13 bends.
+- Board: `SkateBoard._burst` (additive kit bursts), ADD pads (`pad_hit`), hoop chains (`hoops`, `hoop_passed`).
+- Bugs found: a board at rest on the flat dome top drifted back and turned round (START moved 12 m down); a hoop chain worth 2 boosts + a 16 deg dome wiggle threw the demo off the dome at 54 m/s (chain = 1 boost, wiggle 10 deg); RISE pads before the crest made its air a coin toss at cruise (moved after it).
+- Tests: skate 259 -> 267. All 10 suites pass. 8 / 8 jitter seeds pass. Frames checked: the full demo lap (no bail: 6 PERFECT, 2 CLEAN, 1 SKETCHY), THE TUBE with pads, LINK 1 at the first hoop with chevron boards on the saddle bends.
+
 ## Skate: MEASURED course notes (2026-12-09)
 T (2026-12-09): "Does riders have this many stretches of straight forward areas? I feel like you're not even really taking notes"
 - Logged every 2 s tile of lap 1 on all 6 courses (road + thing). Result: Riders straights are short in time and full; ours are long and bare. 6 new rules (R1-R6) in `docs/course-study.md`. No game change yet.

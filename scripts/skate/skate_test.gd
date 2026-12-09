@@ -157,6 +157,7 @@ func _ready() -> void:
 	board.pads = layout.pads
 	board.launchers = layout.get("launchers", [])
 	board.crests = layout.get("crests", [])
+	board.hoops = layout.get("hoops", [])
 	world.add_child(board)
 	cam = Camera3D.new()
 	cam.fov = CAM_CALM.fov
@@ -549,7 +550,7 @@ func _demo_inputs(dt: float) -> Vector3:
 		var si := SkateCircuit.at(SkateCircuit.RAILS[4][1], SkateCircuit.RAILS[4][2])   # DOME RAIL's start
 		var s_al := (clp - SkateCircuit.pos(si)).dot(SkateCircuit.dir(si))
 		if Vector2(clp.x - SkateCircuit.pos(si).x, clp.z - SkateCircuit.pos(si).z).length() < 110.0 and absf(clp.y - SkateCircuit.pos(si).y) < 8.0 and s_al > -45.0 and s_al < 150.0:
-			cside = -5.5                                 # line up under DOME RAIL, ollie onto it
+			cside = -4.8                                 # line up under DOME RAIL (at -5.5), ollie onto it: not at the road edge (the cut bank)
 			cjump = 1.0 if board.grounded and s_al > -9.0 and s_al < -3.0 else 0.0
 		var wi := SkateCircuit.at("THE TRENCH", 110.0)
 		var w_al := (clp - SkateCircuit.pos(wi)).dot(SkateCircuit.dir(wi))
@@ -558,6 +559,9 @@ func _demo_inputs(dt: float) -> Vector3:
 		var hi := SkateCircuit.at(SkateCircuit.CRESTS[0][0], SkateCircuit.CRESTS[0][1])   # THE RISE's top
 		var h_al := (clp - SkateCircuit.pos(hi)).dot(SkateCircuit.dir(hi))
 		_demo_boost = board.grounded and board.boost_t <= 0.0 and board.speed() < SkateBoard.AUTO_CRUISE * sk * 1.05 and h_al > -30.0 and h_al < 5.0 and Vector2(clp.x - SkateCircuit.pos(hi).x, clp.z - SkateCircuit.pos(hi).z).length() < 40.0 and absf(clp.y - SkateCircuit.pos(hi).y) < 6.0 and board.speed() > 25.0   # a boost = a crest air
+		var hs := SkateCircuit.hoop_side(clp)        # the HOOP chain: thread each ring
+		if not is_nan(hs):
+			cside = hs
 		var cturn := SkateCircuit.steer_seq(board, _route, Vector3.ZERO, _cst, cside, 10)
 		if _dbg and _demo_t >= _dbg_next:            # --skdbg: a lap trace (1 line a second)
 			_dbg_next = floorf(_demo_t) + 1.0
@@ -883,6 +887,10 @@ func _process(dt: float) -> void:
 func _hook_sound() -> void:
 	board.popped.connect(func(_late): Sfx.play("tap", -6.0))
 	board.lip_popped.connect(func(g, _q): Sfx.play("hoop" if g == "PERFECT" else "ui_ok", -4.0))
+	board.pad_hit.connect(func(): Sfx.play("ui_ok", -8.0))
+	board.hoop_passed.connect(func(_c, link, done):
+		Sfx.play("hoop", -4.0 if done else -8.0)
+		feed.show_banner("LINK BOOST!" if done else "LINK %d" % link))
 	board.landed.connect(func(clean, info):
 		if clean:
 			Sfx.play("crunch", clampf(-16.0 + info.impact, -14.0, -2.0))
