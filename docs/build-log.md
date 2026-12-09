@@ -896,6 +896,10 @@ T (2026-12-07): "You failed last night, continue"
 T (2026-12-07): "MP4 demos"
 - 4 demos, 12 s, 1280x720 30 fps H.264 + AAC: START, RAILS, MEGA, BIG PIPE (`build/mp4/`, not committed). Frames checked at 6 s. Recipe in `docs/skate-test.md`.
 
+## Skate: MEASURED course notes (2026-12-09)
+T (2026-12-09): "Does riders have this many stretches of straight forward areas? I feel like you're not even really taking notes"
+- Logged every 2 s tile of lap 1 on all 6 courses (road + thing). Result: Riders straights are short in time and full; ours are long and bare. 6 new rules (R1-R6) in `docs/course-study.md`. No game change yet.
+
 ## Skate: THE LANDFORM, the circuit carved into a cube + dome (2026-12-09)
 T (2026-12-09): "I think elevation changes is what's bothering me we need way more. Structure the stage cut out of a cut and oval put together instead and then use that elevated cut shape as a guide for the stage design following riders rules as well. I think this is a good scheme" (picked: "3D landform"; map: "Integegrate/slash" = rebuild THE CIRCUIT)
 - THE CIRCUIT rebuilt: the map is ONE solid (a 24 m cube fused with a 32 m oval dome); the road is carved into it (cuts, fills, bridges) on a 2 m heightmap. Height -4 .. 31 m, 47 m of climb a lap (was 13).

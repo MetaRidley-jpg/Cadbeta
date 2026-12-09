@@ -72,6 +72,45 @@ T (2026-12-09): "I think elevation changes is what's bothering me we need way mo
 - **Cut**: THE S + S RAIL, THE TUBE, THE BRIDGE, SOUTH PIPE + SOUTH RAIL, THE HUMP. Their kit moved: the pipe walls -> THE TRENCH, the boost-only crest -> THE RISE (+ a gate on THE DOME), the long rail -> DOME RAIL.
 - **Found while building**: a 32 cm step where THE ROOF crossed a climb that still rose (the climb's flat top now runs to x 25); a pipe-wall air landed behind the wall in a gap (the land behind the walls is filled to the wall top); the autopilot weave steered off the saddle bridge (it now checks height).
 
+## MEASURED NOTES: what fills a lap (2026-12-09)
+T (2026-12-09): "Does riders have this many stretches of straight forward areas? I feel like you're not even really taking notes"
+- **T was right.** The first study recorded map SHAPES and a list of events. It never measured how long a plain stretch lasts, or what sits on a straight. The air rhythm ("an air every 10-15 s") was then used as if airs were the only events. That is how THE LANDFORM got 74 % straight road with long empty stretches.
+- **Method (this pass):** every 2 s tile of lap 1 of all 6 courses (the existing lap sheets, 21-29 tiles each). Each tile is logged as ROAD (straight / bend / hard turn) + THING (anything the rider must read or can use). A tile with a plain road and nothing on it = EMPTY.
+- A frame-shift yaw measure on the video was tried first and dropped: its match quality was 0.08 (motion blur, trick airs), and a U-turn read as ~1/3 of its real angle. The tile log is the measure used.
+
+### The 2 s logs (shape words only)
+| Course | Lap 1 (2 s tiles) |
+|---|---|
+| A (long + thin) | start - straight + rails - TRICK AIR (4 s) - straight + FLOOR SPEED PADS - straight + sign - air landing, level-up - wide straight + rails - boost - HOOP ahead - SPEED PADS - TUBE - wide boost zone - TRICK AIR - rail, bend - U-TURN SIGN + pads - straight - wide + pads - air over a gap - TRICK AIR in a pipe - landing pad - finish |
+| B (bow, water) | start - bend + ring - HOOP - TRICK AIR (6 s) - SPEED PADS - TRICK AIR off a ramp - air rank - (crash + pause, 8 s, runner error) - wall bank - WATER turn - water + TURN ARROWS - splash - rapids - open ROOM - water boost - grass bend - straight + item - grass bank - TUBE - dark CAVE - cave exit - TRICK AIR off a fall - air rank - water + TURN SIGN - frame TUBE - lap 2 |
+| C (right angles) | start - pads + bend - TRICK AIR (4 s) - TUBE + pad - FLOOR ARROWS - RAIL - arrows - bend + pad - TRICK AIR - red TUBE - long DROP in the dark - HOOP + dash - TUBE mouth, turning - HOOP CHAIN 2 - grating straight - turn - turn + arrows - hazard, slow - RAIL - turn - U-TURN SIGN - finish |
+| D (round room, spirals) | start - TUBE - bend + ramp - TRICK AIR (6 s) - DROP in the dark - U-TURN SIGN + ring - bend - wide straight + boost - HOOP - HOOP CHAIN 2 - TUBE - item - ROLLER bridge + TURN ARROWS - same, side arrows - curved tube - wall + arrow - HOOP - HOOP CHAIN 3 - grating straight - BIG DROP AIR (6 s long) - same - same - finish |
+| E (pieces, rooms) | start - OPEN SAND (empty) - sand + boost + arch - sand straight, pillars (empty) - cave + ARROWS - TRICK AIR (10 s) - ruins + wire - sand + rings - dune (empty) - dark interior, item - TRICK AIR off a ramp - air rank - dark + ring line - glow corridor + HOOP - gate - DROP AIR in a big room - torch corridor - ARROWS - U-TURN SIGN - straight + chevrons - STAIRS - crash - light gate - arena - lap 2 |
+| F (sky pieces) | start - boost straight - tile straight - TRICK AIR (6 s) - air rank, TUBE - DROP air - RAILS (2) - straight + pads (empty-ish) - TUBE WALL RIDE - open + rails - speed sign, boost - tower - WIND TUNNEL - FLIGHT (8 s, 4 tiles) - flight HOOPS - flight - flight down - straight + gates - RAIL GRIND - rail grind - straight + HOOP - bend + HOOP - TRICK AIR - straight (empty) - U-TURN SIGN - finish |
+
+### What the logs say
+| Measure | Riders (6 courses) | THE LANDFORM (ours) |
+|---|---|---|
+| Plain road with NOTHING on it | 0-3 tiles a lap; longest ~4-6 s (E's open sand, B's grass) | up to ~10 s (THE ROOF, THE TRENCH run-in, THE RISE run-out) |
+| Straight road | A and E: mostly straight. B, C, D: bend in most tiles. F: mixed | 74 % straight; longest straights 16.3, 9.2, 8.6, 7.0 s |
+| A straight is ... | SHORT in time and FULL: floor speed pads, rails beside it, a hoop, a tube, a gap, arrows | long and bare: one rail or one crest per 150-300 m |
+| First trick air from the start | 4-10 s (A 4, C 4, B 6, D 6, F 6, E 10) | ~11 s (THE PLAZA kicker) |
+| Trick airs a lap | 3-4, + 1-2 DROPS | 4 (plaza, ledge, KICK, RISE on a boost) |
+| TUBES (enclosed road) | every course, 1-3 a lap | 0 (THE TUBE was cut) |
+| FLOOR SPEED PADS | A, B, C, D, E, F | 0 on the circuit |
+| HOOP chains | C, D, F (2-3 linked) | 0 |
+| TURN ARROWS / chevron walls on bends | all 6 | chevrons on THE HAIRPIN only |
+| Signed U-turn | 1 a lap, all 6 | 1 (THE HAIRPIN) |
+| Other | water (B), a wall-ride tube (F), flight (F), stairs (E), crash hazards (C, E) | pipe walls (THE TRENCH) |
+
+### New rules (replace the loose "air every 10-15 s")
+- **R1 THE 4 SECOND RULE:** no plain stretch over ~4 s (~125 m at cruise). Every straight carries a thing: speed pads, a rail beside it, a hoop, a gap, a tube.
+- **R2 STRAIGHT SHARE:** a "long + thin" course may be mostly straight only if R1 holds. A mixed course: ~50 % straight, bends between.
+- **R3 FIRST AIR at 4-6 s** from the start.
+- **R4 A TUBE a lap** (at least one enclosed stretch).
+- **R5 SPEED PADS** on the floor of straights: they are the most common thing in all 6 logs.
+- **R6 ARROWS ON EVERY BEND** that needs a read (not only the signed U-turn).
+
 ## Knobs
 `PLAN` (the shape), `CUBE_*`, `DOME_*` (the solid), `CUT_K` 1.6, `CUT_A`, `FILL_K` 1, `FILL_MAX` 8 (the carve), `ROOF_H` 24, `LEDGE_H` 22, `SADDLE_Y` 18, `DOME_Y` 31, `RISE_H` 6, `TRENCH_Y` -4, `CLIMB_L` 175, `DROP_VY` 14, `DROP_H` [26, 30], `C_KICKERS`, `RAILS`, `TRENCH_WALL`, `CRESTS` + `CREST_FLY` 36 / `CREST_VY` 2 / `CREST_VY_MAX` 8, `C_SPOTS`, `C_ARCS`, `C_SECTIONS`.
 
