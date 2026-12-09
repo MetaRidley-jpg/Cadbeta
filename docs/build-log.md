@@ -1121,3 +1121,13 @@ T (2026-12-09): "I don't really trust you to not make her scary can you just cut
 - `SkateBoard`: an upright billboard (`Sprite3D`, `BILLBOARD_FIXED_Y`, alpha cut) on the deck, `RIDER_H` 1.75 m. It replaces the capsule + visor (they stay built, hidden; `RIDER_CUTOUT` false brings them back).
 - Tests: skate 279 / 279. All 10 suites pass.
 - Frames checked: a demo lap (ground, drift, kicker air, ledge air, THE BORE).
+
+## Skate: T's rider as a Forma 3D model (2026-12-09)
+T (2026-12-09): "Use forma 3d to try to replicate my image as closely as possible even using it as a texture to make sure it's an exact match" + two style links (a low-poly style skill; a PS2 filter skill page).
+- MODEL (`tools/forma/rider/`): `make_rider_forma.py` writes `rider.forma`: 25 low-poly parts (8-sided spheres, tubes, boxes, a loft torso) placed on the PIXEL GRID of T's cut-out (1 unit = 100 px). Forma 0.4.5 (outside the repo, GPL tool) builds it: 1311 faces, every part watertight.
+- FIT (`fit_rider.py`): coordinate descent on each part's offset + scale (bounded), scored on the FRONT silhouette vs the cut-out. Outline match (IoU) 0.818 -> 0.894 in 4 sweeps. Offsets in `rider_fit.json`.
+- TEXTURE (`obj_project.py`): T's picture by FRONT PROJECTION on faces that point within ~70 deg of the viewer (unshaded, nearest filter: from the front it IS T's picture). Side / back faces take flat part colours (hair, skin, purple, black, boot), lit, so the back never shows the front through the body; the head's back is hair. Edge colours bled 60 px so a face past the outline shows the part colour. Flat normals (one per face). Output `art/skate/rider3d/` (rider.obj + .mtl + rider_tex.png), 1.75 m, front +Z.
+- GAME: `SkateBoard.RIDER_MODEL` (on): the model stands on the deck, faces the nose, turns with the board (spins show). Falls back to the cut-out billboard, then the capsule.
+- STYLE LINKS: the low-poly skill page was read (curl): applied = character budget 500-3000 tris (ours ~2600), no subdivision / bevels, flat normals, the texture carries the detail, nearest filter, silhouette check. The PS2 filter page (mcpmarket.com) sits behind a bot check that needs a real browser; not read.
+- Tests: skate 279 / 279. All 10 suites pass.
+- Frames checked: a 6-angle turnaround beside T's picture; a demo lap (ground, drift, kicker + ledge airs, THE BORE).

@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://bf46na4y376g5"
+path="res://.godot/imported/rider.obj-33fa9248e5940f0ea6c9cd6f9b02554e.mesh"
+
+[deps]
+
+files=["res://.godot/imported/rider.obj-33fa9248e5940f0ea6c9cd6f9b02554e.mesh"]
+
+source_file="res://art/skate/rider3d/rider.obj"
+dest_files=["res://.godot/imported/rider.obj-33fa9248e5940f0ea6c9cd6f9b02554e.mesh", "res://.godot/imported/rider.obj-33fa9248e5940f0ea6c9cd6f9b02554e.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

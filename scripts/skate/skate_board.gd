@@ -164,7 +164,10 @@ const RAIL_SPEED := 20.0        # RAIL SPEED: a grind rides at least this fast (
 const RAIL_ACCEL := 16.0        # ... and gets there at this (m/s², x sk): a slow entry is pulled up to it
 const GRIND_DASH_K := 1.4      # a GRIND DASH tops out at this x the rail speed (the rail speed is already fast)
 const RIDER_TEX := "res://art/skate/rider_cutout.png"   # T's rider, cut out of T's render
-const RIDER_CUTOUT := true       # false = the old capsule + visor
+const RIDER_CUTOUT := true       # false = the old capsule + visor (used only when RIDER_MODEL is off)
+const RIDER_MODEL := true        # T's rider as a 3D model (tools/forma/rider/), else the flat cut-out
+const RIDER_MESH := "res://art/skate/rider3d/rider.obj"
+const RIDER_MESH_TEX := "res://art/skate/rider3d/rider_tex.png"
 const RIDER_H := 1.75            # drawn rider height (m), deck to the top of the hair
 const RAIL_LEAN_K := 0.6        # RAIL LEAN (T: "lean visually when on the rails"): the drawn rider + deck lean
 const RAIL_LEAN_MAX := 0.7      # ... into a curved rail: atan(v² x curve / g) x K, capped (rad, 40 deg)
@@ -1861,8 +1864,26 @@ func _build_visual() -> void:
 	# cut from T's render (art/skate/rider_cutout.png), as an upright billboard that
 	# stands on the deck. It replaces the capsule + visor; they stay built (tests,
 	# fallback if the texture is missing). Stand-in until T's own art pass.
+	# RIDER MODEL (T 2026-12-09: "Use forma 3d to try to replicate my image as closely as
+	# possible even using it as a texture"): a low-poly Forma model fitted to T's picture;
+	# faces toward the front show T's picture (unshaded, nearest: the picture carries the
+	# light), side / back faces take lit part colours. It turns with the board (spins show).
+	var mesh := load(RIDER_MESH) as Mesh if (RIDER_MODEL and ResourceLoader.exists(RIDER_MESH)) else null
+	if mesh != null:
+		var rm := MeshInstance3D.new()
+		rm.name = "RiderModel"
+		rm.mesh = mesh
+		var rtm := StandardMaterial3D.new()
+		rtm.albedo_texture = load(RIDER_MESH_TEX)
+		rtm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		rtm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		rm.set_surface_override_material(0, rtm)          # surface 0 = rider_tex (obj_project.py)
+		rm.rotation_degrees.y = 180.0                    # model front = +Z; the nose is -Z: she faces forward
+		_body_pivot.add_child(rm)
+		cap.visible = false
+		visor.visible = false
 	var tex := load(RIDER_TEX) as Texture2D if ResourceLoader.exists(RIDER_TEX) else null
-	if tex != null and RIDER_CUTOUT:
+	if tex != null and RIDER_CUTOUT and mesh == null:
 		var spr := Sprite3D.new()
 		spr.name = "RiderCutout"
 		spr.texture = tex

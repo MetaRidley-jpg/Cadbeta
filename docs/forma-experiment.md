@@ -110,3 +110,10 @@ T (2026-12-06, "More 3d testing", answer): "Continuing with the low voxel filter
 - Style clash: the Forma props are flat bands; the carved palm / spire are dithered. Mixed in one view they read as 2 art sets. T decides: keep the mix, or go all one way.
 - The plinth is a placeholder look for a gameplay landmark; T's art for the portal comes last (1.0 item 11).
 - The palm variant is a position hash, not a hand choice: clumps of only-lean palms can happen.
+
+## T's rider (2026-12-09)
+T: "Use forma 3d to try to replicate my image as closely as possible even using it as a texture to make sure it's an exact match"
+- Pipeline: `python3 tools/forma/rider/make_rider_forma.py > tools/forma/rider/rider.forma` -> `forma eval --scene --out rider.obj rider.forma` -> `python3 tools/forma/rider/obj_project.py rider.obj art/skate/rider_cutout.png art/skate/rider3d`.
+- Fit: `python3 tools/forma/rider/fit_rider.py <forma-3d>/bin/forma.mjs [sweeps]` (rewrites `rider_fit.json`; ~4 min for 4 sweeps, 8 threads). Score = overlap / (overlap + model-only + 1.5 x picture-only).
+- Knobs: `obj_project.FRONT_MIN` 0.34 (the widest angle that shows the picture), `PALETTE` (side / back colours), `RIDER_H` 1.75; generator `SEG` 8 (sphere sides).
+- Limits: spheres are rounder than T's faceted buns; the outline misses ~6 % of the picture (thin curls, the fists' corners); the back is invented flat colour (T has no back view).
