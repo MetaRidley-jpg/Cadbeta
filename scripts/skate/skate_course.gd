@@ -43,14 +43,24 @@ signal bit_taken
 signal arc_done
 
 ## Build from the track's dense paths (layout.paths). Turns come from the path SHAPE, not a list.
-func setup(paths: Dictionary) -> void:
+## `spec` (THE CIRCUIT, SkateCircuit.course_spec()): {"sections": [{name, pos, dir}], "arcs": [[bit pos, ...]]}
+## replaces the bean's SECTIONS / ARCS lists.
+func setup(paths: Dictionary, spec := {}) -> void:
 	turns.clear()
 	for pn in paths:
 		turns.append_array(find_turns(paths[pn]))
 	sections.clear()
+	arcs.clear()
+	if not spec.is_empty():
+		sections = spec.sections.duplicate(true)
+		for bl in spec.arcs:
+			var sbits := []
+			for bp in bl:
+				sbits.append({"pos": bp, "taken": false})
+			arcs.append({"bits": sbits, "back": 0.0})
+		return
 	for s in SECTIONS:
 		sections.append({"name": s[0], "pos": SkateTrack.point(s[1], s[2]), "dir": SkateTrack.dir_at(s[1], s[2])})
-	arcs.clear()
 	for a in ARCS:
 		var bits := []
 		for i in ARC_N:

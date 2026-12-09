@@ -78,6 +78,7 @@ const PIN_BEZ := 28.0                   # the entry / merge curves (bezier handl
 const CANNON_Z := -136.0                # THE CANNON (T 2026-12-08 "demo more extreme things"): a kicker at the
 const CANNON_VY := 26.0                 # mouth of THE PIPE. Pop = a set arc ~24 m up (m/s up) ...
 const CANNON_H := [14.0, 16.0]          # ... and along (m/s): you drop into THE PIPE. No pop = a plain kicker air.
+const CANNON_ROLL := 26.0               # ... capped at this take-off speed (m/s; the old cruise): at 31 m/s it flew past THE HAIRPIN
 const PIPE_Z := [-142.0, -210.0]        # THE PIPE: wall span (z) on the out leg
 const PIPE_R := 2.5 * K                 # wall transition radius (7.5 m)
 const PIPE_DEG := 86.0                  # nearly vert: an air off the wall comes back in
@@ -89,7 +90,7 @@ const PIN_SWEEP := 0.5                  # THE PIN slab facets (m). The FLING che
 const ROLL_H := 1.2                     # crest height (m). Cruise 26 m/s stays down. Air over a crest comes
                                         # from THE CRESTS speed gate (ROLL_FLY), not from the fling rule:
                                         # 1.4 m held a boost down and 1.5 m flew at cruise (a knife edge)
-const ROLL_FLY := 29.0                  # THE CRESTS (T 2026-12-08 "make it fun"): over a roller top faster than
+const ROLL_FLY := 35.0                  # (was 29 with cruise 26 m/s; cruise is 31 now) THE CRESTS (T 2026-12-08 "make it fun"): over a roller top faster than
                                         # this (m/s) = an air. A speed gate, not the fling rule: the fling
                                         # window (crest height vs facet vs tick) was a 0.1 m knife edge.
 const ROLL_VY := 1.0                    # crest air: up speed = (speed - ROLL_FLY) x this (speed = air)
@@ -352,7 +353,7 @@ func _build(with_bg: bool) -> Dictionary:
 	SkatePark._ramp(self, SkatePark._kicker(KICK_L, KICK_H), 3.0 * K, cfoot, Vector3.FORWARD, SkatePark._checker(Color(0.98, 0.3, 0.35), Color(0.85, 0.2, 0.3), 0.25))
 	var cc := cfoot + Vector3.FORWARD * (KICK_L + 1.0)
 	layout.launchers.append({"aabb": AABB(Vector3(cc.x - 1.5 * K - 1.0, cc.y - 0.5, cc.z - 8.0), Vector3(3.0 * K + 2.0, KICK_H + 5.0, 16.0)),
-			"dir": Vector3.FORWARD, "vy": CANNON_VY, "h_min": CANNON_H[0], "h_max": CANNON_H[1]})
+			"dir": Vector3.FORWARD, "vy": CANNON_VY, "h_min": CANNON_H[0], "h_max": CANNON_H[1], "roll_max": CANNON_ROLL})
 	for cu in [0.25, 0.75]:                                 # THE CRESTS: the two roller tops on the back leg
 		var cz: float = ROLL_Z[0] + (ROLL_Z[1] - ROLL_Z[0]) * cu
 		var cx := PIN_X + 2.0 * PIN_R

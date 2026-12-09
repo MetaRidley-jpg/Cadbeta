@@ -168,13 +168,13 @@ func _ready() -> void:
 			"input": func(_t, _b): return Vector3.ZERO},
 		{"name": "auto_brake", "at": Vector3(-60, 0.35, 40), "dir": Vector3.FORWARD, "speed": 0.0, "auto": true,
 			"input": func(t, _b): return Vector3(-0.6 if t > 4.0 else 0.0, 0, 0)},
-		{"name": "pin_fork", "track": [["main", -2.15, SkateTrack.PIN_U[0]], ["pin", 0.0, 0.5]], "speed": 0.0, "auto": true, "origin": true,
+		{"name": "pin_fork", "track": [["main", -2.15, SkateTrack.PIN_U[0]], ["pin", 0.0, 0.75]], "speed": 0.0, "auto": true, "origin": true,
 			"input": func(_t, b): return _pin_in(b, 0.0)},
 		{"name": "pin_pipe", "track": [["pin", 0.17, 0.7]], "speed": 26.0, "auto": true, "origin": true,
 			"input": func(t, b): return _pin_in(b, (12.0 if fmod(t, 3.0) < 1.5 else -12.0) if t < 4.0 else 0.0)},
-		{"name": "pin_hairpin", "track": [["pin", 0.33, 1.0]], "speed": 26.0, "auto": true, "origin": true,
+		{"name": "pin_hairpin", "track": [["pin", 0.33, 1.0], ["main", SkateTrack.PIN_U[1], -0.3]], "speed": SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K), "auto": true, "origin": true,
 			"input": func(_t, b): return _pin_in(b, 0.0)},
-		{"name": "pin_rollers", "track": [["pin", 0.6, 1.0], ["main", SkateTrack.PIN_U[1], -0.6]], "speed": 26.0, "auto": true, "origin": true,
+		{"name": "pin_rollers", "track": [["pin", 0.6, 1.0], ["main", SkateTrack.PIN_U[1], -0.3]], "speed": 26.0, "auto": true, "origin": true,
 			"input": func(_t, b): return _pin_in(b, 0.0)},
 		{"name": "pin_rollers_boost", "track": [["pin", 0.6, 1.0], ["main", SkateTrack.PIN_U[1], -0.6]], "speed": 40.0, "auto": true, "origin": true,
 			"input": func(_t, b): return _pin_in(b, 0.0)},
@@ -186,7 +186,7 @@ func _ready() -> void:
 		# GROUND LOCK (T 2026-12-08: "stops the small humps from creating tricks ... wavy"): the rollers just
 		# over the crest gate: ridden (wavy). lock_n > 0 = the lock held a take-off down. (A lock-off twin
 		# lane sat on a knife edge at 31 m/s and its extra bodies moved the quarter-pipe twin result.)
-		{"name": "lock_rollers", "track": [["pin", 0.6, 1.0], ["main", SkateTrack.PIN_U[1], -0.6]], "speed": 31.0, "auto": true, "origin": true,
+		{"name": "lock_rollers", "track": [["pin", 0.6, 1.0], ["main", SkateTrack.PIN_U[1], -0.3]], "speed": SkateTrack.ROLL_FLY + 2.0, "auto": true, "origin": true,
 			"input": func(_t, b): return _pin_in(b, 0.0)},
 		# RAIL PASS (T 2026-12-08: "jumping keeps you in line with the rail tightly"): a hop mid-grind
 		# with the stick neutral stays on the line and locks back on; the stick held = jump OFF sideways.
@@ -230,6 +230,24 @@ func _ready() -> void:
 		# TRICK SPEED (T 2026-12-09): a full RUSH raises the AUTO cruise
 		{"name": "speed_rush", "at": Vector3(-60, 0.35, 40), "dir": Vector3.FORWARD, "speed": 0.0, "auto": true, "late_row": true, "rush": SkateScore.RUSH_MAX,
 			"input": func(_t, _b): return Vector3.ZERO},
+		# THE CIRCUIT (T 2026-12-09: "study multiple courses and create one test map"): ride its pieces on AUTO
+		{"name": "circ_blocks", "circuit": ["THE BLOCKS", -10.0, "THE HAIRPIN", 60.0], "speed": 22.0, "auto": true, "late_row": true,
+			"input": func(t, b): return _circ_in(t, b, "")},
+		{"name": "circ_hairpin", "circuit": ["THE HAIRPIN", -30.0, "THE CLIMB", 40.0], "speed": 22.0, "auto": true, "late_row": true,
+			"input": func(t, b): return _circ_in(t, b, "")},
+		{"name": "circ_drop", "circuit": ["THE BRIDGE", 40.0, "SOUTH RUN", 100.0], "speed": 26.0, "auto": true, "late_row": true,
+			"input": func(t, b): return _circ_in(t, b, "")},
+		{"name": "circ_drop_pop", "circuit": ["THE BRIDGE", 40.0, "SOUTH RUN", 100.0], "speed": 26.0, "auto": true, "late_row": true,
+			"input": func(t, b): return _circ_in(t, b, "pop")},
+		{"name": "circ_start", "circuit": ["START", 0.0, "THE S", 0.0], "speed": 0.0, "auto": true, "late_row": true,
+			"input": func(t, b): return _circ_in(t, b, "")},
+		# FLIP CARRY (T 2026-12-09: "held forward and back buttons dont carry into tricks"): brake held from the ramp
+		{"name": "kicker_held_brake", "at": Vector3(0, 0.35, 0), "dir": Vector3.FORWARD, "speed": 6.0, "late_row": true,
+			"input": func(t, b): return Vector3(-1.0 if (b.global_position.z - (b.get_parent() as Node3D).global_position.z < SkatePark.KICKER.z - SkatePark.KICKER_L + 0.6 or not b.grounded) and t < 4.0 else (1.0 if t < 4.0 else 0.0), 0, 0)},
+		{"name": "circ_plaza_pop", "circuit": ["THE PLAZA", -40.0, "THE S", 60.0], "speed": 26.0, "auto": true, "late_row": true,
+			"input": func(t, b): return _circ_in(t, b, "kick")},
+		{"name": "circ_kick_pop", "circuit": ["THE KICK", 0.0, "THE TUBE", 150.0], "speed": 24.0, "auto": true, "late_row": true,
+			"input": func(t, b): return _circ_in(t, b, "kick")},
 	]
 	var park_n := specs.filter(func(x): return not x.get("origin", false) and not x.get("late_row", false)).size()   # a "late_row" lane sits past the grid: it never moves the others (a new row moved every lane and broke the big pipe)
 	var gi := 0
@@ -245,9 +263,10 @@ func _ready() -> void:
 		add_child(lane)
 		var kk: float = sp.get("k", 1.0)
 		var on_track := sp.has("track")
-		if on_track:
+		var on_circ := sp.has("circuit")
+		if on_track or on_circ:
 			kk = SkateTrack.K
-		var layout := SkateTrack.build(lane, false) if on_track else SkatePark.build(lane, kk)
+		var layout := SkateTrack.build(lane, false) if on_track else (SkateCircuit.build_circuit(lane, false) if on_circ else SkatePark.build(lane, kk))
 		var b := SkateBoard.new()
 		b.set_world_scale(kk)
 		b.auto_accel = sp.get("auto", false)
@@ -259,6 +278,13 @@ func _ready() -> void:
 			b.set_meta("doors", layout.doors)
 			sp.at = rt[0] + Vector3.UP * 0.35
 			sp.dir = Vector3(rt[1].x - rt[0].x, 0, rt[1].z - rt[0].z).normalized()
+		if on_circ:
+			var crt := SkateCircuit.route_idx(SkateCircuit.at(sp.circuit[0], sp.circuit[1]), SkateCircuit.at(sp.circuit[2], sp.circuit[3]))
+			b.set_meta("route", crt)
+			b.set_meta("cst", {})
+			b.set_meta("layout", layout)
+			sp.at = crt[0] + Vector3.UP * 0.35
+			sp.dir = Vector3(crt[1].x - crt[0].x, 0, crt[1].z - crt[0].z).normalized()
 		if kk != 1.0:                             # a scaled park (600 m floor) overlaps its neighbours:
 			_k_layer += 1                         # it gets its own physics layer, so does its board
 			_set_layer(lane, 1 << _k_layer)
@@ -275,7 +301,9 @@ func _ready() -> void:
 		for cr in layout.get("crests", []):
 			b.crests.append({"aabb": AABB(cr.aabb.position + lane.position, cr.aabb.size), "v_min": cr.v_min, "vy_k": cr.vy_k})
 		for ln in layout.get("launchers", []):
-			b.launchers.append({"aabb": AABB(ln.aabb.position + lane.position, ln.aabb.size), "dir": ln.dir, "vy": ln.vy, "h_min": ln.h_min, "h_max": ln.h_max})
+			var lnw: Dictionary = ln.duplicate()
+			lnw.aabb = AABB(ln.aabb.position + lane.position, ln.aabb.size)
+			b.launchers.append(lnw)
 		if sp.get("wall", false):
 			var ws := SkatePark.wall_spot(SkatePark.BIG_HP - Vector3(SkatePark.BIG_HP_FLAT * 0.5, 0, 0), Vector3.LEFT, SkatePark.BIG_HP_R, SkatePark.BIG_HP_DROP_DEG)
 			b.place_on_wall(lane.position + ws.pos, ws.wall_n, ws.dir)
@@ -343,6 +371,7 @@ func _physics_process(dt: float) -> void:
 		c.min_y = minf(c.min_y, b.global_position.y)
 		if c.t < 3.2:
 			c.max_speed = maxf(c.max_speed, b.speed())
+		c["vmax_all"] = maxf(c.get("vmax_all", 0.0), b.speed())
 		if c.t <= 1.05:
 			c["speed_1s"] = b.speed()
 		if c.t <= 0.5:
@@ -356,6 +385,9 @@ func _physics_process(dt: float) -> void:
 			c.tbands[b.trail_band] = true
 		if c.t > 0.5:
 			c["min_speed"] = minf(c.get("min_speed", INF), b.speed())
+		if c.name.begins_with("circ_") and b.grounded and not b.grinding:   # THE CIRCUIT: grounded = on the road
+			var crt: PackedVector3Array = b.get_meta("route")
+			c["circ_off"] = maxf(c.get("circ_off", 0.0), SkateTrack.off_line(b.global_position - c.lane, crt))
 		if c.name.begins_with("spring"):             # THE SPRING: lean (visual), roll (physics), climb, hop line
 			var sp_l: Vector3 = b.global_position - c.lane - SkatePark.SPRING_C
 			var sp_off := absf(Vector2(sp_l.x, sp_l.z).length() - SkatePark.SPRING_R)
@@ -464,6 +496,23 @@ func _spin_to(t: float, b: SkateBoard, amount: float, stick := 1.0, rest := 0.0)
 	if b.grounded:
 		return Vector3(1.0 if t < 1.8 else 0.0, 0, 0)
 	return Vector3(0, stick if b.air_time > 0.08 and absf(b.air_spin) < amount and b.bail_t <= 0.0 else rest, 0)
+
+## THE CIRCUIT lanes: follow the route (steer_seq keeps a progress index: THE BRIDGE sits over START).
+## mode "pop": hold the ollie on the ledge run-up, let go at the lip (= THE DROP's set arc).
+func _circ_in(_t: float, b: SkateBoard, mode: String) -> Vector3:
+	var org := (b.get_parent() as Node3D).global_position
+	var turn := SkateCircuit.steer_seq(b, b.get_meta("route"), org, b.get_meta("cst"))
+	var jump := 0.0
+	if mode == "pop" and b.grounded:
+		var li := SkateCircuit.at("THE LEDGE")
+		var along := (b.global_position - org - SkateCircuit.pos(li)).dot(SkateCircuit.dir(li))
+		jump = 1.0 if along > -12.0 and along < -b.speed() * 0.03 else 0.0
+	if mode == "kick" and b.grounded:              # hold on the kicker run-up, let go at the lip (a lip pop)
+		for kk in (b.get_meta("layout") as Dictionary).kickers:
+			var ka: float = (b.global_position - org - kk.lip).dot(kk.dir)
+			if ka > -(SkateTrack.KICK_L + 10.0) and ka < -b.speed() * 0.03:
+				jump = 1.0
+	return Vector3(0, turn, jump)
 
 ## The stick HELD the whole air (never let go): a phone player who keeps the thumb on.
 func _spin_hold(t: float, b: SkateBoard, stick: float) -> Vector3:
@@ -668,14 +717,15 @@ func _checks() -> void:
 	var far := 0.0
 	for cc in cases:
 		var bb: SkateBoard = cc.b
-		far = maxf(far, bb.render_pos().distance_to(bb.global_position))
-	print("render offset max %.3f" % far)
-	check(far < 0.6, "the drawn skater stays within one tick of the body (interpolation)")
+		far = maxf(far, bb.render_pos().distance_to(bb.global_position) - bb.velocity.length() / float(Engine.physics_ticks_per_second))
+	print("render offset max past one tick %.3f" % far)
+	check(far < 0.1, "the drawn skater stays within one tick of the body (interpolation; a tick is speed / tick rate: 0.6 m at 37 m/s)")
 	check((_case("kicker").b as SkateBoard).get_node("Visual").top_level, "the visual is top level (drawn interpolated)")
 
 	_checks_pass3()
 	_checks_pass4()
 	_checks_arcs()
+	_checks_circuit()
 
 	c = _case("carve")
 	var nose: Vector3 = -(c.b as SkateBoard).board.z
@@ -813,7 +863,7 @@ func _checks_pass4() -> void:
 	print("boost_chain: max %.2f chain %d flow %.0f | boost_late: max %.2f chain %d" % [bc.max_speed, bc.b.boost_chain, bc.b.flow, bl.max_speed, bl.b.boost_chain])
 	check(bc.b.boost_chain == 1 and bc.max_speed > SkateBoard.BOOST_SPEED + 1.5, "BOOST CHAIN: a boost during a dash goes past BOOST_SPEED")
 	check(bc.max_speed < SkateBoard.CHAIN_MAX + 0.5 and absf(bc.b.flow - (100.0 - 2.0 * SkateBoard.BOOST_COST)) < 0.01, "BOOST CHAIN: ... under CHAIN_MAX, and each boost pays")
-	check(bl.b.boost_chain == 0 and bl.max_speed < SkateBoard.BOOST_SPEED + 1.0, "BOOST CHAIN: a boost long after the dash is a plain boost")
+	check(bl.b.boost_chain == 0 and bl.max_speed < SkateBoard.BOOST_SPEED + SkateBoard.BOOST_ADD + 0.5, "BOOST CHAIN: a boost long after the dash is a plain boost (it ADDS BOOST_ADD once, no chain)")
 	var gd := _case("grind_dash")
 	var gf := _case("grind_flat")
 	print("grind_dash: max %.2f (no dash %.2f) dashed %s" % [gd.max_speed, gf.max_speed, str(gd.b.grind_dashed)])
@@ -907,7 +957,10 @@ func _checks_arcs() -> void:
 	check(not frf.is_empty() and frf.clean and frf.info.flip == 1, "FRONTFLIP: push in the air off the kicker = a whole front flip, landed clean")
 	check(SkateScore.trick_name(bf.get("info", {"spin": 0, "flip": -1, "vert": false, "height": 0.0})) == "BACKFLIP", "a back flip is named BACKFLIP")
 	check(hf.bails >= 1, "a half flip (upside down) bails")
-	check(not kh.is_empty() and kh.clean and kh.info.get("flip", 0) == 0, "push HELD off the kicker does not flip by accident")
+	var khb := _first_land(_case("kicker_held_brake"))
+	print("flip carry: brake held %s" % str(khb.get("info", {})))
+	check(not khb.is_empty() and khb.clean and khb.info.get("flip", 0) == -1, "FLIP CARRY: brake HELD from the ramp carries into a back flip, landed clean")
+	check(not kh.is_empty() and kh.clean and kh.info.get("flip", 0) == 1, "FLIP CARRY: push HELD off the kicker carries into a front flip, landed clean (T: \"held forward and back buttons dont carry into tricks\")")
 	# TRICK WIND-UP (T 2026-12-08: "Tricks need to start slower and get faster")
 	var w_start := SkateBoard.wind_rate(0.0, 0.0)
 	var w_top := SkateBoard.wind_rate(1.0, 0.0)
@@ -995,8 +1048,10 @@ func _checks_arcs() -> void:
 	var dsc := _case("drift_short")
 	print("drift: boost %s max %s short %s | max speed %.1f / %.1f / %.1f | charged %s" % [str(dbc.drifts), str(dmc.drifts), str(dsc.drifts), dbc.max_speed, dmc.max_speed, dsc.max_speed, str(dmc.drift_t1)])
 	check(dbc.drifts.size() == 1 and dbc.drifts[0].tier == 1 and dbc.bails == 0, "DRIFT: brake + turn at speed, held past the charge, let go = DRIFT BOOST (tier 1)")
-	check(dbc.max_speed > SkateBoard.DRIFT_CAP[1] - 0.5, "DRIFT BOOST: speed SET up to the tier-1 floor (%.1f)" % dbc.max_speed)
-	check(dmc.drifts.size() == 1 and dmc.drifts[0].tier == 2 and dmc.max_speed > SkateBoard.DRIFT_CAP[2] - 0.5 and dmc.bails == 0, "DRIFT: held past the overcharge = MAX DRIFT BOOST (tier 2, a higher floor)")
+	var db_v0: float = dbc.drifts[0].speed if not dbc.drifts.is_empty() else 0.0
+	var dm_v0: float = dmc.drifts[0].speed if not dmc.drifts.is_empty() else 0.0
+	check(dbc.vmax_all > db_v0 + SkateBoard.DRIFT_ADD[1] * dbc.b.sk * 0.9, "DRIFT BOOST: ADDITIVE: + %.1f on the release speed %.1f (max %.1f)" % [SkateBoard.DRIFT_ADD[1] * dbc.b.sk, db_v0, dbc.vmax_all])
+	check(dmc.drifts.size() == 1 and dmc.drifts[0].tier == 2 and dmc.vmax_all > dm_v0 + SkateBoard.DRIFT_ADD[2] * dmc.b.sk * 0.9 and dmc.bails == 0, "DRIFT: held past the overcharge = MAX DRIFT BOOST (tier 2, a bigger add)")
 	check(dsc.drifts.is_empty() and dsc.max_speed < 12.5, "DRIFT: let go before the charge = no boost (a short drift only costs speed)")
 	var dfc := _case("drift_fast")
 	var cfc := _case("carve_fast")
@@ -1029,7 +1084,8 @@ func _checks_arcs() -> void:
 	var phc := _case("pin_hairpin")
 	var ph_off := 0.0
 	for i in range(0, phc.xs.size(), 10):
-		ph_off = maxf(ph_off, SkateTrack.off_line(Vector3(phc.xs[i], 0, phc.zs[i]), pin_pts))
+		if phc.zs[i] < SkateTrack.PIN_Z0:   # the legs + THE HAIRPIN (past the merge the lane rides main)
+			ph_off = maxf(ph_off, SkateTrack.off_line(Vector3(phc.xs[i], 0, phc.zs[i]), pin_pts))
 	print("pin_hairpin: max off line %.1f m, end vel %s, bails %d" % [ph_off, str(phc.b.velocity.snapped(Vector3.ONE * 0.1)), phc.bails])
 	check(phc.bails == 0 and ph_off < SkateTrack.ROAD_W * 0.5 and phc.b.velocity.z > 5.0, "THE HAIRPIN: a carve at cruise makes the 180 on the road")
 	var prc := _case("pin_rollers")
@@ -1090,7 +1146,7 @@ func _checks_arcs() -> void:
 
 	# --- TURN SCRUB (Riders gameplay: "lose less speed"; docs/riders-gameplay-notes.md) ---
 	var sc_hp := _case("pin_hairpin")
-	var sc_drop: float = 1.0 - sc_hp.min_speed / 26.0
+	var sc_drop: float = 1.0 - sc_hp.min_speed / (SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K))
 	print("scrub: hairpin min %.1f m/s (drop %d %%), lost %.1f, end %.1f | bean low lost %.1f | rollers min %.1f | boost rollers lost %.1f" % [sc_hp.min_speed, roundi(sc_drop * 100.0), sc_hp.b.scrub_lost, sc_hp.b.speed(), _case("track_low").b.scrub_lost, _case("pin_rollers").min_speed, _case("pin_rollers_boost").b.scrub_lost])
 	check(SkateBoard.scrub(SkateBoard.SCRUB_DEAD, 30.0, 1.0) == 0.0 and SkateBoard.scrub(2.0, SkateBoard.SCRUB_MIN_V - 1.0, 1.0) == 0.0 and SkateBoard.scrub(1.5, 30.0, 1.0) > 0.0, "TURN SCRUB: free inside the dead zone and at low speed; a hard carve at speed costs")
 	check(sc_drop > 0.08 and sc_drop < 0.35, "TURN SCRUB: THE HAIRPIN at cruise costs 8-35 % of the speed")
@@ -1313,3 +1369,74 @@ func _checks_arcs() -> void:
 	rnorm.rush = 1.5
 	rnorm._add("180", 100)
 	check(not rnorm.rush_locked(), "MAX RUSH LOCK: under the cap, the normal hold")
+
+# --- THE CIRCUIT (T 2026-12-09: "study multiple courses and create one test map"; docs/course-study.md) ---
+func _checks_circuit() -> void:
+	var cp: PackedVector3Array = SkateCircuit.plan().pts
+	var c_le := cp[cp.size() - 1]
+	var c_st := cp[0]
+	check(Vector2(c_le.x - c_st.x, c_le.z - c_st.z).length() < 12.0 and absf(c_le.y - c_st.y - SkateCircuit.LEDGE_H) < 0.05, "CIRCUIT: the plan closes: THE LEDGE ends 12 m over the start of the road below")
+	var lap := 0.0
+	for i in range(1, cp.size()):
+		lap += cp[i].distance_to(cp[i - 1])
+	var lap_t := lap / (SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K))
+	var c_vmax := SkateBoard.CHAIN_MAX * sqrt(SkateTrack.K)
+	var c_ypp := 0.0
+	for i in range(1, cp.size() - 1):
+		c_ypp = maxf(c_ypp, absf(cp[i + 1].y - 2.0 * cp[i].y + cp[i - 1].y) / pow(SkateCircuit.PLAN_STEP, 2.0))
+	print("circuit: lap %.0f m = %.1f s at cruise; worst crest v2/R %.1f at %.0f m/s (g %.0f)" % [lap, lap_t, c_vmax * c_vmax * c_ypp, c_vmax, SkateBoard.G])
+	check(lap_t > 40.0 and lap_t < 70.0, "CIRCUIT: a lap at cruise takes 40-70 s (the study: 41-56 s laps at race speed)")
+	check(c_vmax * c_vmax * c_ypp < SkateBoard.G, "CIRCUIT: every crest holds the board down even at CHAIN_MAX (v2/R < g)")
+	var c_clear := INF                              # a road changes height only 17 m clear of every other road
+	for i in cp.size():
+		if cp[i].y < 1.0 or cp[i].y > SkateCircuit.LEDGE_H - 0.5:
+			continue
+		for j in range(0, cp.size(), 2):
+			if absi(i - j) > 60 and cp[j].y < cp[i].y - 2.0:
+				c_clear = minf(c_clear, Vector2(cp[i].x - cp[j].x, cp[i].z - cp[j].z).length())
+	check(c_clear > 17.0, "CIRCUIT: THE CLIMB is 17 m+ clear of every road below it (%.0f m)" % c_clear)
+	var c_turns := SkateCourse.find_turns(cp)
+	var c_hp := SkateCircuit.pos(SkateCircuit.at("THE HAIRPIN"))
+	check(c_turns.size() == 1 and (c_turns[0].pos as Vector3).distance_to(c_hp) < 10.0, "CIRCUIT: ONE signed hard turn a lap, THE HAIRPIN (the study: 1-2 signs a lap; found %d)" % c_turns.size())
+	var c_spot_ok := true
+	for sp in SkateCircuit.C_SPOTS:
+		var spp := SkateCircuit.pos(SkateCircuit.at(sp[0], sp[1]))
+		for kp in SkateCircuit.C_KICKERS:
+			var ki := SkateCircuit.at(kp[0], kp[1])
+			var kf: Vector3 = SkateCircuit.pos(ki) + SkateCircuit.dir(ki).cross(Vector3.UP) * kp[2]
+			if Vector2(spp.x - kf.x, spp.z - kf.z).length() < SkateTrack.KICK_L + 5.0:
+				c_spot_ok = false
+	check(c_spot_ok, "CIRCUIT: no spawn spot sits in a kicker")
+	for cn in ["circ_blocks", "circ_hairpin", "circ_drop", "circ_drop_pop", "circ_start", "circ_plaza_pop", "circ_kick_pop"]:
+		var cc := _case(cn)
+		print("%s: bails %d, off road %.1f m, speed end %.1f, lands %s, launches %d" % [cn, cc.bails, cc.get("circ_off", 0.0), cc.b.speed(), str(cc.lands.map(func(x): return [x.pos.snapped(Vector3.ONE * 0.1), x.clean, snappedf(x.info.air, 0.01)])), cc.launches.size()])
+		check(cc.bails == 0 and cc.get("circ_off", 0.0) < SkateTrack.ROAD_W * 0.5, "CIRCUIT %s: ridden on AUTO, no bail, on the road" % cn)
+	var cs := _case("circ_start")
+	var cs_top := -INF                              # START straight only (before THE PLAZA kicker)
+	var cs_hop: Array = cs.takeoffs.filter(func(x): return x.pos.z > -130.0)
+	for i in cs.zs.size():
+		if cs.zs[i] > -130.0:
+			cs_top = maxf(cs_top, cs.ys[i])
+	check(cs_hop.is_empty() and cs_top < 2.0 and cs.zs[cs.zs.size() - 1] < -130.0, "CIRCUIT: START runs UNDER THE BRIDGE (no hop, nothing hit, through to THE PLAZA)")
+	var cdr := _case("circ_drop")
+	var cdl := _first_land(cdr)
+	check(not cdl.is_empty() and cdl.clean and cdl.pos.y < 1.5 and cdr.launches.is_empty(), "CIRCUIT: rolling off THE LEDGE (no pop) drops 12 m onto the road below, clean")
+	var cdp := _case("circ_drop_pop")
+	var cpl := _first_land(cdp)
+	check(cdp.launches.size() == 1 and not cpl.is_empty() and cpl.clean and cpl.pos.x < -55.0 and cpl.pos.x > -125.0 and absf(cpl.pos.z + 110.0) < 8.0, "CIRCUIT: a pop at THE LEDGE = THE DROP's set arc, clean on the straight below")
+	check(not cpl.is_empty() and not cdl.is_empty() and cpl.info.air > cdl.info.air + 0.5, "CIRCUIT: ... a longer air than rolling off (time for a trick)")
+	for kn in ["circ_plaza_pop", "circ_kick_pop"]:
+		var kc := _case(kn)
+		var kl := _first_land(kc)
+		var k_rail: bool = not kc.grind_starts.is_empty()   # THE KICK's arc can come down onto CLIMB RAIL (an air-to-rail catch)
+		check(kc.peak - kc.lane.y > 15.0 and kc.bails == 0 and (k_rail or (not kl.is_empty() and kl.clean)), "CIRCUIT %s: a lip pop off the kicker = a big air (peak %.0f m), then a clean landing or a rail catch ON the road" % [kn, kc.peak - kc.lane.y])
+	var c_run_ok := true                            # every kicker: KICK_RUNOUT m of straight road after its lip
+	for kp in SkateCircuit.C_KICKERS:
+		var k0 := SkateCircuit.at(kp[0], kp[1])
+		var k1 := SkateCircuit.at(kp[0], kp[1] + SkateTrack.KICK_L + SkateCircuit.KICK_RUNOUT)
+		if SkateCircuit.dir(k0).dot(SkateCircuit.dir(k1)) < 0.999:
+			c_run_ok = false
+	check(c_run_ok, "CIRCUIT: every kicker has %d m of straight road after its lip" % int(SkateCircuit.KICK_RUNOUT))
+	print("circuit physics layers used: %d (max 31)" % _k_layer)
+	check(_k_layer <= 31, "test lanes fit in the 32 physics layers")
+

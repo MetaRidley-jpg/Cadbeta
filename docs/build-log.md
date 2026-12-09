@@ -896,6 +896,24 @@ T (2026-12-07): "You failed last night, continue"
 T (2026-12-07): "MP4 demos"
 - 4 demos, 12 s, 1280x720 30 fps H.264 + AAC: START, RAILS, MEGA, BIG PIPE (`build/mp4/`, not committed). Frames checked at 6 s. Recipe in `docs/skate-test.md`.
 
+## Skate: FLIP CARRY + ADDITIVE BOOSTS + faster cruise (2026-12-09)
+T (2026-12-09): "held forward and back buttons dont card into tricks either"
+T (2026-12-09): "drift boost speed needs to be additive and feel like a good burst, apply the same change to boost and increase overall base speed"
+- FLIP CARRY: push / brake held from the ground flips if the air left fits a whole flip (decided once at 0.12 s; `air_left()` simulates the hang). A hop never flips.
+- ADDITIVE: BOOST + 8, DRIFT BOOST + 6 / + 10 m/s x sk; 55 % of it at once (the burst), the rest pushed. Cap 32 x sk.
+- Cruise 15 -> 18 x sk (31 m/s, 112 km/h on the bean); pump, rail speed, scrub dead zone, crest gate and camera speed scaled with it.
+- Bugs found at the new speed: a no-pop roll off THE CANNON flew past THE HAIRPIN (fixed: ROLL CAP, `roll_max` on the launch zone); 5 test lanes ran past their route end and circled (lanes made longer); the tests dropped a launch zone's extra keys (now copied whole).
+- Tests: skate 249, all suites pass, 8 jitter seeds pass (the brake-carry lane was marginal on seed 6: it now starts at 6 m/s).
+
+## Skate: COURSE STUDY + THE CIRCUIT (2026-12-09)
+T (2026-12-09): "look at metal cities layout and create a mock version using shapes"
+T (2026-12-09): "if youre gonna do that study multiple courses and create one test map"
+- Declined a mock of one named course (a copy of a real level, and against T's own "study and apply" rule). Studied 6 courses instead: one SGDQ run, contact sheets every 4 s, lap-1 sheets every 2 s, 6 minimaps cleaned by a frame stack. Notes: `docs/course-study.md`.
+- 7 patterns: long + thin, rooms, split lanes, 1-2 signed turns, a cross-over, a drop, a technical block; plus the rhythm (an air every 10-15 s, a tunnel, 41-57 s laps).
+- Built THE CIRCUIT (`SkateCircuit`): our own 1718 m loop that uses all 7 (55 s at the new 31 m/s cruise). `--skcircuit`, `?skate&circuit`, key T, `--skdemo=circuit`, `--skview=top`.
+- Bugs found: the autopilot looked across the ledge jump (aimed 10 m back, under the ledge) and swerved off the lip; the test lane route ended too early (the board ran off its end).
+- Tests: +16 circuit checks + a physics-layer guard, all suites pass, 8 jitter seeds pass.
+
 ## Skate: AUTOCORRECT FIX + TRICK SPEED (2026-12-09)
 T (2026-12-09): "there is no auto correct yet"
 T (2026-12-09): "instead of rings increasing the speed over time like riders, speed is temorarily increased based on your successful tricks, resetting when you bail"

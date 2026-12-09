@@ -205,7 +205,7 @@ Source: the Riders TE decompilation (`src/tweaks/player`, `src/tweaks/stage`, `s
 | 13 | Fly hoops (`flyhoopspeeds`, `dash/flyhoopdash`) | Launch + a guided hoop line to a high route. | Long climbs. | Parking (as before). |
 
 **Built (T picked 3 of 4, 2026-12-07; ADD-ON PADS not picked):**
-- **BOOST CHAIN** (`CHAIN_WIN` 0.5 s, `CHAIN_K` 1.12, `CHAIN_MAX` 25 x sqrt K): a BOOST pressed during a dash, or up to 0.5 s after it, while at 95 % of boost speed or more, dashes to the current speed x 1.12 (never past `CHAIN_MAX`). Each boost still pays `BOOST_COST`, so 100 FLOW = 1 boost + 1 chain. A press too early (still under boost speed) is a plain boost. Pop-up "BOOST CHAIN X2!". Measured: 22.4 m/s (plain boost 19.0).
+- **BOOST CHAIN** (2026-12-09: now ADDITIVE, see FLIP CARRY + ADDITIVE BOOSTS; `CHAIN_K` removed, `CHAIN_MAX` 32) (`CHAIN_WIN` 0.5 s, `CHAIN_K` 1.12, `CHAIN_MAX` 25 x sqrt K): a BOOST pressed during a dash, or up to 0.5 s after it, while at 95 % of boost speed or more, dashes to the current speed x 1.12 (never past `CHAIN_MAX`). Each boost still pays `BOOST_COST`, so 100 FLOW = 1 boost + 1 chain. A press too early (still under boost speed) is a plain boost. Pop-up "BOOST CHAIN X2!". Measured: 22.4 m/s (plain boost 19.0).
 - **GRIND DASH** (`GRIND_DASH_COST` 20): BOOST on a rail pushes the grind speed along the line up to the boost cap. Cheaper than a ground boost (a rail refills FLOW). Pop-up "GRIND DASH!". Before this, a BOOST on a rail spent 35 FLOW and did nothing (a bug). Measured: 19.1 m/s on the flat rail (13.8 without).
 - **MAX RUSH LOCK** (`SkateScore.RUSH_LOCK` 8 s): a trick that lands AT the cap (x2) holds it 8 s, not 3. The RUSH bar flashes yellow and reads "X2.0 LOCK". A bail still cuts it.
 - Demo `--skdemo=riders`: the rails spot, full FLOW: BOOST, BOOST CHAIN, then a GRIND DASH.
@@ -241,6 +241,14 @@ T (2026-12-08): "Adjust the emission and flow of it to be like decomp riders how
   - Each point keeps its band: the ribbon shows the charge history as STRIPES. Along the length: 3 stepped age bands of width + alpha.
   - The ribbons face the camera. They stop `TRAIL_CAM_NEAR` 2.5 m from the lens.
 - Check views: `--skview=side` (debug: 7 m to the side), the drift demo shows cyan -> green -> yellow -> slate (boost spent).
+
+## COURSE STUDY + THE CIRCUIT (2026-12-09)
+T (2026-12-09): "look at metal cities layout and create a mock version using shapes"
+T (2026-12-09): "if youre gonna do that study multiple courses and create one test map"
+- The study (6 courses, shapes only) and the map: `docs/course-study.md`.
+- THE CIRCUIT = `SkateCircuit` (`scripts/skate/skate_circuit.gd`, extends `SkateTrack`). `--skcircuit`, `?skate&circuit`, key T cycles park > bean > circuit. Demo `--skdemo=circuit`. Top view `--skcircuit --skview=top`.
+- One open polyline from a turtle `PLAN` (1 m points): it starts under THE LEDGE and ends at it, so the lap is one road slab.
+- Autopilot `SkateCircuit.steer_seq`: a progress index (THE BRIDGE sits over START) and no look across a route jump.
 
 ## AUTOCORRECT FIX + TRICK SPEED (2026-12-09)
 T (2026-12-09): "there is no auto correct yet"
@@ -332,6 +340,20 @@ T (2026-12-08): "Create a ground lock that stops the small himps from creating t
 - **TRAIL** (`SkateBoard._trail_*`, `TRAIL_N` 27, `TRAIL_W` 0.3 m, `TRAIL_MIN_V` 4 m/s x sqrt K): an ImmediateMesh ribbon, rebuilt each frame from one point per physics tick at the deck tail, flat to the deck. 3 stepped bands, no gradient. Colour = state (cruise cyan, dash magenta, drift tier, grind orange). `trail_on` turns it off.
 - Tests (+3): see the build log. The lock-off twin lane was dropped (a knife edge, and it moved the quarter-pipe twin).
 
+## FLIP CARRY + ADDITIVE BOOSTS + faster cruise (2026-12-09)
+T (2026-12-09): "held forward and back buttons dont card into tricks either"
+T (2026-12-09): "drift boost speed needs to be additive and feel like a good burst, apply the same change to boost and increase overall base speed"
+- **FLIP CARRY** (`SkateBoard.CARRY_K` 1.0, `air_left()`): push or brake HELD from the ground now carries into a flip. The decision is made ONCE, at `FLIP_MIN_AIR` 0.12 s into the air. The flip starts only if the air left is at least one whole flip from rest (`wind_time(TAU, FLIP_RATE)`). A short hop (a curb) never flips. `air_left` simulates the real arc: the apex hang and the faster fall (`time_to_ground` ignored the hang and read ~40 % short). A held brake waits for the carry decision before it can FAST FALL. A spawn never carries. This replaces the old "a fresh press only" rule.
+- **ADDITIVE BOOSTS:** a boost now ADDS speed; it never only sets a floor.
+  - BOOST: + `BOOST_ADD` 8 m/s x sk. From a slow roll it still dashes to at least `BOOST_SPEED` 21.
+  - DRIFT BOOST: + `DRIFT_ADD` 6 (tier 1) / 10 (MAX) m/s x sk at the release speed.
+  - THE BURST: `BURST_KICK` 0.55 of the add comes AT ONCE (the punch). The rest is pushed over the boost time.
+  - Cap `CHAIN_MAX` 32 m/s x sk (55 m/s on the bean). A boost in a dash still counts as a chain (`CHAIN_K` and `DRIFT_CAP` / `DRIFT_OVER` are gone).
+  - Measured: drift boost 9.7 -> 16.3 m/s, MAX 8.2 -> 18.9 (park). Boost from 6 m/s -> 21; a late plain boost +8; a chain 30.3.
+- **Faster cruise:** `AUTO_CRUISE` 15 -> 18 (x sk: 31 m/s = 112 km/h on the bean), `PUMP_MAX` 20, `RAIL_SPEED` 20, `SCRUB_DEAD` 1.05 rad/s (the bean curves stay free at the new speed), `SkateTrack.ROLL_FLY` 35 (a crest air needs a boost, as before), camera `CAM_SPEED_HI` 32.
+- **ROLL CAP** (`launchers[].roll_max`, `SkateTrack.CANNON_ROLL` 26): at 31 m/s a NO-POP roll off THE CANNON flew 100 m, past THE HAIRPIN. A launch zone now caps a roll-off at the speed it was tuned for. A pop still sets the launch arc (peak 26 m).
+- Tests (+6 since the circuit): the carry (push = front flip, brake = back flip, a hop = none), additive drift and boost, the speed-aware interpolation check (one tick = speed / tick rate). Lanes made longer: at 31 m/s the board ran past the route end and circled (that read as a hairpin miss).
+
 ## Trick system study + TRICK WIND-UP (2026-12-08)
 T (2026-12-08): "Tricks need to start slower and get faster again look at riders were studying the system as a whole not bits"
 T (2026-12-08, before): "Make it better and faster and demo more extreme things test make it fun"
@@ -348,7 +370,7 @@ T (2026-12-08, before): "Make it better and faster and demo more extreme things 
 - **SET ARC** (`SkateBoard.set_arc`): on a LAUNCH arc the stick only spins; the air carve is off. A 720 on THE CANNON carved the board off THE PIN before this.
 - **THE CANNON** (`SkateTrack.CANNON_*`): a kicker at the mouth of THE PIPE with a LAUNCH zone. Pop = up 26 m/s, along 14-16 m/s: a 29 m peak; it lands in THE PIPE. Roll over = a 15 m kicker air.
 - **THE CRESTS** (`layout.crests`, `SkateBoard._crest`, `SkateTrack.ROLL_FLY` 29 / `ROLL_VY` 1.0): over a roller top above 29 m/s = an air; up speed = (speed - 29) x 1.0. Rollers 1.6 -> 1.2 m (cruise 26 m/s stays down).
-- **Faster:** `AUTO_CRUISE` 15 (x sqrt K: 26 m/s = 94 km/h on the bean), `AUTO_ACCEL` 12.
+- **Faster:** `AUTO_CRUISE` 15 (x sqrt K: 26 m/s = 94 km/h on the bean), `AUTO_ACCEL` 12. (2026-12-09: 18 = 31 m/s.)
 - **Found on the way:** the fling rule is a bad gate for crest air. Its window (crest height vs facet size vs tick length) was 0.1 m wide: 1.4 m held a boost down, 1.5 m flew at cruise. A speed gate is explicit and holds under jitter.
 - Tests (+7): the wind-up curve (slow start, squared ease, faster per turn, cap, fill and drain, 360 time); THE CANNON pop (20 m+ up, clean, lands in THE PIPE) and roll (10 m+ lower, no launch). PIN lanes now start at 26 m/s. Skate 162 -> 169. Jitter 8 / 8.
 
@@ -387,7 +409,7 @@ T (2026-12-08): "Look how riders moves the camera, also add drifting" + "With bo
 Source: the Riders TE decomp (`driftcap.cpp`, `initgeardata.cpp`, `specialflagtweaks.cpp`, `exhaustTrail.cpp`). SHAPES only: no code, no values.
 - **What the decomp shows (shapes):** drift = the brake button + a direction (the brake alone brakes). A drift costs air each frame and still decelerates (one gear sets the decel to 0 while drifting). The Drift Dash needs a charge time (a base of 1 s, plus a per-gear offset). On release: speed under the drift cap = SET to the cap; over it = a share of the excess ADDED (never a loss). Holding past the charge = overcharge (one gear has charge levels every 30 frames). The exhaust trail changes when the dash is charged.
 - **Ours:** S (brake) + A / D at 7 m/s x sqrt K or more, on the floor = DRIFT. S alone is still the DASH. The drift turns at 0.3 .. 2.3 rad/s (the stick INTO the turn = tighter, against = wider), and speed does NOT cut that rate. A carve's rate drops with speed, so at speed the drift is the sharp turn. The deck slides 0.45 rad into the turn; the rider leans in. Drag 1.2 m/s² x sqrt K. No FLOW cost (FLOW is earned by tricks; the drift is the beginner's speed tool, a deliberate difference).
-- **Charge:** 0.9 s = DRIFT BOOST, 1.8 s = MAX DRIFT BOOST. Let go of S = the boost: speed set to at least 15.5 / 18 m/s x sqrt K (under BOOST_SPEED 19: FLOW still pays). Over the floor: + 0.3 x the excess, up to CHAIN_MAX. The push uses the FLOW dash's push (0.35 s), so a BOOST in it CHAINS. Sparks: white -> cyan (charged) -> magenta (overcharged). HUD: DRIFT / DRIFT * / DRIFT **.
+- **Charge:** 0.9 s = DRIFT BOOST, 1.8 s = MAX DRIFT BOOST. Let go of S = the boost: (2026-12-09: ADDS 6 / 10 m/s x sqrt K, see ADDITIVE BOOSTS; was: a floor of 15.5 / 18 + 0.3 x the excess). The push uses the FLOW dash's push (0.35 s), so a BOOST in it CHAINS. Sparks: white -> cyan (charged) -> magenta (overcharged). HUD: DRIFT / DRIFT * / DRIFT **.
 - **Our drift camera** (the Riders camera is unnamed PowerPC assembly in the decomp: `UpdateCamera` + unnamed helpers + raw float tables. Its shape cannot be read reliably, so this model is OUR OWN): the camera lags the turn (swings out), sits 1.3 m to the OUTSIDE (you see the slide), banks 7 deg INTO the turn, and squeezes the FOV 6 deg while charging. The boost's FOV punch pays the squeeze back. A plain carve banks 2 deg x speed (removed 2026-12-08: the camera study).
 - **Track rule found:** a drift slides INWARD. A kicker on the inside of a bend (u 2.45) launched the first drift demo. THE DENT spawn spot (u 1.0) sat inside the 9 m split ramp and spawned the rider stuck: moved to 1.15; a test checks every spot against the ramp.
 - Spot 8 THE BEND (the left lobe, 22 m/s). Demo `--skdemo=drift` (loops the bend before DOOR 3).
@@ -406,7 +428,7 @@ T (2026-12-07): "More stylized close in camera with fov coming out when you spee
 T (2026-12-07): "i cant front or back flip"
 Flips did not exist: the air had only flat spins. Now (our own rules):
 - In the air: PUSH (W / stick up) = FRONTFLIP, BRAKE (S / stick down) = BACKFLIP. Hold to turn (`FLIP_RATE` 6 rad/s x RUSH = about 1 s a flip). Let go within `FLIP_SNAP` 0.6 rad of a whole flip and the deck levels out for the landing. Let go upside down = bail.
-- **A fresh press only:** push or brake HELD from the ground into the air does NOT flip (`_flip_block`). Without this, every rider who holds W off a kicker front-flipped by accident.
+- **A fresh press only:** push or brake HELD from the ground into the air does NOT flip (`_flip_block`). Without this, every rider who holds W off a kicker front-flipped by accident. **Replaced 2026-12-09 by FLIP CARRY** (T): a held input now flips if the air is long enough for a whole flip.
 - **BACKFLIP vs FAST FALL:** a brake press while rising (vy > -`FLIP_VY` 1 m/s x sqrt K) = back flip; a press on the way down = FAST FALL. Brake held from the ground = FAST FALL (as before). Once a flip starts, that air never fast falls.
 - Score: `RP_FLIP` 1.5 rank points a flip (a 180 = 0.5), `FLIP_PTS` 300. Names: BACKFLIP, FRONTFLIP, DOUBLE / TRIPLE ..., 360 BACKFLIP, VERT BACKFLIP. HUD state FLIP.
 - Demo `--skdemo=flip`: PERFECT lip pop + BACKFLIP = X RANK, 13 m, 3.1 s (park K 2).

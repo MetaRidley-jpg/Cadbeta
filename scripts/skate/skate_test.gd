@@ -37,7 +37,7 @@ const SWING_EXTRA_WIND := 1.6                    # 1/s while the swing sits at f
 const SWING_EXTRA_UNWIND := 4.8                  # 1/s once it leaves full
 const FOV_KICK := 12.0                          # BOOST / DASH / LAUNCH: a punch, eases out
 const CAM_SPEED_LO := 6.0                       # speed band (m/s, x sk) for the rig blend: under = CALM ...
-const CAM_SPEED_HI := 25.0                      # ... over = FAST (SkateBoard.CHAIN_MAX: the top of a boost chain)
+const CAM_SPEED_HI := 32.0                      # ... over = FAST (SkateBoard.CHAIN_MAX: the top of a boost chain)
 const DRIFT_CAM_SWING := 1.3                   # DRIFT camera (our own model): swing this far OUT (m) ...
 const DRIFT_CAM_ROLL := 7.0                    # ... bank this far INTO the turn (deg) ...
 const DRIFT_ROLL_IN := 2.5                     # ... slowly (1/s) ...
@@ -105,6 +105,8 @@ var _start_flow := 0.0
 var _demo_lands := 0
 var _demo_land_t := 0.0
 var _track := false                             # THE BEAN track (--sktrack, ?skate&track, key T)
+var _circuit := false                           # THE CIRCUIT test map (--skcircuit, ?skate&circuit, key T: park > bean > circuit); sets _track too
+var _cst := {}                                  # THE CIRCUIT demo: the autopilot's progress (SkateCircuit.steer_seq)
 static var _track_toggle := -1                  # key T: survives the scene reload
 var _route := PackedVector3Array()              # track demos: the line the autopilot follows
 var _rush_bar: RushBar
@@ -129,18 +131,24 @@ func _ready() -> void:
 	var world := Node3D.new()
 	sv.add_child(world)
 	_read_args()
+	if _circuit:
+		_track = true                               # THE CIRCUIT: a track (K 3, course reading, the track camera)
 	_build_env(world)
 	if _track:
 		wk = SkateTrack.K
 		sk = sqrt(wk)
-		layout = SkateTrack.build(world)
-		if SkateTrack.ROUTES.has(_demo_kind):
+		if _circuit:
+			layout = SkateCircuit.build_circuit(world)
+			_route = SkateCircuit.lap_route()
+		else:
+			layout = SkateTrack.build(world)
+		if SkateTrack.ROUTES.has(_demo_kind) and not _circuit:
 			_route = SkateTrack.route(SkateTrack.ROUTES[_demo_kind])
 	else:
 		layout = SkatePark.build(world, wk)
 	board = SkateBoard.new()
 	board.autocorrect = not _no_ac
-	board.auto_accel = not _manual and (not _demo or _demo_kind == "pin")   # T: "auto accellerate" (scripted demos keep their own push)
+	board.auto_accel = not _manual and (not _demo or _demo_kind == "pin" or _demo_kind == "circuit")   # T: "auto accellerate" (scripted demos keep their own push)
 	board.auto_step = false
 	board.set_world_scale(wk)
 	board.rails = layout.rails                      # the world sits at the origin: local = world
@@ -157,7 +165,7 @@ func _ready() -> void:
 	_build_dust(world)
 	if _track:
 		course = SkateCourse.new()
-		course.setup(layout.paths)
+		course.setup(layout.paths, layout.get("course", {}))
 		_build_course(world)
 		course.arc_done.connect(func(): _popup("FULL ARC!", Color(0.45, 0.95, 1)))
 		course.bit_taken.connect(func(): Sfx.play("tap", -14.0))
@@ -189,11 +197,15 @@ func _read_args() -> void:
 	if OS.has_feature("web"):
 		var q: Variant = JavaScriptBridge.eval("window.location.search", true)
 		_track = q is String and String(q).contains("track")
+		_circuit = q is String and String(q).contains("circuit")
 	if _track_toggle >= 0:
-		_track = _track_toggle == 1
+		_track = _track_toggle >= 1
+		_circuit = _track_toggle == 2
 	for a in OS.get_cmdline_user_args():
 		if a == "--sktrack":
 			_track = true
+		elif a == "--skcircuit":
+			_circuit = true
 		elif a == "--skview=top":
 			_overview = true
 		elif a == "--skview=side":
@@ -208,6 +220,8 @@ func _read_args() -> void:
 				_start_flow = SkateBoard.FLOW_MAX
 			if _demo_kind in ["track", "low", "sky", "deck", "drift", "pin"]:
 				_track = true
+			if _demo_kind == "circuit":
+				_circuit = true
 		elif a.begins_with("--skscale="):
 			wk = clampf(float(a.trim_prefix("--skscale=")), 0.5, 4.0)
 			sk = sqrt(wk)
@@ -305,7 +319,7 @@ func _build_hud() -> void:
 	add_child(_touch)
 	if not touch_on:
 		var help := Label.new()
-		help.text = ("W PUSH" if _manual else "AUTO  W PUMP") + "  S BRAKE/DASH  S+A/D DRIFT  A D TURN  AIR: W S FLIP\nSPACE OLLIE  SHIFT BOOST  R RESET  T %s" % ("PARK" if _track else "TRACK")   # 2 lines: 1 line ran off both edges
+		help.text = ("W PUSH" if _manual else "AUTO  W PUMP") + "  S BRAKE/DASH  S+A/D DRIFT  A D TURN  AIR: W S FLIP\nSPACE OLLIE  SHIFT BOOST  R RESET  T %s" % ("PARK" if _circuit else ("CIRCUIT" if _track else "TRACK"))   # 2 lines: 1 line ran off both edges
 		help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		help.add_theme_font_override("font", DfPix.font())
 		help.add_theme_font_size_override("font_size", DfPix.size(54))
@@ -335,6 +349,7 @@ func _reset() -> void:
 	cam.look_at(pos + Vector3.UP, Vector3.UP)
 	_demo_t = 0.0
 	_demo_lands = 0
+	_cst = {}
 
 func _physics_process(dt: float) -> void:
 	_input_to_board(dt)
@@ -452,8 +467,8 @@ func _input_to_board(dt: float) -> void:
 	if Input.is_key_pressed(KEY_R) and not _demo:
 		_reset()
 	var tk := Input.is_key_pressed(KEY_T)
-	if tk and not _keys_was.get("t", true) and not _demo:   # T: park <-> track
-		_track_toggle = 0 if _track else 1
+	if tk and not _keys_was.get("t", true) and not _demo:   # T: park > track > circuit > park
+		_track_toggle = 2 if (_track and not _circuit) else (0 if _circuit else 1)
 		get_tree().reload_current_scene.call_deferred()
 	_keys_was["t"] = tk
 	for k in 6:                                     # 1-6: spots (on the key press)
@@ -524,6 +539,20 @@ func _demo_inputs(dt: float) -> Vector3:
 			return Vector3(0, balance_input(board), 0)
 		var z := board.global_position.z
 		return Vector3(1.0 if t < 1.6 * sk else 0.0, 0, 1.0 if t > 0.4 * sk and z > 2.0 * wk and t < 3.0 * sk else 0.0)
+	if _demo_kind == "circuit":                     # THE CIRCUIT: a whole lap on AUTO: steer, pop at every kicker lip + THE LEDGE, a 360 in each air
+		var cturn := SkateCircuit.steer_seq(board, _route, Vector3.ZERO, _cst, 0.0, 10)
+		if not board.grounded:
+			return Vector3(0, 1.0 if board.air_time > 0.15 and absf(board.air_spin) < TAU - 0.1 and board.velocity.y > -6.0 * sk else 0.0, 0)
+		var lips: Array = layout.kickers.map(func(k): return {"lip": k.lip, "dir": k.dir, "l": SkateTrack.KICK_L})
+		var lgi := SkateCircuit.at("THE LEDGE")
+		lips.append({"lip": SkateCircuit.pos(lgi), "dir": SkateCircuit.dir(lgi), "l": 2.0})
+		var chold := 0.0
+		for lp in lips:
+			var rel: Vector3 = board.global_position - lp.lip
+			var along: float = rel.dot(lp.dir)
+			if absf(rel.dot(lp.dir.cross(Vector3.UP))) < 6.0 and absf(rel.y) < 4.0 and along > -(lp.l + 10.0) and along < -board.speed() * 0.03:
+				chold = 1.0                          # hold on the run-up, let go AT the lip (a lip pop)
+		return Vector3(0, cturn, chold)
 	if _demo_kind == "spring":                      # THE SPRING: ollie onto the lead-in, ride up, ONE hop halfway
 		if board.rail_hop:
 			_demo_loop = 1
@@ -663,6 +692,10 @@ func _camera_dir(dt: float) -> void:
 func _camera(dt: float) -> void:
 	if _overview:
 		cam.fov = 62.0
+		if _circuit:                                # THE CIRCUIT is long (north-south): straight down from high up
+			cam.global_position = Vector3(-35, 620, -215)
+			cam.look_at(Vector3(-35, 0, -216), Vector3.UP)
+			return
 		cam.global_position = Vector3(0, 215, 205)
 		cam.look_at(Vector3(0, 0, 15), Vector3.UP)
 		return

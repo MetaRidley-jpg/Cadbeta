@@ -33,7 +33,7 @@ extends CharacterBody3D
 ##           A minimum, not a fixed value: a fast skater never loses speed to a good rank.
 ##   PUSH    (pass 4) three tiers: hard push from a stand, a slow creep near PUSH_MAX.
 ##   FLOW    (pass 4) a 0..FLOW_MAX meter. Ranks and grinds fill it; a bail halves it.
-##           in_boost spends BOOST_COST = a ground dash to BOOST_SPEED for BOOST_TIME s.
+##           in_boost spends BOOST_COST = a BURST: + BOOST_ADD (part at once, the rest over BOOST_TIME s).
 ##   GRIND   (pass 3) in the air, near a grind line (`rails`, from SkatePark) and moving along it
 ##           = LOCK on (a generous magnet, GRIND_SNAP). Ride the line: gravity along it, low
 ##           friction, kinks and curves carry over. BALANCE: an unstable lean (BAL_K) plus a wobble;
@@ -69,12 +69,13 @@ const PUSH_TIERS := [Vector2(4.0, 16.0), Vector2(8.0, 10.0), Vector2(12.0, 5.0)]
 const PUSH_MAX := 12.0          # pushing stops adding speed here (m/s)
 const PUMP_ACCEL := 10.0        # push held on the way DOWN a slope = pump (m/s²; pass 3: was 7)
 const PUMP_MIN_VY := -0.3       # pump works only while vy is below this (going down)
-const PUMP_MAX := 17.0          # pumping stops adding speed here (m/s)
+const PUMP_MAX := 20.0          # pumping stops adding speed here (m/s; was 17 with cruise 15)
 const AUTO_NY := 0.8            # AUTO-ACCELERATE (T 2026-12-08): works on the floor and slopes up to ~37 deg (not on a wall)
-const AUTO_CRUISE := 15.0       # ... up to this (m/s, x sk: 26 m/s = 94 km/h on the bean; T "faster": was PUSH_MAX 12)
-const SCRUB_DEAD := 0.9         # TURN SCRUB (Riders gameplay: "lose less speed"; our own rule): a carve
+const AUTO_CRUISE := 18.0       # ... up to this (m/s, x sk: 31 m/s = 112 km/h on the bean; T "increase overall base
+								# speed" 2026-12-09: was 15; T "faster" before: was PUSH_MAX 12)
+const SCRUB_DEAD := 1.05        # TURN SCRUB (Riders gameplay: "lose less speed"; our own rule): a carve
 								# turning faster than this (rad/s) scrubs speed. Every bean curve at cruise is
-								# under it (R 31 m+ = 0.84 rad/s); THE HAIRPIN (R 24) is over it.
+								# under it (R 31 m+ = 1.0 rad/s at 31 m/s; was 0.9 at cruise 26); THE HAIRPIN (R 24) is over it.
 const SCRUB_K := 1.0            # speed share lost per radian turned over the dead zone (~25 % on the hairpin)
 const SCRUB_HOLD := 0.2         # a hard carve must be HELD this long before it scrubs: a steering tap (a phone
 								# thumb twitch, a line correction) is free
@@ -155,7 +156,8 @@ const GRIND_BELOW := 0.3        # ... to this far below it (falling fast)
 const GRIND_ALIGN_COS := 0.26   # motion within 75 deg of the line (was 70)
 const GRIND_ASSIST_R := 3.5     # air: a line within this (m, sideways) below you pulls you over it (was 2.5)
 const GRIND_ASSIST_K := 9.0     # ... this hard (1/s) (was 6)
-const RAIL_SPEED := 17.0        # RAIL SPEED: a grind rides at least this fast (m/s, x sk; the bean: 106 km/h) ...
+const RAIL_SPEED := 20.0        # RAIL SPEED: a grind rides at least this fast (m/s, x sk; the bean: 125 km/h; was 17
+								# with cruise 15: rails stay faster than cruise) ...
 const RAIL_ACCEL := 16.0        # ... and gets there at this (m/s², x sk): a slow entry is pulled up to it
 const GRIND_DASH_K := 1.4      # a GRIND DASH tops out at this x the rail speed (the rail speed is already fast)
 const RAIL_LEAN_K := 0.6        # RAIL LEAN (T: "lean visually when on the rails"): the drawn rider + deck lean
@@ -193,6 +195,10 @@ const WIND_CAP := 1.5           # top rate cap (x)
 const FLIP_RATE := 8.0          # flip pitch TOP rate (rad/s, x trick_k): one flip from rest = 0.95 s
 const FLIP_IN := 0.7            # stick past this = flip input
 const FLIP_VY := 1.0            # a brake press starts a back flip only while vy > -this (x sk); later = FAST FALL
+const CARRY_K := 1.0            # FLIP CARRY (T 2026-12-09: "held forward and back buttons dont carry into tricks"):
+								# push / brake HELD from the ground starts a flip at FLIP_MIN_AIR if the air left is
+								# at least this x one whole flip from rest (wind_time). A short air = no flip (the brake
+								# stays a FAST FALL on a flat ollie). Decided ONCE an air; a fresh press always flips.
 const FLIP_MIN_AIR := 0.12      # no flip in the first ticks of an air (a curb, a 5 cm drop, a fresh spawn)
 const FLIP_SNAP := 0.6          # input let go within this of a whole flip (rad): the deck levels out
 const RP_FLIP := 1.5            # rank points per whole flip (a 180 is 0.5)
@@ -249,13 +255,15 @@ const RP_SLIDE := 0.5           # ... + this if it was a slide (not a 50-50)
 const FLOW_MAX := 100.0
 const GRIND_FLOW := 8.0         # FLOW per second of grind
 const BOOST_COST := 35.0
-const BOOST_SPEED := 19.0       # the dash pushes ground speed up to this (m/s)
+const BOOST_SPEED := 21.0       # a boost from a slow roll still dashes to at least this (m/s, x sk) ...
+const BOOST_ADD := 8.0          # ... and ADDS this to the current speed (m/s, x sk): ADDITIVE BURST (T 2026-12-09: "drift boost speed needs to be additive and feel like a good burst, apply the same change to boost and increase overall base speed")
+const BURST_KICK := 0.55        # share of an add given AT ONCE (the burst); the rest pushes (BOOST_DASH) over the boost time
 const BOOST_TIME := 0.7
 const BOOST_DASH := 40.0        # dash push (m/s²)
 # Riders study (T 2026-12-07: "Look at riders thoroughly"), shapes only, our own numbers:
 const CHAIN_WIN := 0.5          # BOOST CHAIN: a boost during a dash or this long after it, at boost speed ...
-const CHAIN_K := 1.12           # ... dashes to the current speed x this (not just back to BOOST_SPEED) ...
-const CHAIN_MAX := 25.0         # ... never past this (m/s, x sk). FLOW pays: 100 FLOW = 2 chains.
+const CHAIN_MAX := 32.0         # ... adds BOOST_ADD again (it counts as a chain); no boost goes past this (m/s, x sk;
+								# was 25: the base speed went up). FLOW pays: 100 FLOW = 2 chains.
 const GRIND_DASH_COST := 20.0   # GRIND DASH: BOOST on a rail pushes along the rail; cheaper (rails refill FLOW)
 # DRIFT (T 2026-12-08: "add drifting" + "With boost after drift"). SHAPES from the Riders TE decomp
 # (driftcap.cpp, initgeardata.cpp, specialflagtweaks.cpp, exhaustTrail.cpp), no code, no values:
@@ -275,8 +283,8 @@ const DRIFT_SLIP := 0.45        # the deck points this far INTO the turn (rad): 
 const DRIFT_DRAG := 1.2         # speed bled while drifting (m/s², x sk)
 const DRIFT_T1 := 0.9           # charge (s) = DRIFT BOOST ...
 const DRIFT_T2 := 1.8           # ... overcharge = MAX DRIFT BOOST
-const DRIFT_CAP := [0.0, 15.5, 18.0]   # the boost floor per tier (m/s, x sk): under BOOST_SPEED (FLOW still pays)
-const DRIFT_OVER := 0.3         # over the cap: + this x (speed - cap), up to CHAIN_MAX
+const DRIFT_ADD := [0.0, 6.0, 10.0]    # DRIFT BOOST per tier: ADDED to the speed at the release (m/s, x sk), a burst
+								# (BURST_KICK at once), up to CHAIN_MAX (T 2026-12-09: "drift boost speed needs to be additive and feel like a good burst, apply the same change to boost and increase overall base speed"; was a floor: SET up to 15.5 / 18)
 const DRIFT_BOOST_TIME := 0.35  # the boost pushes (BOOST_DASH) this long: a BOOST in it CHAINS
 const SKETCHY_DEG := 32.0       # landing error over this = SKETCHY
 const SKETCHY_KEEP := 0.7       # SKETCHY landing keeps this share of the speed
@@ -339,7 +347,8 @@ var flip_wind := 0.0            # WIND-UP 0..1 for the flip
 var _spin_sgn := 0.0            # the spin direction the wind belongs to
 var flipping := false           # a flip started in this air (brake then flips, never fast falls)
 var _flip_dir := 0.0            # the flip the held stick drives (0 = none)
-var _flip_block := false        # push / brake held from the ground: let go first (no flip by accident)
+var _flip_block := false        # push / brake held from the ground (or a spawn): let go first, unless FLIP CARRY takes it
+var _carry_done := false        # FLIP CARRY decided for this air
 var air_peak := 0.0
 var bail_t := 0.0
 var squash := 1.0
@@ -374,7 +383,7 @@ var pumping := false             # this tick added pump speed (HUD)
 var rails: Array = []           # grind lines, WORLD coords: {"name", "kind", "pts": PackedVector3Array}
 var pads: Array = []            # boost pads, WORLD coords: {"aabb", "dir", "speed"}
 var crests: Array = []          # CREST zones, WORLD coords: {"aabb", "v_min", "vy_k"}: fast over the top = air
-var launchers: Array = []       # LAUNCH zones, WORLD coords: {"aabb", "dir", "vy", "h_min", "h_max"}
+var launchers: Array = []       # LAUNCH zones, WORLD coords: {"aabb", "dir", "vy", "h_min", "h_max", opt. "roll_max"}
 var grinding := false
 var grind_kind := ""
 var grind_name := ""
@@ -441,7 +450,8 @@ func place(pos: Vector3, facing: Vector3, speed := 0.0) -> void:
 	set_arc = false
 	flipping = false
 	_flip_dir = 0.0
-	_flip_block = true                      # a stick held at a spawn never flips
+	_flip_block = true                      # a stick held at a spawn never flips ...
+	_carry_done = true                      # ... and never CARRIES (the CI spawn-drop front flip)
 	_trail_pts.clear()
 	_line_pts.clear()
 	_no_snap = 0.0
@@ -498,12 +508,14 @@ func step(dt: float) -> void:
 	if in_boost and not _boost_was and bail_t <= 0.0 and flow >= cost and (grounded or grinding):
 		flow -= cost
 		var spd := speed()
-		if boost_t > -CHAIN_WIN and spd >= BOOST_SPEED * sk * 0.95:   # BOOST CHAIN
-			boost_chain += 1
-			boost_cap = clampf(spd * CHAIN_K, BOOST_SPEED * sk, CHAIN_MAX * sk)
-		else:
-			boost_chain = 0
-			boost_cap = BOOST_SPEED * sk
+		boost_chain = boost_chain + 1 if boost_t > -CHAIN_WIN and spd >= BOOST_SPEED * sk * 0.95 else 0   # BOOST CHAIN
+		boost_cap = clampf(maxf(spd + BOOST_ADD * sk, BOOST_SPEED * sk), 0.0, CHAIN_MAX * sk)   # ADDITIVE
+		var kick := clampf(BOOST_ADD * sk * BURST_KICK, 0.0, maxf(0.0, boost_cap - spd))   # the BURST: part at once
+		if grinding:
+			_g_speed += kick
+		elif grounded:
+			var kd := velocity.normalized() if velocity.length() > 0.5 else -board.z
+			velocity += kd * kick
 		grind_dashed = grinding
 		boost_t = BOOST_TIME
 		boosted.emit()
@@ -642,7 +654,9 @@ func _ground(dt: float) -> void:
 func _drift(v: Vector3, dt: float) -> Vector3:
 	var spd := v.length()
 	if in_push > -DRIFT_HOLD or spd < DRIFT_MIN * sk * 0.6 or n.y < DRIFT_NY:
-		_drift_end(spd, in_push > -DRIFT_HOLD)
+		var dkick := _drift_end(spd, in_push > -DRIFT_HOLD)
+		if dkick > 0.0 and spd > 0.05:
+			v = v.normalized() * (spd + dkick)      # the DRIFT BOOST burst
 		board = _facing(v.normalized() if spd > 0.05 else -board.z, n)
 		return v
 	drift_t += dt
@@ -656,19 +670,22 @@ func _drift(v: Vector3, dt: float) -> Vector3:
 	board = _facing(v.normalized().rotated(n, -drift_dir * DRIFT_SLIP), n)
 	return v
 
-## The drift ends. `released` + charged = the DRIFT BOOST (the FLOW dash's push, to the tier's floor).
-func _drift_end(spd: float, released: bool) -> void:
+## The drift ends. `released` + charged = the DRIFT BOOST: ADDS the tier's speed (a burst now + a push).
+## Returns the burst (m/s) the caller adds at once.
+func _drift_end(spd: float, released: bool) -> float:
 	var tier := drift_tier
 	drifting = false
 	drift_tier = 0
 	if not released or tier == 0:
-		return
-	var cap: float = DRIFT_CAP[tier] * sk
-	boost_cap = cap if spd <= cap else minf(spd + (spd - cap) * DRIFT_OVER, CHAIN_MAX * sk)
+		return 0.0
+	var add: float = DRIFT_ADD[tier] * sk
+	boost_cap = minf(spd + add, CHAIN_MAX * sk)
+	var kick := clampf(add * BURST_KICK, 0.0, maxf(0.0, boost_cap - spd))
 	boost_t = DRIFT_BOOST_TIME
 	boost_chain = 0
 	grind_dashed = false
 	drift_boosted.emit(tier)
+	return kick
 
 ## A drift stops with no boost (take-off, rail, bail, spawn).
 func _drift_cancel() -> void:
@@ -774,6 +791,7 @@ func _take_off() -> void:
 	flipping = false
 	_flip_dir = 0.0
 	_flip_block = absf(in_push) >= FLIP_IN
+	_carry_done = false
 	lip_q = 0.0
 	_takeoff_y = global_position.y
 	air_peak = _takeoff_y
@@ -792,6 +810,9 @@ func _take_off() -> void:
 func _kick() -> void:
 	if not vert_air and velocity.y > KICK_VY_MIN * sk:
 		velocity.y *= KICK_VY_K
+	for ln in launchers:                          # ROLL CAP: a NO-POP roll-off a launch zone's kicker keeps the
+		if ln.has("roll_max") and (ln.aabb as AABB).has_point(global_position) and velocity.length() > ln.roll_max:
+			velocity *= ln.roll_max / velocity.length()   # arc it was tuned for at any cruise (a pop sets the launch arc)
 
 # ------------------------------------------------------------------ air
 ## WIND-UP: held input fills the wind over WIND_T; no input drains it over WIND_DROP.
@@ -864,6 +885,11 @@ func _air(dt: float) -> void:
 	if raw == 0.0:
 		_flip_dir = 0.0
 		_flip_block = false
+	elif _flip_block and not _carry_done and air_time >= FLIP_MIN_AIR:   # FLIP CARRY: a held input, once
+		_carry_done = true
+		if (raw > 0.0 or velocity.y > -FLIP_VY * sk) and air_left(_ground_h(), velocity.y, hang_k, sk) >= wind_time(TAU, FLIP_RATE * trick_k) * CARRY_K:
+			_flip_dir = raw
+			_flip_block = false
 	elif _flip_dir == 0.0 and not _flip_block and air_time >= FLIP_MIN_AIR and (raw > 0.0 or flipping or velocity.y > -FLIP_VY * sk):
 		_flip_dir = raw                           # a FRESH press in the air starts (or goes on with) a flip
 	var flip_in := _flip_dir if raw == _flip_dir else 0.0
@@ -886,7 +912,7 @@ func _air(dt: float) -> void:
 		var fa := flip_in * FLIP_RATE * trick_k * wind_rate(flip_wind, air_flip) * dt
 		board = board.rotated(board.x.normalized(), -fa).orthonormalized()   # -x turn = nose down
 		air_flip += fa
-	fast_falling = in_push <= -FAST_FALL_IN and not vert_air and not flipping   # hard brake on the way down
+	fast_falling = in_push <= -FAST_FALL_IN and not vert_air and not flipping and not (_flip_block and not _carry_done)   # hard brake on the way down (not while FLIP CARRY decides)
 	if fast_falling:
 		velocity.y -= FAST_FALL * dt
 	velocity -= velocity * velocity.length() * AIR_DRAG / wk * dt
@@ -1228,6 +1254,26 @@ func _ground_h() -> float:
 	return global_position.y - (hit.position as Vector3).y - RADIUS if hit else INF
 
 ## Seconds until a fall of h metres at vertical speed vy (+ = up) lands (falling gravity).
+## The air time left (s) from height h over the ground at up speed vy, with THIS board's air rules
+## (apex hang in |vy| < HANG_BAND x sk, FALL_K on the way down). time_to_ground (one gravity) was 40 %
+## short off a kicker: it ignores the hang.
+static func air_left(h: float, vy: float, hk: float, s := 1.0) -> float:
+	if h == INF:
+		return INF
+	var y := 0.0
+	var t := 0.0
+	var dt := 1.0 / 120.0
+	while y > -h and t < 10.0:
+		var k := 1.0
+		if absf(vy) < HANG_BAND * s:
+			k = hk
+		elif vy < 0.0:
+			k = FALL_K
+		vy -= G * k * dt
+		y += vy * dt
+		t += dt
+	return t
+
 static func time_to_ground(h: float, vy: float) -> float:
 	if h == INF:
 		return INF
