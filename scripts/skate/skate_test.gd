@@ -395,8 +395,7 @@ func _physics_process(dt: float) -> void:
 	score.tick(dt, board)
 	feed.tick(dt, board)
 	if course != null:
-		var cgain := course.tick(dt, board.global_position, board.velocity)
-		board.flow = minf(SkateBoard.FLOW_MAX, board.flow + cgain)
+		var cgain := course.tick(dt, board.global_position, board.velocity)   # BITs fill BOOST only: FLOW = tricks
 		board.boost_gauge = minf(SkateBoard.FLOW_MAX, board.boost_gauge + cgain)
 		for nm in course.sections_hit(board.global_position, board.velocity):
 			feed.show_banner(nm)
@@ -1163,10 +1162,7 @@ class RushBar extends Control:
 				if locked and int(Time.get_ticks_msec() / 120) % 2 == 0:
 					c = Color(1, 0.95, 0.4)
 			draw_rect(Rect2(x0 + i * CW, y0, CW - 4, H), c)
-		var spd_pct := int(roundf(SkateScore.SPEED_K * clampf((value - 1.0) / (SkateScore.RUSH_MAX - 1.0), 0.0, 1.0) * 100.0))
 		var txt := ("X%.1f LOCK" if locked else "X%.1f") % value
-		if spd_pct > 0:
-			txt += "  SPEED +%d%%" % spd_pct     # TRICK SPEED (T 2026-12-09): RUSH raises the top speed
 		draw_string(f, Vector2(x0 + CELLS * CW + 18, y0 + H - 2), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.5, 0.75))
 
 ## Pass 4: the FLOW meter, top left under the HUD lines. Chunky cells; a notch at BOOST_COST
@@ -1204,6 +1200,10 @@ class FlowBar extends Control:
 		if notch:
 			var nx := x0 + SkateBoard.BOOST_COST / SkateBoard.FLOW_MAX * CELLS * CW - 3
 			draw_rect(Rect2(nx, y0 - 9, 4, H + 18), Color(1, 1, 1, 0.9))
+		else:                                   # FLOW = the trick speed (T 2026-12-10)
+			var fpct := int(roundf((SkateBoard.flow_speed(value) - 1.0) * 100.0))
+			if fpct > 0:
+				draw_string(f, Vector2(x0 + CELLS * CW + 18, y0 + H - 2), "SPEED +%d%%" % fpct, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.85, 0.45))
 
 ## THE FEED drawn (SkateFeed has the logic). Lanes, in UI units (1280 tall):
 ## WORDS = a staircase, left; AXES = live degree lines, right; RANK + BANK = centre; BANNER = centre

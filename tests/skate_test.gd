@@ -228,7 +228,7 @@ func _ready() -> void:
 		{"name": "ac_thumb", "at": Vector3(0, 0.35, 0), "dir": Vector3.FORWARD, "speed": 0.0, "late_row": true,
 			"input": func(t, b): return _spin_to(t, b, deg_to_rad(130.0), 1.0, 0.12)},
 		# TRICK SPEED (T 2026-12-09): a full RUSH raises the AUTO cruise
-		{"name": "speed_rush", "at": Vector3(-60, 0.35, 40), "dir": Vector3.FORWARD, "speed": 0.0, "auto": true, "late_row": true, "rush": SkateScore.RUSH_MAX,
+		{"name": "speed_rush", "at": Vector3(-60, 0.35, 40), "dir": Vector3.FORWARD, "speed": 0.0, "auto": true, "late_row": true, "flow": SkateBoard.FLOW_MAX,
 			"input": func(_t, _b): return Vector3.ZERO},
 		# THE CIRCUIT (T 2026-12-09: "study multiple courses and create one test map"): ride its pieces on AUTO
 		{"name": "circ_blocks", "circuit": ["THE BLOCKS", -10.0, "THE RISE", 40.0], "speed": 22.0, "auto": true, "late_row": true,
@@ -1095,7 +1095,7 @@ func _checks_pass4() -> void:
 
 	check(_case("grind_flat").b.flow > 0.0, "a grind fills FLOW")
 	print("sideways_bail: flow %.1f" % _case("sideways_bail").b.flow)
-	check(absf(_case("sideways_bail").b.flow - 40.0) < 0.01, "a bail halves FLOW")
+	check(_case("sideways_bail").b.flow == 0.0 and is_equal_approx(_case("sideways_bail").b.speed_k, 1.0), "a bail EMPTIES FLOW, and the trick speed goes with it (x1)")
 
 
 func _checks_arcs() -> void:
@@ -1230,8 +1230,8 @@ func _checks_arcs() -> void:
 	check(afc.b.speed() > cruise1 - 0.6 and afc.b.speed() < cruise1 + 0.3 and afc.bails == 0, "AUTO: no input, the board pushes itself up to cruise (AUTO_CRUISE) and holds there")
 	check(abc.b.speed() < 2.0, "AUTO: the brake (S) beats the auto push")
 	var tsr := _case("speed_rush")
-	print("trick speed: cruise at full RUSH %.1f (x1 cruise %.1f, speed_k %.2f)" % [tsr.b.speed(), afc.b.speed(), tsr.b.speed_k])
-	check(tsr.b.speed() > cruise1 * (1.0 + SkateScore.SPEED_K) - 0.6 and tsr.b.speed() < cruise1 * (1.0 + SkateScore.SPEED_K) + 0.3 and tsr.bails == 0, "TRICK SPEED: at full RUSH the AUTO cruise is x%.1f" % (1.0 + SkateScore.SPEED_K))
+	print("trick speed: cruise at full FLOW %.1f (x1 cruise %.1f, speed_k %.2f)" % [tsr.b.speed(), afc.b.speed(), tsr.b.speed_k])
+	check(tsr.b.speed() > cruise1 * (1.0 + SkateBoard.FLOW_SPEED_K) - 0.6 and tsr.b.speed() < cruise1 * (1.0 + SkateBoard.FLOW_SPEED_K) + 0.3 and tsr.bails == 0, "TRICK SPEED: at full FLOW the AUTO cruise is x%.1f (T: \"Flow increase your base speed\")" % (1.0 + SkateBoard.FLOW_SPEED_K))
 	var pfc := _case("pin_fork")
 	var pin_pts: PackedVector3Array = SkateTrack.dense("pin", 0.0, 1.0)
 	var pf_end := _lz3(pfc.b)
@@ -1517,13 +1517,11 @@ func _checks_arcs() -> void:
 	rs.attach(rsb)
 	rs.rush = 1.8
 	rs._add("180", 100)
-	check(rsb.speed_k > 1.15, "TRICK SPEED: RUSH raises the board's top speed (speed_k %.2f at RUSH 1.9)" % rsb.speed_k)
+	check(is_equal_approx(rsb.speed_k, 1.0), "TRICK SPEED: RUSH no longer sets the top speed (FLOW does)")
 	rs._on_bail()
-	check(is_equal_approx(rs.rush, 1.0) and is_equal_approx(rsb.speed_k, 1.0), "TRICK SPEED: a bail RESETS RUSH and the speed to x1 (T: \"resetting when you bail\")")
-	rs.rush = SkateScore.RUSH_MAX
-	rs._rush_hold = 0.0
-	rs.tick(10.0, rsb)
-	check(is_equal_approx(rsb.speed_k, 1.0), "TRICK SPEED: ... and it is TEMPORARY: RUSH drains and the speed goes with it")
+	check(is_equal_approx(rs.rush, 1.0), "RUSH: a bail RESETS RUSH to x1")
+	check(is_equal_approx(SkateBoard.flow_speed(0.0), 1.0) and is_equal_approx(SkateBoard.flow_speed(SkateBoard.FLOW_MAX), 1.0 + SkateBoard.FLOW_SPEED_K) and is_equal_approx(SkateBoard.flow_speed(SkateBoard.FLOW_MAX * 0.5), 1.0 + SkateBoard.FLOW_SPEED_K * 0.5),
+			"TRICK SPEED: FLOW sets the top speed, x1 empty .. x%.1f full" % (1.0 + SkateBoard.FLOW_SPEED_K))
 	rsb.free()
 	var rush_lk := SkateScore.new()
 	rush_lk.rush = SkateScore.RUSH_MAX - 0.05

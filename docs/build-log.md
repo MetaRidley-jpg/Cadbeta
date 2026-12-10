@@ -1188,3 +1188,11 @@ T (2026-12-10): "Lastly make it so boosting doesn't drain flow only boost gauge"
 - BOOST GAUGE (`SkateBoard.boost_gauge`, 0..FLOW_MAX): it fills like FLOW (ranks, grinds, BITs) and halves on a bail like FLOW; a boost / grind dash spends ONLY it. FLOW is now the style meter (the trail energy) and is never spent. HUD: a third bar BOOST under RUSH (gold when a boost is ready, the cost notch, cyan while boosting); FLOW is plain gold.
 - DRIFT BOOST SPIKE: `DRIFT_ADD` 9 / 15 (was 6 / 10) = a higher peak. When its push ends, the speed FALLS back to the release speed (or cruise, never under it) in `DRIFT_FALL_T` 0.5 s, whatever the peak (the rate = the excess / 0.5 s). A boost pressed in the spike cancels the fall (it chains). Measured (park): release 8.2 m/s, peak 23.8, back 0.45 s after the peak; the demo lap: 156 km/h, back to 112 within a second.
 - Tests: boost checks read the BOOST gauge + a new "a boost never spends FLOW"; new lane `drift_spike`; the circuit drift check now expects an exit AT cruise (was 10 m/s over: the boosts no longer stack). Skate 285 / 285; all 10 suites pass. Frames checked: the HUD (FLOW / RUSH / BOOST), a drift boost on the demo lap.
+
+## Skate: FLOW = base speed, BOOST = the button (2026-12-10)
+T (2026-12-10): "Flow increase your base speed as you do tricks boost is a additive boost you use with the button".
+- FLOW now sets the TRICK SPEED: `SkateBoard.speed_k = flow_speed(flow)` each step = x1 empty .. x1.2 full (`FLOW_SPEED_K` 0.2) on the AUTO cruise + the pump cap. Tricks fill it (ranks + grinds); a bail EMPTIES it (was halved), so the speed goes with it. It is never spent.
+- RUSH no longer sets the top speed (`SkateScore.SPEED_K` / `speed_mult` removed). RUSH keeps the score multiplier and the spin / charge speed (`trick_k`).
+- BOOST: the button = an additive burst that spends only the BOOST gauge. BITs now fill BOOST only (FLOW = tricks).
+- HUD: "SPEED +N%" moved from the RUSH bar to the FLOW bar.
+- Tests: full FLOW cruise = x1.2 (21.6 m/s at 18), a bail empties FLOW + speed_k x1, `flow_speed` shape, RUSH no longer moves speed_k. Skate 285 / 285; all 10 suites pass. Frame checked: the HUD at full FLOW (SPEED +20%).

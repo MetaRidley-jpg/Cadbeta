@@ -524,6 +524,7 @@ T: "More 3d and a title screen demo that shows 2-3 second demos in many scenes l
 ## Skate physics test (2026-12-05)
 T (2026-12-05): "Build a skate game physic test with a capsule character for now, ramps jumps, should be slightly exaggerated"
 - RIDER TEXTURES (T: "Fix textures"): clean flat colours on arms and legs, straight sock and foot edges, no grey patches.
+- FLOW = BASE SPEED (T 2026-12-10: "Flow increase your base speed as you do tricks boost is a additive boost you use with the button"): tricks fill FLOW and raise your cruise up to +20 %; a bail empties it. The boost button spends only BOOST.
 - BOOST GAUGE (T 2026-12-10: "make it so boosting doesn't drain flow only boost gauge"): a third HUD bar; boosting spends only it. Drift boosts spike higher, then fall back to cruise in half a second.
 - PHONE LAP FIXES (T 2026-12-10: "Remember Ramps and set changes should have scripted not free jumps"): walls on every road edge; pops over level changes ride scripted lines; a held spin no longer bends the line; after a bail she gets up facing the course; the trick camera keeps her in frame.
 - RIDER LAST PASS (T: "This is last pass do it right"): shoulders, neck, wider hips and thighs join the body; the back shows T's Meshy back view; the legs are bare teal with purple socks.

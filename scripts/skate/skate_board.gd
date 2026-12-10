@@ -334,7 +334,7 @@ var in_jump := false            # held = charge, release = ollie
 var wk := 1.0                   # pass 6: the park's world scale (SkatePark.build k); speeds x sk
 var sk := 1.0                   # sqrt(wk). Set both with set_world_scale().
 var in_boost := false           # press = spend FLOW on a dash (pass 4)
-var flow := 0.0                 # 0 .. FLOW_MAX: the STYLE meter (the trail energy); a boost never spends it
+var flow := 0.0                 # 0 .. FLOW_MAX: tricks fill it, it raises the cruise (speed_k), a bail empties it; never spent
 var boost_gauge := 0.0          # 0 .. FLOW_MAX: the BOOST gauge. It fills like FLOW; a boost spends only this
                                 # (T 2026-12-10: "make it so boosting doesn't drain flow only boost gauge")
 var boost_t := -9.0             # > 0 = dashing; < 0 = seconds since the last dash ended
@@ -352,9 +352,11 @@ var _lip_wait := 0.0
 var hang_k := HANG_SLOW         # this air's apex gravity multiplier (set at take-off)
 var fast_falling := false
 var trick_k := 1.0              # RUSH (track pass): spin + ollie charge speed; SkateScore sets it
-var speed_k := 1.0              # TRICK SPEED (T 2026-12-09: "speed is temporarily increased based on your successful
-								# tricks, resetting when you bail"): the AUTO cruise + pump top speeds x this. SkateScore
-								# sets it from RUSH (x1 .. x1 + SkateScore.SPEED_K); a bail sets it back to x1.
+var speed_k := 1.0              # TRICK SPEED: the AUTO cruise + pump top speeds x this. FLOW sets it (T 2026-12-10:
+								# "Flow increase your base speed as you do tricks boost is a additive boost you use
+								# with the button"): x1 .. x1 + FLOW_SPEED_K at a full FLOW; a bail empties FLOW.
+const FLOW_SPEED_K := 0.2       # a full FLOW = cruise x1.2
+var flow_drives_speed := true   # false: speed_k is set by hand (tests)
 var dash_charge := 0.0          # pass 6: 0..1 while the hard brake is held on the ground
 var drifting := false
 var drift_dir := 0.0            # +1 = a right drift, -1 = left
@@ -554,7 +556,13 @@ func set_world_scale(k: float) -> void:
 func speed() -> float:
 	return _g_speed if grinding else velocity.length()
 
+## TRICK SPEED from FLOW: x1 empty .. x1 + FLOW_SPEED_K full.
+static func flow_speed(f: float) -> float:
+	return 1.0 + FLOW_SPEED_K * clampf(f / FLOW_MAX, 0.0, 1.0)
+
 func step(dt: float) -> void:
+	if flow_drives_speed:
+		speed_k = flow_speed(flow)
 	_prev_pos = global_position
 	_hoop_check()
 	_vis_prev_basis = _vis_basis
@@ -1767,7 +1775,7 @@ func _bail(vt: Vector3) -> void:
 	_side_rail = PackedVector3Array()
 	bail_t = BAIL_TIME
 	_grind_rp = 0.0
-	flow *= 0.5
+	flow = 0.0                                    # a bail EMPTIES FLOW: the trick speed goes (T: "resetting when you bail")
 	boost_gauge *= 0.5
 	_dfall_t = 0.0
 	boost_t = -9.0

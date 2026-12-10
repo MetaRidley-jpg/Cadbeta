@@ -506,3 +506,7 @@ T: "Fix above bug and add a long wall here", "Also the tricks always shoots me t
 ## BOOST gauge + drift spike (T 2026-12-10)
 T: "Lastly make it so boosting doesn't drain flow only boost gauge", "And drift boost should be a faster top speed with a sharp short decline".
 - `boost_gauge` fills like FLOW; boosts spend only it (HUD bar BOOST). `DRIFT_ADD` 9 / 15; after the push a fall to cruise in `DRIFT_FALL_T` 0.5 s.
+
+## FLOW = base speed (T 2026-12-10)
+T: "Flow increase your base speed as you do tricks boost is a additive boost you use with the button".
+- `speed_k = flow_speed(flow)` (x1 .. x1.2). Tricks fill FLOW; a bail empties it. RUSH = score + spin speed only. BOOST = the button, spends `boost_gauge` (BITs fill it).
