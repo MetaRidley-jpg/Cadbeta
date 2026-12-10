@@ -310,8 +310,11 @@ const DRIFT_SLIP := 0.45        # the deck points this far INTO the turn (rad): 
 const DRIFT_DRAG := 1.2         # speed bled while drifting (m/s², x sk)
 const DRIFT_T1 := 0.9           # charge (s) = DRIFT BOOST ...
 const DRIFT_T2 := 1.8           # ... overcharge = MAX DRIFT BOOST
-const DRIFT_ADD := [0.0, 6.0, 10.0]    # DRIFT BOOST per tier: ADDED to the speed at the release (m/s, x sk), a burst
+const DRIFT_ADD := [0.0, 9.0, 15.0]    # DRIFT BOOST per tier: ADDED to the speed at the release (m/s, x sk), a burst
 								# (BURST_KICK at once), up to CHAIN_MAX (T 2026-12-09: "drift boost speed needs to be additive and feel like a good burst, apply the same change to boost and increase overall base speed"; was a floor: SET up to 15.5 / 18)
+# T 2026-12-10: "drift boost should be a faster top speed with a sharp short decline": a higher peak (was 6 / 10),
+# then once its push ends a SHARP fall back to the release speed (or cruise), over DRIFT_FALL_T s whatever the peak
+const DRIFT_FALL_T := 0.5      # the fall takes this long, whatever the peak (its rate = the excess / this)
 const DRIFT_BOOST_TIME := 0.35  # the boost pushes (BOOST_DASH) this long: a BOOST in it CHAINS
 const SKETCHY_DEG := 32.0       # landing error over this = SKETCHY
 const SKETCHY_KEEP := 0.7       # SKETCHY landing keeps this share of the speed
@@ -331,9 +334,14 @@ var in_jump := false            # held = charge, release = ollie
 var wk := 1.0                   # pass 6: the park's world scale (SkatePark.build k); speeds x sk
 var sk := 1.0                   # sqrt(wk). Set both with set_world_scale().
 var in_boost := false           # press = spend FLOW on a dash (pass 4)
-var flow := 0.0                 # 0 .. FLOW_MAX
+var flow := 0.0                 # 0 .. FLOW_MAX: the STYLE meter (the trail energy); a boost never spends it
+var boost_gauge := 0.0          # 0 .. FLOW_MAX: the BOOST gauge. It fills like FLOW; a boost spends only this
+                                # (T 2026-12-10: "make it so boosting doesn't drain flow only boost gauge")
 var boost_t := -9.0             # > 0 = dashing; < 0 = seconds since the last dash ended
 var boost_cap := 0.0            # this dash pushes speed up to this (m/s)
+var _dfall_t := 0.0             # DRIFT BOOST fall-off: time left (s; it starts when the push ends)
+var _dfall_floor := 0.0         # ... down to the release speed (m/s)
+var _dfall_rate := -1.0         # ... at this rate (m/s²; set when the push ends)
 var boost_chain := 0            # BOOST CHAIN count (0 = a plain boost)
 var grind_dashed := false       # the last boost was a GRIND DASH
 var lip_q := 0.0                # this air's lip pop quality (0 = none, 1 = dead on)
@@ -554,8 +562,9 @@ func step(dt: float) -> void:
 	boost_t -= dt
 	fast_falling = false
 	var cost := GRIND_DASH_COST if grinding else BOOST_COST
-	if in_boost and not _boost_was and bail_t <= 0.0 and flow >= cost and (grounded or grinding):
-		flow -= cost
+	if in_boost and not _boost_was and bail_t <= 0.0 and boost_gauge >= cost and (grounded or grinding):
+		boost_gauge -= cost
+		_dfall_t = 0.0                            # a boost on a drift boost: no fall-off
 		var spd := speed()
 		boost_chain = boost_chain + 1 if boost_t > -CHAIN_WIN and spd >= BOOST_SPEED * sk * 0.95 else 0   # BOOST CHAIN
 		boost_cap = clampf(maxf(spd + BOOST_ADD * sk, BOOST_SPEED * sk), 0.0, CHAIN_MAX * sk)   # ADDITIVE
@@ -675,8 +684,16 @@ func _ground(dt: float) -> void:
 	spd = v.length()
 	if spd > 0.0:
 		v = v.normalized() * maxf(0.0, spd - (ROLL_DRAG + AIR_DRAG / wk * spd * spd) * dt)
-	if boost_t > 0.0 and v.dot(roll_dir) < boost_cap:   # FLOW dash (a chain raises the cap)
-		v += roll_dir * BOOST_DASH * dt
+	if boost_t > 0.0:
+		if v.dot(roll_dir) < boost_cap:           # FLOW dash (a chain raises the cap)
+			v += roll_dir * BOOST_DASH * dt
+	elif _dfall_t > 0.0:                          # the DRIFT BOOST's sharp short fall-off (after its push)
+		var fs := v.length()
+		if _dfall_rate < 0.0:
+			_dfall_rate = maxf(0.0, fs - _dfall_floor) / DRIFT_FALL_T
+		_dfall_t -= dt
+		if fs > _dfall_floor:
+			v = v / fs * maxf(_dfall_floor, fs - _dfall_rate * dt)
 	for pi in pads.size():                        # boost pads
 		var pad: Dictionary = pads[pi]
 		if (pad.aabb as AABB).has_point(global_position):
@@ -744,6 +761,9 @@ func _drift_end(spd: float, released: bool) -> float:
 	boost_cap = minf(spd + add, CHAIN_MAX * sk)
 	var kick := clampf(add * BURST_KICK, 0.0, maxf(0.0, boost_cap - spd))
 	boost_t = DRIFT_BOOST_TIME
+	_dfall_t = DRIFT_FALL_T
+	_dfall_rate = -1.0
+	_dfall_floor = maxf(spd, AUTO_CRUISE * sk * speed_k if auto_accel else 0.0)   # back to cruise, never under it
 	boost_chain = 0
 	grind_dashed = false
 	drift_boosted.emit(tier)
@@ -1254,6 +1274,7 @@ func _grind(dt: float) -> void:
 	grind_time += dt
 	_roll_speed = _g_speed
 	flow = minf(FLOW_MAX, flow + GRIND_FLOW * dt)
+	boost_gauge = minf(FLOW_MAX, boost_gauge + GRIND_FLOW * dt)
 	var travel := _line_travel()
 	_g_speed = rail_speed_step(_g_speed, travel.y, dt, sk)
 	var dash_cap := maxf(boost_cap, RAIL_SPEED * sk * GRIND_DASH_K)
@@ -1683,6 +1704,7 @@ func _land(pre_v: Vector3, fn: Vector3) -> void:
 		_catch_t = 0.0
 		_buffer = 0.0                              # the catch tap is not a buffered pop
 		flow = maxf(0.0, flow - CATCH_FLOW)
+		boost_gauge = maxf(0.0, boost_gauge - CATCH_FLOW)
 	var err := maxf(rad_to_deg(acos(clampf(board.y.dot(fn), -1.0, 1.0))), rad_to_deg(acos(clampf(yaw_cos, -1.0, 1.0))))
 	var grade := "BAIL"
 	if clean:
@@ -1723,6 +1745,7 @@ func _land(pre_v: Vector3, fn: Vector3) -> void:
 			if sp > 0.5 and sp < RANK_SPEED[rk] * sk:
 				velocity = velocity / sp * RANK_SPEED[rk] * sk
 			flow = minf(FLOW_MAX, flow + RANK_FLOW[rk])
+			boost_gauge = minf(FLOW_MAX, boost_gauge + RANK_FLOW[rk])
 			if grade == "SKETCHY":
 				velocity *= SKETCHY_KEEP
 				_wobble = 1.0
@@ -1745,6 +1768,8 @@ func _bail(vt: Vector3) -> void:
 	bail_t = BAIL_TIME
 	_grind_rp = 0.0
 	flow *= 0.5
+	boost_gauge *= 0.5
+	_dfall_t = 0.0
 	boost_t = -9.0
 	dash_charge = 0.0
 	_drift_cancel()

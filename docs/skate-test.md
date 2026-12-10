@@ -502,3 +502,7 @@ T: "Use forma 3d to try to replicate my image as closely as possible even using 
 ## Phone lap fixes (T 2026-12-10)
 T: "Fix above bug and add a long wall here", "Also the tricks always shoots me to left into the wall there", "Remember Ramps and set changes should have scripted not free jumps".
 - Walls on every road edge (a cut bank is not a wall). SET CHANGES = pop lines at each level change + mid-air capture (`_capture_line`). `air_carve` false on THE CIRCUIT. A bail gets up facing `fwd_hint`. The free-air camera aims at the rider.
+
+## BOOST gauge + drift spike (T 2026-12-10)
+T: "Lastly make it so boosting doesn't drain flow only boost gauge", "And drift boost should be a faster top speed with a sharp short decline".
+- `boost_gauge` fills like FLOW; boosts spend only it (HUD bar BOOST). `DRIFT_ADD` 9 / 15; after the push a fall to cruise in `DRIFT_FALL_T` 0.5 s.

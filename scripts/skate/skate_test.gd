@@ -105,6 +105,7 @@ var _bits_mm: MultiMeshInstance3D
 var _bal: BalanceBar
 var _keys_was := {}
 var _flow_bar: FlowBar
+var _boost_bar: FlowBar                          # the BOOST gauge (a boost spends only this; FLOW is style)
 var _start_flow := 0.0
 var _demo_lands := 0
 var _demo_land_t := 0.0
@@ -210,6 +211,7 @@ func _ready() -> void:
 	board.drift_boosted.connect(func(tier): _popup("DRIFT BOOST!" if tier == 1 else "MAX DRIFT BOOST!", Color(0.3, 0.95, 1) if tier == 1 else Color(1, 0.35, 0.9)))
 	score.rush_max.connect(func(): _popup("MAX RUSH!", Color(1, 0.5, 0.8)))
 	board.flow = _start_flow
+	board.boost_gauge = _start_flow
 	_hook_sound()
 
 func _read_args() -> void:
@@ -337,6 +339,13 @@ func _build_hud() -> void:
 	_flow_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_flow_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_flow_bar)
+	_boost_bar = FlowBar.new()
+	_boost_bar.label = "BOOST"
+	_boost_bar.y0 = 390.0
+	_boost_bar.notch = true
+	_boost_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_boost_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_boost_bar)
 	_bal = BalanceBar.new()
 	_bal.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_bal.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -386,7 +395,9 @@ func _physics_process(dt: float) -> void:
 	score.tick(dt, board)
 	feed.tick(dt, board)
 	if course != null:
-		board.flow = minf(SkateBoard.FLOW_MAX, board.flow + course.tick(dt, board.global_position, board.velocity))
+		var cgain := course.tick(dt, board.global_position, board.velocity)
+		board.flow = minf(SkateBoard.FLOW_MAX, board.flow + cgain)
+		board.boost_gauge = minf(SkateBoard.FLOW_MAX, board.boost_gauge + cgain)
 		for nm in course.sections_hit(board.global_position, board.velocity):
 			feed.show_banner(nm)
 		var td := course.turn_ahead(board.global_position, board.velocity) if board.grounded or board.grinding else 0
@@ -523,7 +534,7 @@ func _input_to_board(dt: float) -> void:
 		jump = jump or _touch.jump
 		boost = boost or _touch.boost
 		_touch.charge = board.charge
-		_touch.boost_ready = board.flow >= (SkateBoard.GRIND_DASH_COST if board.grinding else SkateBoard.BOOST_COST)
+		_touch.boost_ready = board.boost_gauge >= (SkateBoard.GRIND_DASH_COST if board.grinding else SkateBoard.BOOST_COST)
 		if _touch.reset_hit:
 			_touch.reset_hit = false
 			_reset()
@@ -934,6 +945,8 @@ func _process(dt: float) -> void:
 	_sound_loops()
 	_tick_bits()
 	_flow_bar.value = board.flow
+	_boost_bar.value = board.boost_gauge
+	_boost_bar.boosting = board.boost_t > 0.0
 	_rush_bar.value = score.rush
 	_rush_bar.locked = score.rush_locked()
 	_flow_bar.boosting = board.boost_t > 0.0
@@ -1161,6 +1174,9 @@ class RushBar extends Control:
 class FlowBar extends Control:
 	var value := 0.0
 	var boosting := false
+	var label := "FLOW"
+	var y0 := 270.0
+	var notch := false                  # the BOOST gauge: lit gold + the cost notch when a boost is ready
 	const CELLS := 20
 	const CW := 21.0
 	const H := 30.0
@@ -1170,21 +1186,24 @@ class FlowBar extends Control:
 
 	func _draw() -> void:
 		var x0 := 36.0
-		var y0 := 270.0
 		var f := DfPix.font()
 		var fs := DfPix.size(54)
-		draw_string(f, Vector2(x0, y0 + H - 2), "FLOW", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.85))
+		draw_string(f, Vector2(x0, y0 + H - 2), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.85))
 		x0 += 150.0
 		draw_rect(Rect2(x0 - 6, y0 - 6, CELLS * CW + 9, H + 12), Color(0, 0, 0, 0.55))
 		var lit := int(value / SkateBoard.FLOW_MAX * CELLS)
-		var ready := value >= SkateBoard.BOOST_COST
+		var ready := notch and value >= SkateBoard.BOOST_COST
 		for i in CELLS:
 			var c := Color(1, 1, 1, 0.12)
 			if i < lit:
-				c = Color(0.4, 0.9, 1) if boosting else (Color(1, 0.85, 0.25) if ready else Color(0.75, 0.6, 0.3))
+				if not notch:
+					c = Color(0.75, 0.6, 0.3)
+				else:
+					c = Color(0.4, 0.9, 1) if boosting else (Color(1, 0.85, 0.25) if ready else Color(0.75, 0.6, 0.3))
 			draw_rect(Rect2(x0 + i * CW, y0, CW - 4, H), c)
-		var nx := x0 + SkateBoard.BOOST_COST / SkateBoard.FLOW_MAX * CELLS * CW - 3
-		draw_rect(Rect2(nx, y0 - 9, 4, H + 18), Color(1, 1, 1, 0.9))
+		if notch:
+			var nx := x0 + SkateBoard.BOOST_COST / SkateBoard.FLOW_MAX * CELLS * CW - 3
+			draw_rect(Rect2(nx, y0 - 9, 4, H + 18), Color(1, 1, 1, 0.9))
 
 ## THE FEED drawn (SkateFeed has the logic). Lanes, in UI units (1280 tall):
 ## WORDS = a staircase, left; AXES = live degree lines, right; RANK + BANK = centre; BANNER = centre

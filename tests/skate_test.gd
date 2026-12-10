@@ -292,6 +292,9 @@ func _ready() -> void:
 		# ... and a crash that leaves the nose pointing BACK up the course gets up facing the course way (not FAKIE)
 		{"name": "circ_bail_face", "share": "circ_kick_pop", "circuit": ["THE DROP", 70.0, "THE BLOCKS", 0.0], "speed": 0.5, "auto": true, "late_row": true,
 			"spawn_yaw": 180.0, "input": func(t, b): return _bail_face_in(t, b)},
+		# DRIFT BOOST SPIKE (T 2026-12-10: "drift boost should be a faster top speed with a sharp short decline")
+		{"name": "drift_spike", "at": Vector3(-60, 0.35, -40), "dir": Vector3.FORWARD, "speed": 12.0, "late_row": true,
+			"input": func(t, b): return _spike_in(t, b)},
 		# SET CHANGES are SCRIPTED (T 2026-12-10): T's bail = a pop up the trench exit at 164 km/h, a free air into
 		# the bank. A pop before a level change rides its line; an EARLY pop before THE LEDGE is caught onto its line.
 		{"name": "circ_set_trench", "share": "circ_kick_pop", "circuit": ["THE TRENCH", 215.0, "THE TRENCH", 330.0], "speed": 45.0, "auto": true, "late_row": true,
@@ -395,6 +398,7 @@ func _ready() -> void:
 		if sp.has("vel"):
 			b.velocity = sp.vel
 		b.flow = sp.get("flow", 0.0)
+		b.boost_gauge = sp.get("flow", 0.0)
 		var c := {"name": sp.name, "b": b, "input": sp.input, "t": 0.0, "lands": [], "takeoffs": [],
 			"bails": 0, "peak": -INF, "min_y": INF, "max_speed": 0.0, "xs": [], "zs": [], "start": b.global_position,
 			"lane": lane.position, "grounded_at_end": false, "door_hits": 0, "ys": [], "nose0": -b.board.z, "pops": [], "vel_05": Vector3.ZERO, "tbands": {}}
@@ -612,6 +616,13 @@ func _set_pop_in(t: float, b: SkateBoard, mark: String, m: float, d_lo: float, d
 	if not b.grounded:
 		v.y = -1.0                                  # a spin held all air long (T spins left)
 	return v
+
+func _spike_in(t: float, b: SkateBoard) -> Vector3:
+	if t > 2.3:
+		var sv: Array = b.get_meta("sv", [])
+		sv.append([t, b.speed()])
+		b.set_meta("sv", sv)
+	return Vector3(-1.0, 1.0, 0) if t > 0.2 and t < 2.3 else Vector3.ZERO
 
 func _bail_face_in(t: float, b: SkateBoard) -> Vector3:
 	if t > 0.3 and not b.get_meta("crashed", false):
@@ -1003,15 +1014,16 @@ func _checks_pass4() -> void:
 	c = _case("boost")
 	print("boost: max speed %.2f flow %.1f" % [c.max_speed, c.b.flow])
 	check(c.max_speed > SkateBoard.BOOST_SPEED - 1.5, "a FLOW boost dashes to near BOOST_SPEED")
-	check(absf(c.b.flow - (100.0 - SkateBoard.BOOST_COST)) < 0.01, "a boost spends BOOST_COST")
+	check(absf(c.b.boost_gauge - (100.0 - SkateBoard.BOOST_COST)) < 0.01, "a boost spends BOOST_COST from the BOOST gauge")
+	check(c.b.flow >= 100.0 - 0.01, "a boost never spends FLOW (T: \"boosting doesn't drain flow only boost gauge\")")
 	c = _case("boost_empty")
 	print("boost_empty: max speed %.2f" % c.max_speed)
-	check(c.max_speed < 6.5 and c.b.flow == 20.0, "under BOOST_COST: no boost")
+	check(c.max_speed < 6.5 and c.b.boost_gauge == 20.0, "under BOOST_COST: no boost")
 	var bc := _case("boost_chain")
 	var bl := _case("boost_late")
 	print("boost_chain: max %.2f chain %d flow %.0f | boost_late: max %.2f chain %d" % [bc.max_speed, bc.b.boost_chain, bc.b.flow, bl.max_speed, bl.b.boost_chain])
 	check(bc.b.boost_chain == 1 and bc.max_speed > SkateBoard.BOOST_SPEED + 1.5, "BOOST CHAIN: a boost during a dash goes past BOOST_SPEED")
-	check(bc.max_speed < SkateBoard.CHAIN_MAX + 0.5 and absf(bc.b.flow - (100.0 - 2.0 * SkateBoard.BOOST_COST)) < 0.01, "BOOST CHAIN: ... under CHAIN_MAX, and each boost pays")
+	check(bc.max_speed < SkateBoard.CHAIN_MAX + 0.5 and absf(bc.b.boost_gauge - (100.0 - 2.0 * SkateBoard.BOOST_COST)) < 0.01, "BOOST CHAIN: ... under CHAIN_MAX, and each boost pays")
 	check(bl.b.boost_chain == 0 and bl.max_speed < SkateBoard.BOOST_SPEED + SkateBoard.BOOST_ADD + 0.5, "BOOST CHAIN: a boost long after the dash is a plain boost (it ADDS BOOST_ADD once, no chain)")
 	var gd := _case("grind_dash")
 	var gf := _case("grind_flat")
@@ -1282,6 +1294,7 @@ func _checks_arcs() -> void:
 	tbo.air_flip = -TAU
 	var te_air := tbo.trail_energy()
 	tbo.flow = SkateBoard.FLOW_MAX
+	tbo.boost_gauge = SkateBoard.FLOW_MAX
 	var te_full := tbo.trail_energy()
 	tbo.free()
 	print("trail: drift_boost bands %s | drift_max bands %s | 720 + backflip energy %.2f (band %d) | strength %.2f..%.2f" % [str(tdb), str(tdm), te_air, SkateBoard.energy_band(te_air), SkateBoard.trail_strength(0.0), SkateBoard.trail_strength(1.0)])
@@ -1655,10 +1668,27 @@ func _checks_circuit() -> void:
 	for tn in SkateCircuit.turns():
 		dr_ok = dr_ok and absf(tn[3] - dr_r) < dr_r * 0.1
 	check(dr_ok, "DRIFT TURNS: every turn piece (%d) is within 10%% of the centred-stick drift radius at cruise (%.1f m)" % [SkateCircuit.turns().size(), dr_r])
+	var spk := _case("drift_spike")
+	var spk_sv: Array = spk.b.get_meta("sv", [])
+	var spk_rel: float = spk.drifts[0].speed if spk.drifts.size() > 0 else 0.0
+	var spk_peak := 0.0
+	var spk_peak_t := 0.0
+	for e in spk_sv:
+		if e[1] > spk_peak:
+			spk_peak = e[1]
+			spk_peak_t = e[0]
+	var spk_back := 99.0                         # seconds from the peak until the speed is back near the release speed
+	for e in spk_sv:
+		if e[0] > spk_peak_t and e[1] < spk_rel + 1.5:
+			spk_back = e[0] - spk_peak_t
+			break
+	print("drift_spike: release %.1f, peak %.1f (+%.1f), back to the release speed %.2f s after the peak" % [spk_rel, spk_peak, spk_peak - spk_rel, spk_back])
+	check(spk.drifts.size() == 1 and spk.drifts[0].tier == 2 and spk_peak - spk_rel > SkateBoard.DRIFT_ADD[1] * spk.b.sk and spk_back < SkateBoard.DRIFT_FALL_T + 0.3,
+			"DRIFT BOOST SPIKE: a max drift boost peaks higher than a tier-1 add, then falls SHARPLY back in under %.2f s" % (SkateBoard.DRIFT_FALL_T + 0.3))
 	var cdft := _case("circ_drift")
 	print("circ_drift: drifts %s | bails %d | off road %.1f at %s | speed end %.1f | lands %s" % [str(cdft.drifts.map(func(x): return [x.tier, snappedf(x.speed, 0.1)])), cdft.bails, cdft.get("circ_off", 0.0), str(cdft.get("circ_off_at", Vector3.ZERO)), cdft.b.speed(), str(cdft.lands.map(func(x): return [x.info.get("grade", "?"), x.clean]))])
-	check(cdft.drifts.size() >= 3 and cdft.drifts.all(func(x): return x.tier >= 1) and cdft.bails == 0 and cdft.get("circ_off", 0.0) < SkateTrack.ROAD_W * 0.5 and cdft.b.speed() > SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K) + 10.0,
-			"DRIFT TURNS: THE BLOCKS in drifts = 3+ DRIFT BOOSTS (a 90 at 45 m/s+ is too short to charge), on the road, no bail, out 10 m/s+ over cruise")
+	check(cdft.drifts.size() >= 3 and cdft.drifts.all(func(x): return x.tier >= 1) and cdft.bails == 0 and cdft.get("circ_off", 0.0) < SkateTrack.ROAD_W * 0.5 and cdft.b.speed() > SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K) - 1.0,
+			"DRIFT TURNS: THE BLOCKS in drifts = 3+ DRIFT BOOSTS (a 90 at 45 m/s+ is too short to charge), on the road, no bail, out at cruise (a spike falls back to it)")
 	# --- THE BORE ---
 	var bsp := SkateCircuit.bore_span()
 	var b_cover := INF

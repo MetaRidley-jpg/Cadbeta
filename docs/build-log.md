@@ -1182,3 +1182,9 @@ T (2026-12-10): a phone video of a lap, then "Fix above bug and add a long wall 
 - BAIL FACING: `_bail_step` gets up facing `fwd_hint` (the course way), never the crash direction.
 - TRICK CAMERA: the free-air pull-out now aims AT the rider, as the high shot does (`look.lerp(hs[1], max(hk, pk))`).
 - Tests: 4 new lanes (`circ_spin_line`, `circ_bail_face`, `circ_set_trench`, `circ_set_ledge`); skate 283 / 283; all 10 suites pass (cards' known draw-time check failed once under load, passes alone 57 / 57). Frames checked: the trench-exit bend (walls on both edges), a demo lap.
+
+## Skate: BOOST gauge + drift boost spike (2026-12-10)
+T (2026-12-10): "Lastly make it so boosting doesn't drain flow only boost gauge", then "And drift boost should be a faster top speed with a sharp short decline".
+- BOOST GAUGE (`SkateBoard.boost_gauge`, 0..FLOW_MAX): it fills like FLOW (ranks, grinds, BITs) and halves on a bail like FLOW; a boost / grind dash spends ONLY it. FLOW is now the style meter (the trail energy) and is never spent. HUD: a third bar BOOST under RUSH (gold when a boost is ready, the cost notch, cyan while boosting); FLOW is plain gold.
+- DRIFT BOOST SPIKE: `DRIFT_ADD` 9 / 15 (was 6 / 10) = a higher peak. When its push ends, the speed FALLS back to the release speed (or cruise, never under it) in `DRIFT_FALL_T` 0.5 s, whatever the peak (the rate = the excess / 0.5 s). A boost pressed in the spike cancels the fall (it chains). Measured (park): release 8.2 m/s, peak 23.8, back 0.45 s after the peak; the demo lap: 156 km/h, back to 112 within a second.
+- Tests: boost checks read the BOOST gauge + a new "a boost never spends FLOW"; new lane `drift_spike`; the circuit drift check now expects an exit AT cruise (was 10 m/s over: the boosts no longer stack). Skate 285 / 285; all 10 suites pass. Frames checked: the HUD (FLOW / RUSH / BOOST), a drift boost on the demo lap.
