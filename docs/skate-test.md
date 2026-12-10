@@ -498,3 +498,7 @@ T: "Use forma 3d to try to replicate my image as closely as possible even using 
 - `SkateBoard.RIDER_MODEL` / `RIDER_MESH` / `RIDER_MESH_TEX`: on the deck, facing the nose, turning with the board. Off = the cut-out billboard (`RIDER_CUTOUT`), then the capsule.
 - 2026-12-09: painted from 4 views: front = T's render, right / back / left = T's Meshy viewer recording (`art/skate/rider_views/`, `tools/forma/rider/cut_views.py`). One unshaded atlas.
 
+
+## Phone lap fixes (T 2026-12-10)
+T: "Fix above bug and add a long wall here", "Also the tricks always shoots me to left into the wall there", "Remember Ramps and set changes should have scripted not free jumps".
+- Walls on every road edge (a cut bank is not a wall). SET CHANGES = pop lines at each level change + mid-air capture (`_capture_line`). `air_carve` false on THE CIRCUIT. A bail gets up facing `fwd_hint`. The free-air camera aims at the rider.

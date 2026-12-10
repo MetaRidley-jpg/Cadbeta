@@ -146,6 +146,13 @@ const WALL_TOP := 6.98                  # wall + its 2 m deck): a wall air that 
 ## CREST GATES (was THE HUMP): over a crest you ride at cruise; a BOOST over CREST_FLY = one set pop up.
 const CRESTS := [["THE RISE", RISE_L]]   # mark, metres past it (the top). THE DOME's gate is gone (2026-12-09): at a
 										# boost speed its air flew 3 s, over THE LEDGE and its scripted line, 13 m off the road below
+## SET CHANGES (T 2026-12-10: "Remember Ramps and set changes should have scripted not free jumps"): every
+## crest + edge where the road changes level gets a POP line: an ollie in its zone (or a free air that flies
+## INTO it) rides one authored arc to a set landing on the road. mark, m (the top), zone start (m before),
+## landing (m past), apex (m). Landings are short where the road bends (the chord must stay on the road).
+const SET_CHANGES := [["THE TRENCH", 5.0, 12.0, 45.0, 3.0], ["THE TRENCH", 245.0, 30.0, 35.0, 3.0],
+		["THE CLIMB", 165.0, 30.0, 45.0, 3.0], ["THE RISE", RISE_L, 30.0, 45.0, 3.0]]
+		# (no line at THE SADDLE's start: its line skipped the first HOOP; that top never throws a board)
 const CREST_FLY := 36.0                 # an air over a top only above this (m/s: cruise is 31, a boost adds 8)
 const CREST_VY := 2.0                   # up speed = (speed - CREST_FLY) x this: 40 m/s = 8 m/s up, ~1 s air
 const CREST_VY_MAX := 8.0               # ... never more (m/s): a boost CHAIN at 53 m/s threw the demo 79 m up
@@ -180,7 +187,6 @@ const BAR_COL_H := 40.0                 # its COLLISION is this tall (invisible 
 										# (the demo landed ON a 2 m top at 41 m/s and was thrown off the map; at 6 m a crest air
 										# came to REST on the invisible top, hanging in the air). Scripted lines are placed: not stopped.
 const BAR_STEP := 4                     # plan points (m) per wall block
-const BAR_BANK := 3.0                   # the natural land this high (m) over the road, 3 m past its edge = a bank
 ## DETAIL (T 2026-12-09: "add more detail to map"): lamps on the barricades, section gantries, a scatter
 ## of monoliths on the land away from the roads, light strips + lamps + ribs inside THE TUBE and THE BORE.
 const LAMP_EVERY := 6                   # a lamp post every N barricade blocks (24 m), sides alternate
@@ -490,6 +496,13 @@ func _build_circuit(with_bg: bool) -> Dictionary:
 		layout.launchers.append({"aabb": AABB(Vector3(hc.x - gext.x, hc.y - 0.5, hc.z - gext.z), Vector3(gext.x * 2.0, 4.0, gext.z * 2.0)),   # an ollie on a crest stays free)
 				"dir": hd, "vy": 0.0, "h_min": 0.0, "h_max": 0.0,
 				"line": {"roll": [pos(at(cg[0], cg[1] + CREST_LINE[0])), CREST_LINE[1]], "dir": dir(at(cg[0], cg[1] + CREST_LINE[0])), "centre": hc, "side_max": ROAD_W * 0.5 - 1.0, "keep_speed": true}})
+	for sc in SET_CHANGES:                            # SET CHANGES: a pop over a level change = its scripted line
+		var s0 := pos(at(sc[0], sc[1] - sc[2]))
+		var s1 := pos(at(sc[0], sc[1] + 3.0))
+		var sw := Vector3(ROAD_W * 0.5 + 1.0, 0, ROAD_W * 0.5 + 1.0)
+		var sbox := AABB(s0.min(s1) - sw - Vector3.UP * 0.5, (s1 - s0).abs() + sw * 2.0 + Vector3.UP * 5.0)
+		layout.launchers.append({"aabb": sbox, "dir": dir(at(sc[0], sc[1])), "vy": 0.0, "h_min": 0.0, "h_max": 0.0, "set_change": true,
+				"line": {"pop": [pos(at(sc[0], sc[1] + sc[3])), sc[4]], "dir": dir(at(sc[0], sc[1] + sc[3])), "centre": pos(at(sc[0], sc[1])), "side_max": ROAD_W * 0.5 - 2.0}})
 	# R5 SPEED PADS (ADD pads): a striped strip on the road, one burst per entry
 	for pd in PADS:
 		var pi0 := at(pd[0], pd[1])
@@ -830,8 +843,8 @@ static func barricades() -> Array:
 			var eb: Vector3 = b + rb * sd * (hw + BAR_T * 0.5)
 			var e: Vector3 = (ea + eb) * 0.5
 			var q: Vector3 = e + right * sd * 3.0
-			if land_h(q.x, q.z) > e.y + BAR_BANK:
-				continue                              # a cut bank stands here: it is the wall
+			# (a cut bank is NOT a wall: T's phone, 2026-12-10: trick airs on the bend after THE TRENCH flew
+			# into the bank and bailed; T: "add a long wall here". Every open edge gets its barricade now.)
 			var meets := false
 			var col_h := BAR_COL_H                    # the invisible wall stops 2 m under any road ABOVE it (a 40 m wall
 			var key := Vector2i(floori(e.x / 8.0), floori(e.z / 8.0))   # under THE ROOF / THE BLOCKS stood up through the road)

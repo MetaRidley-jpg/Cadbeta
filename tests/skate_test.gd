@@ -285,6 +285,19 @@ func _ready() -> void:
 			"spawn_side": 4.0, "spawn_yaw": 55.0, "input": func(_t, _b): return Vector3.ZERO},
 		{"name": "circ_wall_nose", "share": "circ_kick_pop", "circuit": ["THE DROP", 70.0, "THE BLOCKS", 0.0], "speed": 0.5, "auto": true, "late_row": true,
 			"spawn_side": 6.5, "spawn_yaw": 90.0, "input": func(_t, _b): return Vector3.ZERO},
+		# T's phone (2026-12-10): "the tricks always shoots me to left into the wall there": a held spin in a
+		# FREE air bent the line. On a track the line is SET in every air: a spin held all air long moves nothing.
+		{"name": "circ_spin_line", "share": "circ_kick_pop", "circuit": ["THE DROP", 40.0, "THE BLOCKS", 0.0], "speed": SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K), "auto": true, "late_row": true,
+			"input": func(t, b): return _spin_line_in(t, b)},
+		# ... and a crash that leaves the nose pointing BACK up the course gets up facing the course way (not FAKIE)
+		{"name": "circ_bail_face", "share": "circ_kick_pop", "circuit": ["THE DROP", 70.0, "THE BLOCKS", 0.0], "speed": 0.5, "auto": true, "late_row": true,
+			"spawn_yaw": 180.0, "input": func(t, b): return _bail_face_in(t, b)},
+		# SET CHANGES are SCRIPTED (T 2026-12-10): T's bail = a pop up the trench exit at 164 km/h, a free air into
+		# the bank. A pop before a level change rides its line; an EARLY pop before THE LEDGE is caught onto its line.
+		{"name": "circ_set_trench", "share": "circ_kick_pop", "circuit": ["THE TRENCH", 215.0, "THE TRENCH", 330.0], "speed": 45.0, "auto": true, "late_row": true,
+			"input": func(t, b): return _set_pop_in(t, b, "THE TRENCH", 245.0, 8.0, 20.0)},
+		{"name": "circ_set_ledge", "share": "circ_start", "circuit": ["THE DOME", 40.0, "THE BLOCKS", 30.0], "speed": 26.0, "auto": true, "late_row": true,
+			"input": func(t, b): return _set_pop_in(t, b, "THE LEDGE", 0.0, 20.0, 32.0)},
 	]
 	var park_n := specs.filter(func(x): return not x.get("origin", false) and not x.get("late_row", false)).size()   # a "late_row" lane sits past the grid: it never moves the others (a new row moved every lane and broke the big pipe)
 	var gi := 0
@@ -328,6 +341,7 @@ func _ready() -> void:
 			b.set_meta("layout", layout)
 			var c_org: Vector3 = lane.position
 			b.fwd_hint = func(wp: Vector3) -> Vector3: return SkateCircuit.road_dir_at(wp - c_org)
+			b.air_carve = false                   # as the game: the line is SET in every air on THE CIRCUIT
 			sp.at = crt[0] + Vector3.UP * 0.35
 			sp.dir = Vector3(crt[1].x - crt[0].x, 0, crt[1].z - crt[0].z).normalized()
 			sp.at += sp.dir.cross(Vector3.UP) * sp.get("spawn_side", 0.0)       # + = right of the road centre
@@ -571,6 +585,40 @@ func _spin_to(t: float, b: SkateBoard, amount: float, stick := 1.0, rest := 0.0)
 
 ## THE CIRCUIT lanes: follow the route (steer_seq keeps a progress index: THE BRIDGE sits over START).
 ## mode "pop": hold the ollie on the ledge run-up, let go at the lip (= THE DROP's set arc).
+func _spin_line_in(t: float, b: SkateBoard) -> Vector3:
+	if not b.grounded and b.air_time > 0.05 and not b.has_meta("h0"):
+		b.set_meta("h0", Vector3(b.velocity.x, 0, b.velocity.z).normalized())
+	if not b.grounded and b.air_time > 0.05:
+		b.set_meta("h1", Vector3(b.velocity.x, 0, b.velocity.z).normalized())
+		b.set_meta("spun", b.air_spin)
+	var pop := 1.0 if t > 0.4 and b.grounded and not b.get_meta("popped", false) else 0.0
+	if pop > 0.0:
+		b.set_meta("popped", true)
+	return Vector3(0, -1.0 if not b.grounded else 0.0, pop)    # hold LEFT the whole air
+
+func _set_pop_in(t: float, b: SkateBoard, mark: String, m: float, d_lo: float, d_hi: float) -> Vector3:
+	var org := (b.get_parent() as Node3D).global_position
+	var dd := (SkateCircuit.pos(SkateCircuit.at(mark, m)) - (b.global_position - org)).length()
+	var v := _circ_in(t, b, "")
+	v.z = 0.0
+	if b.grounded and dd > d_lo and dd < d_hi and not b.get_meta("popped", false):
+		b.set_meta("popped", true)
+		b.set_meta("pop_d", dd)
+		v.z = 1.0
+	if b.on_line:
+		b.set_meta("lined", true)
+	if not b.grounded and not b.on_line and b.get_meta("popped", false) and not b.get_meta("lined", false):
+		b.set_meta("free_t", b.air_time)            # time flown FREE before the line caught it
+	if not b.grounded:
+		v.y = -1.0                                  # a spin held all air long (T spins left)
+	return v
+
+func _bail_face_in(t: float, b: SkateBoard) -> Vector3:
+	if t > 0.3 and not b.get_meta("crashed", false):
+		b.set_meta("crashed", true)
+		b._bail(Vector3.ZERO)
+	return Vector3.ZERO
+
 func _circ_in(_t: float, b: SkateBoard, mode: String) -> Vector3:
 	var org := (b.get_parent() as Node3D).global_position
 	var lp0 := b.global_position - org
@@ -1698,6 +1746,26 @@ func _checks_circuit() -> void:
 		print("%s: glances %d, speed end %.1f, ran %d m forward, furthest off the line %.1f, bails %d" % [wgn, wgc.b.wall_glances, wgc.b.speed(), wg_run, wg_far, wgc.bails])
 		check(wgc.b.wall_glances > 0 and wgc.b.speed() > 15.0 and wg_run > 40.0 and wg_far < SkateTrack.ROAD_W * 0.5 + 0.2 and wgc.bails == 0,
 				"WALL GLANCE %s: a board driven at a barricade (hands off, AUTO on) slides along it and rolls on, never stuck" % wgn)
+	var sl_b: SkateBoard = _case("circ_spin_line").b
+	var sl_turn := rad_to_deg((sl_b.get_meta("h0", Vector3.FORWARD) as Vector3).angle_to(sl_b.get_meta("h1", Vector3.BACK)))
+	print("circ_spin_line: spun %.0f deg in a free air, the line turned %.2f deg" % [rad_to_deg(absf(sl_b.get_meta("spun", 0.0))), sl_turn])
+	check(sl_b.has_meta("h1") and absf(sl_b.get_meta("spun", 0.0)) > 1.5 and sl_turn < 1.0,
+			"SET LINE: a spin held all air long on THE CIRCUIT does not bend the line (T: tricks threw her into the bank)")
+	var bf := _case("circ_bail_face")
+	var bf_org: Vector3 = (bf.b.get_parent() as Node3D).global_position
+	var bf_fw: Vector3 = SkateCircuit.road_dir_at((bf.b.global_position as Vector3) - bf_org)
+	var bf_nose: Vector3 = -(bf.b.board.z as Vector3)
+	print("circ_bail_face: bails %d, nose . course %.2f, speed %.1f along the course %.1f, fakie %s" % [bf.bails, bf_nose.dot(bf_fw), bf.b.speed(), bf.b.velocity.dot(bf_fw), str(bf.b.fakie)])
+	check(bf.bails == 1 and bf.b.bail_t <= 0.0 and bf_nose.dot(bf_fw) > 0.9 and bf.b.velocity.dot(bf_fw) > 3.0 and not bf.b.fakie,
+			"BAIL FACE: a crash with the nose pointing back up THE CIRCUIT gets up facing the course way and rolls forward (not FAKIE)")
+	for scn in ["circ_set_trench", "circ_set_ledge"]:
+		var scc := _case(scn)
+		var sc_far := 0.0
+		for sci in scc.xs.size():
+			sc_far = maxf(sc_far, SkateTrack.off_line(Vector3(scc.xs[sci], scc.ys[sci], scc.zs[sci]), SkateCircuit.plan().pts))
+		print("%s: popped %.1f m before the top, free %.2f s, on its line %s, bails %d, furthest off the line %.1f" % [scn, scc.b.get_meta("pop_d", -1.0), scc.b.get_meta("free_t", 0.0), str(scc.b.get_meta("lined", false)), scc.bails, sc_far])
+		check(scc.b.get_meta("popped", false) and scc.b.get_meta("lined", false) and scc.bails == 0 and sc_far < SkateTrack.ROAD_W * 0.5,
+				"SET CHANGE %s: a pop before a level change (with a spin held) rides a SCRIPTED line onto the road, no bail" % scn)
 	var clr_b: SkateBoard = _case("circ_wall_glance").b    # CAMERA CLEAR (T's phone video: the camera ended INSIDE the rider)
 	var cc_org := (clr_b.get_parent() as Node3D).global_position
 	var cc_bar: Dictionary = SkateCircuit.barricades()[0]

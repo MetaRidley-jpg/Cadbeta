@@ -166,6 +166,7 @@ func _ready() -> void:
 	board.hoops = layout.get("hoops", [])
 	if _circuit:
 		board.fwd_hint = SkateCircuit.road_dir_at   # a head-on barricade hit slides the course way
+		board.air_carve = false                     # a spin never bends the line (T: tricks threw her into the bank)
 	world.add_child(board)
 	cam = Camera3D.new()
 	cam.fov = CAM_CALM.fov
@@ -189,7 +190,7 @@ func _ready() -> void:
 	board.landed.connect(_on_landed)
 	_dbg = OS.get_cmdline_user_args().has("--skdbg")
 	if _dbg:
-		board.took_off.connect(func(vert): print("DBG off t %.2f vert %s pos %s v %s n %s walls %d" % [_demo_t, vert, board.global_position.snapped(Vector3.ONE * 0.01), board.velocity.snapped(Vector3.ONE * 0.1), board.n.snapped(Vector3.ONE * 0.01), board.get_slide_collision_count()]))
+		board.took_off.connect(func(vert): print("DBG off t %.2f line %s vert %s pos %s v %s n %s walls %d" % [_demo_t, board.on_line, vert, board.global_position.snapped(Vector3.ONE * 0.01), board.velocity.snapped(Vector3.ONE * 0.1), board.n.snapped(Vector3.ONE * 0.01), board.get_slide_collision_count()]))
 	board.landed.connect(func(c, info):
 		if c and info.air > 0.3:
 			_demo_lands += 1
@@ -805,7 +806,8 @@ func _camera(dt: float) -> void:
 	_cam_lead = lerpf(_cam_lead, lead_to, 1.0 - exp(-3.0 * dt))   # air: look back at the rider (big airs, flips)
 	var eye: Vector3 = p + Vector3.UP * rig.look_up
 	var look := eye + d * _cam_lead
-	look = look.lerp(hs[1], hk)                     # the high shot looks AT the rider (a hair ahead)
+	look = look.lerp(hs[1], maxf(hk, pk))           # both trick shots look AT the rider (a hair ahead): T's phone
+	                                                # (2026-12-10): a free drop off THE LEDGE fell out of the frame
 	if _track:                                      # K 3 doors are 7.5 m tall: never film the inside of a wing
 		cam.global_position = cam_clear(board, eye, cam.global_position)
 	var roll_to := -_cam_drift * DRIFT_CAM_ROLL     # a plain carve does not bank (the study)

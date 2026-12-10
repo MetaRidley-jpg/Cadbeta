@@ -255,6 +255,8 @@ const GROUND_MAX_DEG := 40.0    # grounded: a face more than this off the curren
 const COYOTE := 0.12            # late ollie window after rolling off a lip (s)
 const BUFFER := 0.12            # early release window before a landing (s)
 const AIR_CARVE := 0.7          # air: the turn input bends the line this much (rad/s)
+var air_carve := true           # false = the line is SET in every air (a track: Riders rule). T's phone (2026-12-10):
+                                # "the tricks always shoots me to left into the wall there": a held spin bent the line
 const PERFECT_DEG := 12.0       # landing error under this = PERFECT
 const LIP_EARLY := 0.15         # pass 4: a release on the way up a ramp waits this long for the lip (s)
 const LIP_BASE := 0.7           # arc pass: a lip pop = pop x (LIP_BASE + LIP_POP_K x q); late / early pops are smaller
@@ -861,6 +863,24 @@ func _launch() -> void:
 			launched.emit()
 			return
 
+## A FREE air that flies INTO a lined zone (an early pop before THE LEDGE, a pop up a crest's climb) is
+## caught onto the zone's POP line: ramps + set changes are scripted, never free (T 2026-12-10). The zone
+## counts as a column (an early pop is already metres over its box), only going the zone's way.
+func _capture_line() -> void:
+	var hv := Vector3(velocity.x, 0, velocity.z)
+	for ln in launchers:
+		if not ln.has("line") or not (ln.line as Dictionary).has("pop"):
+			continue
+		var bx: AABB = ln.aabb
+		var p := global_position
+		if p.x < bx.position.x or p.x > bx.end.x or p.z < bx.position.z or p.z > bx.end.z:
+			continue
+		if p.y < bx.position.y - 1.0 or p.y > bx.end.y + 30.0 or hv.dot(ln.line.dir) < hv.length() * 0.7:
+			continue
+		_start_line(ln, true)
+		launched.emit()
+		return
+
 ## SCRIPTED LINE start: from here to the zone's landing point (pop = the high line, roll = the low one).
 func _start_line(ln: Dictionary, pop: bool) -> void:
 	var L: Dictionary = ln.line
@@ -1050,6 +1070,8 @@ func _air(dt: float) -> void:
 		k = FALL_K
 	if not on_line:
 		velocity.y -= G * k * dt
+		if not set_arc and not vert_air and not rail_hop and air_time > 0.05:
+			_capture_line()
 	var raw := 0.0
 	if in_push >= FLIP_IN:
 		raw = 1.0
@@ -1103,7 +1125,7 @@ func _air(dt: float) -> void:
 		var a := -st * SPIN_RATE * trick_k * wind_rate(spin_wind, air_spin) * dt
 		board = board.rotated(Vector3.UP, a).orthonormalized()
 		air_spin += a
-		if not vert_air and not set_arc and not rail_hop:   # a little line control (exaggerated). The board
+		if air_carve and not vert_air and not set_arc and not rail_hop:   # a little line control (exaggerated). The board
 			var c := -st * AIR_CARVE * dt         # turns with the line, so only the SPIN counts
 			var h := Vector3(velocity.x, 0.0, velocity.z).rotated(Vector3.UP, c)   # against the landing
 			velocity = Vector3(h.x, velocity.y, h.z)
@@ -1753,6 +1775,11 @@ func _bail_step(dt: float) -> void:
 	if bail_t <= 0.0:
 		var f := -board.z
 		f.y = 0.0
+		if fwd_hint.is_valid():                     # a track: get up facing the COURSE way (T's phone, 2026-12-10:
+			var fw: Vector3 = fwd_hint.call(global_position)   # a crash into the trench bank left the nose
+			fw.y = 0.0                              # pointing back up the course; AUTO then drove her backwards)
+			if fw.length() > 0.01:
+				f = fw
 		if f.length() < 0.01:
 			f = Vector3.FORWARD
 		place(global_position + Vector3.UP * 0.05, f)
