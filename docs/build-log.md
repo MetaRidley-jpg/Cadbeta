@@ -1196,3 +1196,11 @@ T (2026-12-10): "Flow increase your base speed as you do tricks boost is a addit
 - BOOST: the button = an additive burst that spends only the BOOST gauge. BITs now fill BOOST only (FLOW = tricks).
 - HUD: "SPEED +N%" moved from the RUSH bar to the FLOW bar.
 - Tests: full FLOW cruise = x1.2 (21.6 m/s at 18), a bail empties FLOW + speed_k x1, `flow_speed` shape, RUSH no longer moves speed_k. Skate 285 / 285; all 10 suites pass. Frame checked: the HUD at full FLOW (SPEED +20%).
+
+## Skate: RUSH -> BOOST, FLOW lasting (2026-12-10)
+T (2026-12-10): "Dude you're not getting it boost and flow are different. Change RUSH to BOOST the BOOST only takes from the BOOST meter FLOW is a permanent boost for good performance. Fast racers need both".
+- RUSH REMOVED (`SkateScore`: no `rush`, hold, drain, lock, `rush_max`). `SkateBoard.trick_k` stays x1 (RUSH drove it). The MAX RUSH popup + sound are gone.
+- BOOST = the RUSH slot: the BOOST bar sits where RUSH was (y 330, under FLOW). Tricks (ranks + grinds) and BITs fill it; the button spends ONLY it. A full gauge pops "BOOST FULL!" + a sound, once per fill.
+- FLOW = LASTING speed: x1 .. x1.2 cruise (`flow_speed`). No drain; a boost never spends it; a bail keeps `FLOW_BAIL_KEEP` 0.5 (was: emptied). A sketchy CATCH still costs `CATCH_FLOW`.
+- HUD: 2 bars (FLOW + SPEED +N%, BOOST + cost notch); the bars start 30 units further right (the BOOST label touched its bar).
+- Tests: the rush lane now checks a trick chain fills both meters and trick_k stays 1; a bail keeps half FLOW (80 -> 40) and the cruise follows; full FLOW does not drain on a no-trick stretch. Skate 281 / 281 (RUSH lock / reset checks removed); all 10 suites pass. Frame checked: the HUD on a demo-lap drift boost (FLOW SPEED +16%, BOOST beside it).

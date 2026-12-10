@@ -434,9 +434,6 @@ func _ready() -> void:
 			c.grinds.append(info))
 		c.score = SkateScore.new()
 		c.score.attach(b)
-		if sp.has("rush"):                        # TRICK SPEED lanes: start at this RUSH, held
-			c.score.rush = sp.rush
-			c.score._rush_hold = 1000.0
 		c.lost = []
 		c.score.lost.connect(func(names): c.lost.append(names))
 		cases.append(c)
@@ -1095,7 +1092,8 @@ func _checks_pass4() -> void:
 
 	check(_case("grind_flat").b.flow > 0.0, "a grind fills FLOW")
 	print("sideways_bail: flow %.1f" % _case("sideways_bail").b.flow)
-	check(_case("sideways_bail").b.flow == 0.0 and is_equal_approx(_case("sideways_bail").b.speed_k, 1.0), "a bail EMPTIES FLOW, and the trick speed goes with it (x1)")
+	var sbf: float = _case("sideways_bail").b.flow
+	check(sbf > 0.0 and sbf <= 80.0 * SkateBoard.FLOW_BAIL_KEEP + 0.01 and is_equal_approx(_case("sideways_bail").b.speed_k, SkateBoard.flow_speed(sbf)), "FLOW is lasting: a bail costs a share (keeps %.0f%%), and the cruise follows FLOW" % (SkateBoard.FLOW_BAIL_KEEP * 100.0))
 
 
 func _checks_arcs() -> void:
@@ -1232,6 +1230,7 @@ func _checks_arcs() -> void:
 	var tsr := _case("speed_rush")
 	print("trick speed: cruise at full FLOW %.1f (x1 cruise %.1f, speed_k %.2f)" % [tsr.b.speed(), afc.b.speed(), tsr.b.speed_k])
 	check(tsr.b.speed() > cruise1 * (1.0 + SkateBoard.FLOW_SPEED_K) - 0.6 and tsr.b.speed() < cruise1 * (1.0 + SkateBoard.FLOW_SPEED_K) + 0.3 and tsr.bails == 0, "TRICK SPEED: at full FLOW the AUTO cruise is x%.1f (T: \"Flow increase your base speed\")" % (1.0 + SkateBoard.FLOW_SPEED_K))
+	check(is_equal_approx(tsr.b.flow, SkateBoard.FLOW_MAX), "FLOW is lasting: a lap stretch with no tricks does not drain it")
 	var pfc := _case("pin_fork")
 	var pin_pts: PackedVector3Array = SkateTrack.dense("pin", 0.0, 1.0)
 	var pf_end := _lz3(pfc.b)
@@ -1498,10 +1497,10 @@ func _checks_arcs() -> void:
 	var rc := _case("rush")
 	var t180: Array = rc.b.get_meta("t180", [])
 	var clean_airs: Array = rc.lands.filter(func(x): return x.clean and x.info.air > 0.35)
-	print("rush: 180 times %s, rush %.2f, trick_k %.2f, clean airs %d, bails %d" % [str(t180.map(func(x): return snappedf(x, 0.01))), rc.score.rush, rc.b.trick_k, clean_airs.size(), rc.bails])
-	check(clean_airs.size() >= 4 and rc.bails == 0, "rush: 4+ clean 180s in a row")
-	check(t180.size() >= 4 and t180[-1] < t180[0] * 0.85, "rush: the later 180s spin faster than the first (more tricks = faster tricks)")
-	check(rc.score.rush > 1.25 and is_equal_approx(rc.b.trick_k, rc.score.rush), "rush: the RUSH multiplier climbs and drives the board")
+	print("rush lane (RUSH gone): 180 times %s, trick_k %.2f, flow %.0f, boost %.0f, clean airs %d, bails %d" % [str(t180.map(func(x): return snappedf(x, 0.01))), rc.b.trick_k, rc.b.flow, rc.b.boost_gauge, clean_airs.size(), rc.bails])
+	check(clean_airs.size() >= 4 and rc.bails == 0, "trick chain: 4+ clean 180s in a row")
+	check(is_equal_approx(rc.b.trick_k, 1.0), "RUSH is gone: tricks no longer change the spin speed")
+	check(rc.b.flow > 0.0 and rc.b.boost_gauge > 0.0, "trick chain: tricks fill BOTH meters, FLOW and BOOST")
 
 	# --- track pass: CATCH + RUSH loss (Riders shapes, our values) ---
 	var cs := _case("catch_save")
@@ -1512,31 +1511,8 @@ func _checks_arcs() -> void:
 	var clt := _case("catch_late")
 	var cl2 := _first_land(clt)
 	check(not cl2.is_empty() and not cl2.clean and clt.bails >= 1, "catch: a tap too early (0.35 s) does not save it")
-	var rs := SkateScore.new()
-	var rsb := SkateBoard.new()
-	rs.attach(rsb)
-	rs.rush = 1.8
-	rs._add("180", 100)
-	check(is_equal_approx(rsb.speed_k, 1.0), "TRICK SPEED: RUSH no longer sets the top speed (FLOW does)")
-	rs._on_bail()
-	check(is_equal_approx(rs.rush, 1.0), "RUSH: a bail RESETS RUSH to x1")
 	check(is_equal_approx(SkateBoard.flow_speed(0.0), 1.0) and is_equal_approx(SkateBoard.flow_speed(SkateBoard.FLOW_MAX), 1.0 + SkateBoard.FLOW_SPEED_K) and is_equal_approx(SkateBoard.flow_speed(SkateBoard.FLOW_MAX * 0.5), 1.0 + SkateBoard.FLOW_SPEED_K * 0.5),
-			"TRICK SPEED: FLOW sets the top speed, x1 empty .. x%.1f full" % (1.0 + SkateBoard.FLOW_SPEED_K))
-	rsb.free()
-	var rush_lk := SkateScore.new()
-	rush_lk.rush = SkateScore.RUSH_MAX - 0.05
-	rush_lk._add("180", 100)
-	var rboard := SkateBoard.new()
-	rush_lk.tick(SkateScore.RUSH_HOLD + 1.0, rboard)
-	check(rush_lk.rush_locked() and rush_lk.rush == SkateScore.RUSH_MAX, "MAX RUSH LOCK: a trick at the cap holds it past the normal hold")
-	rush_lk.tick(SkateScore.RUSH_LOCK, rboard)
-	rush_lk.tick(1.0, rboard)
-	check(not rush_lk.rush_locked() and rush_lk.rush < SkateScore.RUSH_MAX, "MAX RUSH LOCK: ... then it drains")
-	rboard.free()
-	var rnorm := SkateScore.new()
-	rnorm.rush = 1.5
-	rnorm._add("180", 100)
-	check(not rnorm.rush_locked(), "MAX RUSH LOCK: under the cap, the normal hold")
+			"FLOW sets the cruise, x1 empty .. x%.1f full" % (1.0 + SkateBoard.FLOW_SPEED_K))
 
 # --- THE CIRCUIT (T 2026-12-09: "study multiple courses and create one test map"; docs/course-study.md) ---
 func _checks_circuit() -> void:

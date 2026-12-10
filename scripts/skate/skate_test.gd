@@ -105,7 +105,7 @@ var _bits_mm: MultiMeshInstance3D
 var _bal: BalanceBar
 var _keys_was := {}
 var _flow_bar: FlowBar
-var _boost_bar: FlowBar                          # the BOOST gauge (a boost spends only this; FLOW is style)
+var _boost_bar: FlowBar                          # the BOOST gauge (the button spends only this; FLOW = lasting speed)
 var _start_flow := 0.0
 var _demo_lands := 0
 var _demo_land_t := 0.0
@@ -116,7 +116,7 @@ var _circuit := false                           # THE CIRCUIT test map (--skcirc
 var _cst := {}                                  # THE CIRCUIT demo: the autopilot's progress (SkateCircuit.steer_seq)
 static var _track_toggle := -1                  # key T: survives the scene reload
 var _route := PackedVector3Array()              # track demos: the line the autopilot follows
-var _rush_bar: RushBar
+var _boost_full := false                         # BOOST FULL! pops once each time the gauge fills
 var _cam_shot := PackedFloat32Array()          # --skcam=x,y,z,lx,ly,lz: a fixed debug camera (map checks)
 var _holes := false                            # --skholes: a MAGENTA void + no fog (a hole in the map = magenta under geometry)
 var _overview := false                          # --skview=top: a fixed camera high over the track
@@ -209,7 +209,6 @@ func _ready() -> void:
 	board.dashed.connect(func(c): _fov_kick = FOV_KICK * c)
 	board.drift_boosted.connect(func(tier): _fov_kick = FOV_KICK * (0.8 if tier == 1 else 1.2))
 	board.drift_boosted.connect(func(tier): _popup("DRIFT BOOST!" if tier == 1 else "MAX DRIFT BOOST!", Color(0.3, 0.95, 1) if tier == 1 else Color(1, 0.35, 0.9)))
-	score.rush_max.connect(func(): _popup("MAX RUSH!", Color(1, 0.5, 0.8)))
 	board.flow = _start_flow
 	board.boost_gauge = _start_flow
 	_hook_sound()
@@ -331,17 +330,13 @@ func _build_hud() -> void:
 	_feed_view.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_feed_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_feed_view)
-	_rush_bar = RushBar.new()
-	_rush_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_rush_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_rush_bar)
 	_flow_bar = FlowBar.new()
 	_flow_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_flow_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_flow_bar)
 	_boost_bar = FlowBar.new()
 	_boost_bar.label = "BOOST"
-	_boost_bar.y0 = 390.0
+	_boost_bar.y0 = 330.0                         # the old RUSH slot (T 2026-12-10: "Change RUSH to BOOST")
 	_boost_bar.notch = true
 	_boost_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_boost_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -946,8 +941,11 @@ func _process(dt: float) -> void:
 	_flow_bar.value = board.flow
 	_boost_bar.value = board.boost_gauge
 	_boost_bar.boosting = board.boost_t > 0.0
-	_rush_bar.value = score.rush
-	_rush_bar.locked = score.rush_locked()
+	var bfull := board.boost_gauge >= SkateBoard.FLOW_MAX - 0.01
+	if bfull and not _boost_full:
+		_popup("BOOST FULL!", Color(1, 0.85, 0.25))
+		Sfx.play("power_up", -4.0)
+	_boost_full = bfull
 	_flow_bar.boosting = board.boost_t > 0.0
 	_bal.value = board.balance
 	_bal.visible = board.grinding and SkateBoard.GRIND_BALANCE   # TRUCKS LOCK: no balance game, no bar
@@ -976,7 +974,6 @@ func _hook_sound() -> void:
 	board.drift_boosted.connect(func(tier): Sfx.play("drift_boost", -6.0 + tier * 2.0))
 	board.door_hit.connect(func(): Sfx.play("explosion", -8.0))
 	board.caught.connect(func(): Sfx.play("ui_ok", -4.0))
-	score.rush_max.connect(func(): Sfx.play("power_up", -4.0))
 	board.dashed.connect(func(c): Sfx.play("laser_fire", -8.0 + c * 4.0))
 	board.grind_started.connect(func(_k, _n): Sfx.play("zap", -10.0))
 	score.banked.connect(func(pts, _n, mult): Sfx.play("cheer" if mult >= 3 or pts >= 3000 else "buy", -6.0))
@@ -1135,36 +1132,6 @@ class BalanceBar extends Control:
 		draw_rect(Rect2(mx - 9, y0 - 18, 18, H + 36), Color(1, 1, 1))
 		draw_rect(Rect2(mx - 3, y0 - 12, 6, H + 24), Color(0.1, 0.1, 0.15))
 
-## Track pass: the RUSH meter under FLOW. More tricks = faster spins + ollie charge (x1 .. x2).
-class RushBar extends Control:
-	var value := 1.0
-	var locked := false             # MAX RUSH LOCK: the full bar flashes (2 hard steps, no fade)
-	const CELLS := 20
-	const CW := 21.0
-	const H := 30.0
-
-	func _process(_dt: float) -> void:
-		queue_redraw()
-
-	func _draw() -> void:
-		var x0 := 36.0
-		var y0 := 330.0
-		var f := DfPix.font()
-		var fs := DfPix.size(54)
-		draw_string(f, Vector2(x0, y0 + H - 2), "RUSH", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.85))
-		x0 += 150.0
-		draw_rect(Rect2(x0 - 6, y0 - 6, CELLS * CW + 9, H + 12), Color(0, 0, 0, 0.55))
-		var lit := int((value - 1.0) / (SkateScore.RUSH_MAX - 1.0) * CELLS + 0.001)
-		for i in CELLS:
-			var c := Color(1, 1, 1, 0.12)
-			if i < lit:
-				c = Color(1, 0.35, 0.65) if i < CELLS * 0.75 else Color(1, 0.95, 0.95)
-				if locked and int(Time.get_ticks_msec() / 120) % 2 == 0:
-					c = Color(1, 0.95, 0.4)
-			draw_rect(Rect2(x0 + i * CW, y0, CW - 4, H), c)
-		var txt := ("X%.1f LOCK" if locked else "X%.1f") % value
-		draw_string(f, Vector2(x0 + CELLS * CW + 18, y0 + H - 2), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.5, 0.75))
-
 ## Pass 4: the FLOW meter, top left under the HUD lines. Chunky cells; a notch at BOOST_COST
 ## (a dash is ready past it). Cyan while dashing.
 class FlowBar extends Control:
@@ -1185,7 +1152,7 @@ class FlowBar extends Control:
 		var f := DfPix.font()
 		var fs := DfPix.size(54)
 		draw_string(f, Vector2(x0, y0 + H - 2), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.85))
-		x0 += 150.0
+		x0 += 180.0                             # clears the 5-letter BOOST label
 		draw_rect(Rect2(x0 - 6, y0 - 6, CELLS * CW + 9, H + 12), Color(0, 0, 0, 0.55))
 		var lit := int(value / SkateBoard.FLOW_MAX * CELLS)
 		var ready := notch and value >= SkateBoard.BOOST_COST

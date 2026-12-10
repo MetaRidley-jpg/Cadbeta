@@ -510,3 +510,8 @@ T: "Lastly make it so boosting doesn't drain flow only boost gauge", "And drift 
 ## FLOW = base speed (T 2026-12-10)
 T: "Flow increase your base speed as you do tricks boost is a additive boost you use with the button".
 - `speed_k = flow_speed(flow)` (x1 .. x1.2). Tricks fill FLOW; a bail empties it. RUSH = score + spin speed only. BOOST = the button, spends `boost_gauge` (BITs fill it).
+
+## RUSH -> BOOST, FLOW lasting (T 2026-12-10)
+T: "Dude you're not getting it boost and flow are different. Change RUSH to BOOST the BOOST only takes from the BOOST meter FLOW is a permanent boost for good performance. Fast racers need both".
+- Two meters, two jobs. FLOW = a LASTING cruise raise (x1 .. x1.2), filled by tricks, never spent, no drain; a bail keeps `FLOW_BAIL_KEEP` 0.5. BOOST = the button's fuel (`boost_gauge`), filled by tricks + BITs, spent only by a boost; "BOOST FULL!" when full.
+- RUSH is removed. Its HUD slot is the BOOST bar. `trick_k` stays x1 (no faster spins from a trick chain any more).

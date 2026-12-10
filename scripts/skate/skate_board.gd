@@ -274,6 +274,7 @@ const RP_PERFECT := 0.5         # ... for a PERFECT landing
 const RP_GRIND := 0.06          # pass 5: ... per metre of the grind this air came off (rails pay too)
 const RP_SLIDE := 0.5           # ... + this if it was a slide (not a 50-50)
 const FLOW_MAX := 100.0
+const FLOW_BAIL_KEEP := 0.5     # a bail keeps this share of FLOW (FLOW never drains and a boost never spends it)
 const GRIND_FLOW := 8.0         # FLOW per second of grind
 const BOOST_COST := 35.0
 const BOOST_SPEED := 21.0       # a boost from a slow roll still dashes to at least this (m/s, x sk) ...
@@ -334,7 +335,7 @@ var in_jump := false            # held = charge, release = ollie
 var wk := 1.0                   # pass 6: the park's world scale (SkatePark.build k); speeds x sk
 var sk := 1.0                   # sqrt(wk). Set both with set_world_scale().
 var in_boost := false           # press = spend FLOW on a dash (pass 4)
-var flow := 0.0                 # 0 .. FLOW_MAX: tricks fill it, it raises the cruise (speed_k), a bail empties it; never spent
+var flow := 0.0                 # 0 .. FLOW_MAX: tricks fill it, it raises the cruise (speed_k) for good; a bail halves it; never spent
 var boost_gauge := 0.0          # 0 .. FLOW_MAX: the BOOST gauge. It fills like FLOW; a boost spends only this
                                 # (T 2026-12-10: "make it so boosting doesn't drain flow only boost gauge")
 var boost_t := -9.0             # > 0 = dashing; < 0 = seconds since the last dash ended
@@ -351,7 +352,7 @@ var _boost_was := false
 var _lip_wait := 0.0
 var hang_k := HANG_SLOW         # this air's apex gravity multiplier (set at take-off)
 var fast_falling := false
-var trick_k := 1.0              # RUSH (track pass): spin + ollie charge speed; SkateScore sets it
+var trick_k := 1.0              # spin + ollie charge speed multiplier (RUSH drove it; RUSH is gone, T 2026-12-10)
 var speed_k := 1.0              # TRICK SPEED: the AUTO cruise + pump top speeds x this. FLOW sets it (T 2026-12-10:
 								# "Flow increase your base speed as you do tricks boost is a additive boost you use
 								# with the button"): x1 .. x1 + FLOW_SPEED_K at a full FLOW; a bail empties FLOW.
@@ -1775,7 +1776,7 @@ func _bail(vt: Vector3) -> void:
 	_side_rail = PackedVector3Array()
 	bail_t = BAIL_TIME
 	_grind_rp = 0.0
-	flow = 0.0                                    # a bail EMPTIES FLOW: the trick speed goes (T: "resetting when you bail")
+	flow *= FLOW_BAIL_KEEP                        # FLOW is lasting (T: "a permanent boost for good performance"): a bail costs a share
 	boost_gauge *= 0.5
 	_dfall_t = 0.0
 	boost_t = -9.0

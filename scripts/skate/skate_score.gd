@@ -4,13 +4,9 @@ extends RefCounted
 ## Every clean air (over MIN_AIR s) and every grind adds a trick to the live combo.
 ## The combo BANKS when you roll on the ground for COMBO_GRACE s: points = sum x tricks.
 ## A bail LOSES the live combo. Knobs: the constants below.
-## RUSH (track pass, T: "the more tricks you do the faster you can do tricks"): every trick adds
-## RUSH_STEP to a multiplier on the board's spin rate + ollie charge speed (SkateBoard.trick_k),
-## up to RUSH_MAX. It holds RUSH_HOLD s after the last trick, then drains.
-## TRICK SPEED (T 2026-12-09: "instead of rings increasing the speed over time like riders, speed is
-## temorarily increased based on your successful tricks, resetting when you bail"): RUSH also raises the
-## board's spin + charge speed (trick_k). The TOP SPEED is FLOW's now (SkateBoard.flow_speed, T 2026-12-10). A bail RESETS RUSH to x1
-## (RUSH_KEEP 0; it was 0.5, the Riders impulse shape).
+## RUSH is GONE (T 2026-12-10: "Change RUSH to BOOST the BOOST only takes from the BOOST meter FLOW is a
+## permanent boost for good performance. Fast racers need both"). Tricks fill the board's two meters
+## instead: FLOW (a lasting cruise raise) and BOOST (the button's fuel). See SkateBoard.
 
 signal banked(points: int, names: Array, mult: int)
 signal lost(names: Array)
@@ -33,15 +29,6 @@ var combo: Array = []           # trick names
 var combo_pts := 0
 var _ground_t := 0.0
 var wk := 1.0                   # pass 6: the park scale (BIG AIR height scales with it)
-const RUSH_STEP := 0.1
-const RUSH_MAX := 2.0
-const RUSH_HOLD := 3.0
-const RUSH_DRAIN := 0.25        # per second, after the hold
-const RUSH_KEEP := 0.0          # a bail keeps this share of the RUSH gain (T 2026-12-09: a bail resets; was 0.5)
-const RUSH_LOCK := 8.0          # MAX RUSH LOCK (Riders study, impulse shape): a trick AT the cap holds it this long
-signal rush_max
-var rush := 1.0
-var _rush_hold := 0.0
 var _b: SkateBoard
 
 func attach(b: SkateBoard) -> void:
@@ -52,11 +39,6 @@ func attach(b: SkateBoard) -> void:
 	b.bailed.connect(_on_bail)
 
 func tick(dt: float, b: SkateBoard) -> void:
-	if _rush_hold > 0.0:
-		_rush_hold -= dt
-	else:
-		rush = maxf(1.0, rush - RUSH_DRAIN * dt)
-	b.trick_k = rush
 	if combo.is_empty():
 		return
 	if b.grounded and not b.grinding and b.bail_t <= 0.0:
@@ -108,10 +90,6 @@ func _on_grind(info: Dictionary) -> void:
 	_add(info.kind, int(pts))
 
 func _on_bail() -> void:
-	rush = 1.0 + (rush - 1.0) * RUSH_KEEP
-	_rush_hold = 0.0
-	if _b:
-		_b.trick_k = rush
 	if not combo.is_empty():
 		lost.emit(combo.duplicate())
 	combo.clear()
@@ -121,13 +99,6 @@ func _on_bail() -> void:
 func _add(name: String, pts: int) -> void:
 	combo.append(name)
 	combo_pts += pts
-	var was := rush
-	rush = minf(RUSH_MAX, rush + RUSH_STEP)
-	if rush >= RUSH_MAX and was < RUSH_MAX:
-		rush_max.emit()
-	_rush_hold = RUSH_LOCK if rush >= RUSH_MAX else RUSH_HOLD
-	if _b:
-		_b.trick_k = rush
 
 func _bank() -> void:
 	var total := combo_pts * combo.size()
@@ -137,8 +108,4 @@ func _bank() -> void:
 	combo.clear()
 	combo_pts = 0
 	_ground_t = 0.0
-
-## MAX RUSH LOCK on: the cap holds (the HUD bar flashes).
-func rush_locked() -> bool:
-	return rush >= RUSH_MAX and _rush_hold > 0.0
 
