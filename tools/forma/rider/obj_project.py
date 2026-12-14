@@ -299,6 +299,25 @@ def curl_band(c, n):
     if ln < 0.5: return CURL_K[1]                    # the roll's end cap
     up = float(npp[2]) / ln
     return CURL_K[0] if up > CURL_UP[0] else (CURL_K[2] if up < CURL_UP[1] else CURL_K[1])
+BRIDGE_MIN = 0.17                # a flat face within ~80 deg of a picture's camera bridges to that picture
+_vcol = {}
+def facet_view_colour(fi, vi):
+    """the median colour of ONE view's pixels under a whole facet (None: too few pixels)"""
+    r = (FACET[fi], vi)
+    if r in _vcol: return _vcol[r]
+    name = VIEWS[vi][0]; f = maps[name][2]; px = []
+    for m in _members[FACET[fi]]:
+        q = face_pixels(name, [f(V[i]) for i in faces[m][1]])
+        if q is not None: px.append(q)
+    col = np.median(np.concatenate(px), 0) if px and sum(len(q) for q in px) >= 6 else None
+    _vcol[r] = col
+    return col
+LUMA = np.array([0.3, 0.59, 0.11])
+def match_light(base, col):
+    # the palette colour at the picture's brightness, in the same 0.08 steps as shade() (chunky)
+    k = float(np.asarray(col, np.float32) @ LUMA) / max(float(np.asarray(base, np.float32) @ LUMA), 1.0)
+    k = round(min(max(k, 0.64), 1.2) / 0.08) * 0.08
+    return tuple(int(c) for c in np.clip(np.asarray(base) * k, 0, 255))
 def shade(rgb, n):
     # flat facet light, 4 steps (chunky, like the facets in T's render)
     k = 0.72 + 0.4 * max(0.0, float(n @ LIGHT))
@@ -407,11 +426,30 @@ for _fi, (nm, idx) in enumerate(faces):
     if scores[0] < FRONT_MIN:
         # flat palette colour from the best view (the 2nd best if the face falls outside it)
         col = facet_colour(_fi)
+        # SEAM BRIDGE (polish 2026-12-14: hard seams at 45 / 135 / 225 / 315 deg where a picture face
+        # meets a flat face): a face that still half-faces a PICTURE (front, or the body's back) takes
+        # that picture's own colour under it (hue snapped to the palette) and its BRIGHTNESS, so it
+        # continues the picture's patches and light instead of a darker step of LIGHT.
+        bridge = None
+        if nm in ("body", "head") and scores[0] >= BRIDGE_MIN: bridge = 0
+        elif nm == "body" and scores[2] >= BRIDGE_MIN: bridge = 2
+        if bridge is not None:
+            bc = facet_view_colour(_fi, bridge)
+            if bc is not None: col = bc
         part_def = {"head": SKIN_C, "arm": SKIN_C, "leg": SKIN_C, "body": PURP_C}
         base = snap(col, nm) if col is not None else next((v for k, v in part_def.items() if nm.startswith(k)), SKIN_C)
         if nm.startswith("head") and scores[2] > 0.2: base = HAIR_C     # the back of the head is hair
         vns.append(n); corner = []
-        sx, sy = swatch(shade(base, n))
+        if bridge is not None and col is not None and base is not HAIR_C:
+            sx, sy = swatch(match_light(base, col))
+        elif nm in ("body", "head"):
+            # SIDE FACES of the body / head: lit as if they faced the LIGHT's side and the front (both
+            # flanks the same step): her left flank took the darkest step (0.72) next to T's bright
+            # picture and read as a dark seam at 45 / 315 deg
+            n2 = np.array([-abs(n[0]), -abs(n[1]), n[2]])
+            sx, sy = swatch(shade(base, n2))
+        else:
+            sx, sy = swatch(shade(base, n))
         for i in idx:
             vts.append(((x_paint + sx) / AW, 1.0 - sy / ATLAS_H)); corner.append("%d/%d/%d" % (i + 1, len(vts), len(vns)))
         fl.append("f " + " ".join(corner)); count["flat"] = count.get("flat", 0) + 1
@@ -450,3 +488,70 @@ if fit_out:
     fit[mod & al] = (235, 235, 235); fit[mod & ~al] = (230, 40, 40); fit[al & ~mod] = (40, 90, 230)
     Image.fromarray(fit).save(fit_out)
 print("faces %d by view %s  atlas %dx%d  front IoU %.3f" % (len(faces), count, AW, ATLAS_H, iou))
+
+# --- RIG (polish 2026-12-14: the swarm's temporary universal skeleton) ---
+# make_rider_forma.py writes "# JOINT name parent group x y z tx ty tz" lines (Forma units). Here they
+# go to the game OBJ's space (the same transform as the "v" lines above) and OUT_DIR/rider_rig.json is
+# written: joints (pivot + tail + parent), the region rule of each bone, and a RIGID skin: one joint
+# per OBJ vertex ("vertex_joint", in the OBJ's "v" order), so a skinner needs no guessing.
+import json
+J_LINES = []
+if os.path.exists(forma_path):
+    for ln in open(forma_path):
+        if ln.startswith("# JOINT "):
+            t = ln.split()
+            J_LINES.append((t[2], t[3], t[4], np.array([float(a) for a in t[5:8]]), np.array([float(a) for a in t[8:11]])))
+def to_obj(p):
+    return np.array([p[0] * zk, (p[2] - zmin) * zk, -p[1] * zk])
+if J_LINES:
+    order = [j[0] for j in J_LINES]
+    jt = {j[0]: {"pos": to_obj(j[3]), "tail": to_obj(j[4]), "parent": None if j[1] == "-" else j[1], "group": j[2]} for j in J_LINES}
+    # each solid (make_rider_forma.py GROUPS) and the joints that may own its vertices
+    GROUP_JOINTS = {"hair": ["head"], "buckle": ["hips"], "head": ["neck", "head"], "body": ["hips", "spine", "chest"]}
+    for nmj, j in jt.items():
+        for g in j["group"].split("+"):
+            if g.startswith(("arm", "leg")): GROUP_JOINTS.setdefault(g, []).append(nmj)
+    vgroup = [None] * len(V)
+    for nm, idx in faces:
+        for i in idx: vgroup[i] = nm
+    def seg_d(p, a, b):
+        ab = b - a; t = min(max(float((p - a) @ ab) / max(float(ab @ ab), 1e-12), 0.0), 1.0)
+        return float(np.linalg.norm(p - (a + ab * t)))
+    VO = np.array([to_obj(p) for p in V])
+    vj = []
+    for i, p in enumerate(VO):
+        g = vgroup[i]; cand = GROUP_JOINTS.get(g, order)
+        if g in ("head", "body"):
+            # a stack: the highest joint whose pivot is under the vertex (spine / neck splits)
+            pick = cand[0]
+            for c in cand:
+                if p[1] >= jt[c]["pos"][1]: pick = c
+        elif g.startswith("leg") and p[1] < jt[cand[-1]]["pos"][1]:
+            pick = cand[-1]                          # under the ankle pivot = the foot (the heel too)
+        else:
+            pick = min(cand, key=lambda c: seg_d(p, jt[c]["pos"], jt[c]["tail"]))
+        vj.append(order.index(pick))
+    RULE = {"hair": "every hair vertex", "buckle": "every buckle vertex",
+            "head": "head-group vertices at or above this joint's y (lower ones = neck)",
+            "body": "body-group vertices between this joint's y and the next spine joint's y (hips takes all below spine)"}
+    rig = {"what": "Rider rig joints for art/skate/rider3d/rider.obj (tools/forma/rider: make_rider_forma.py writes them, obj_project.py converts)",
+           "space": "the OBJ's own vertex space, before any scene transform",
+           "units": "metres (the model is %.2f m tall, feet at y 0)" % RIDER_H,
+           "axes": "Y up, +Z = her front (she faces +Z), +X = HER LEFT (the cut-out picture's right side)",
+           "sides": "joint names are anatomical (_l = her left = +X). The OBJ groups 'arm_l' / 'leg_l' of the generator are the IMAGE-left parts = HER RIGHT: shoulder_r owns group arm_l",
+           "groups": "the 8 rigid solids (one closed shell each, never welded to another): hair, head (+ neck), body (torso + chest), arm_l, arm_r, leg_l, leg_r (with sock + foot), buckle",
+           "skin": "vertex_joint[i] = index in joint_order of the ONE joint that moves OBJ vertex i (0-based 'v' order). Rule: limbs = the nearest bone segment (pivot -> tail) inside the vertex's own group, a leg vertex under the ankle pivot = the ankle (foot); body / head = by height; hair -> head; buckle -> hips. Godot splits vertices on import: match by position (5 decimals)",
+           "joint_order": order,
+           "joints": {n: {"pos": [round(float(c), 4) for c in jt[n]["pos"]], "tail": [round(float(c), 4) for c in jt[n]["tail"]],
+                          "parent": jt[n]["parent"], "group": jt[n]["group"],
+                          "region": RULE.get(jt[n]["group"].split("+")[0], "vertices of group '%s' nearest to this bone's segment (pivot -> tail)" % jt[n]["group"])}
+                      for n in order},
+           "vertex_count": len(V),
+           "vertex_joint": vj}
+    if "head" in rig["joints"]: rig["joints"]["head"]["region"] = "head-group vertices at or above this joint's y + every hair vertex"
+    with open(os.path.join(out, "rider_rig.json"), "w") as fh:
+        # readable joints, the long vertex list on one line
+        head = json.dumps({k: v for k, v in rig.items() if k != "vertex_joint"}, indent=1)
+        fh.write(head[:head.rindex("}")].rstrip() + ',\n "vertex_joint": [' + ",".join(str(a) for a in vj) + "]\n}\n")
+    cnt = {n: vj.count(k) for k, n in enumerate(order)}
+    print("rig: %d joints, vertices per joint %s" % (len(order), cnt))

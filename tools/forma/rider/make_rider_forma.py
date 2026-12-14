@@ -9,7 +9,7 @@ Forma is Z-up: X = (px - CX) / U, Z = (H - py) / U, Y = -d / U (Forma's front
 view looks from -Y, so the viewer side is -Y).
 Run: python3 tools/forma/rider/make_rider_forma.py > tools/forma/rider/rider.forma
 """
-import json, os, sys
+import json, math, os, sys
 CX, H, U = 285.0, 1022.0, 100.0
 # FIT: per-part offsets from fit_rider.py ([dx px, dy px, sx, sy]); rider_fit.json beside this file
 _FIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rider_fit.json")
@@ -44,10 +44,14 @@ def ell(name, x, y, rx, ry, rd, col, d=0.0, segs=SEG, rot=None, rings=RINGS):
     return '%s = %s, segs=%d) | scale(%.3f, %.3f, %.3f) %s| move%s\n  | mat("%s", color=%s)' % (
         name, ball(rings), segs, rx / U, rd / U, ry / U, r, P(x, y, d), col[0], col[1])
 
-def limb(name, pts, r, col, segs=LIMB_SEG):
+def limb_pts(name, pts):
+    # the fitted limb points: dx, dy move the whole limb; sy tilts the far end out (+) / in (-); dd = depth
     o = ov(name); n = len(pts)
-    # dx, dy move the whole limb; sx = radius; sy tilts the far end out (+) / in (-)
-    pts = [(p[0] + o[0] + (o[3] - 1.0) * 100.0 * i / max(n - 1, 1) * (1 if p[0] > CX else -1), p[1] + o[1], p[2] + o[4]) for i, p in enumerate(pts)]
+    return [(p[0] + o[0] + (o[3] - 1.0) * 100.0 * i / max(n - 1, 1) * (1 if p[0] > CX else -1), p[1] + o[1], p[2] + o[4]) for i, p in enumerate(pts)]
+
+def limb(name, pts, r, col, segs=LIMB_SEG):
+    o = ov(name)
+    pts = limb_pts(name, pts)            # sx = radius
     r *= o[2]
     return '%s = tube([%s], r=%.3f, segs=%d)\n  | mat("%s", color=%s)' % (
         name, ", ".join(P(*p) for p in pts), r / U, segs, col[0], col[1])
@@ -57,6 +61,66 @@ def boxp(name, x, y, w, h, dep, col, d=0.0, rot=None):
     r = "| rot(%.1f, %.1f, %.1f) " % rot if rot else ""
     return '%s = box(%.3f, %.3f, %.3f) %s| move%s\n  | mat("%s", color=%s)' % (
         name, w / U, dep / U, h / U, r, P(x, y, d), col[0], col[1])
+
+def fist(name, x, y, w, h, dep, col, d=0.0, rot=(0, 0, 0), inner=1):
+    # POLISH 2026-12-14 (swarm: "the fists are big plain boxes"): a CHAMFERED block (T's render: the
+    # fist reads as a hexagon from the front: big bevels on every edge) + a THUMB block on the inner
+    # front corner (inner = +1: the thumb sits toward +x in the image, -1: toward -x).
+    o = ov(name); x += o[0]; y += o[1]; w *= o[2]; h *= o[3]; dep *= o[5]; d += o[4]
+    r = "| rot(%.1f, %.1f, %.1f) " % rot
+    tw, th, td = w * 0.30, h * 0.42, dep * 0.40
+    tx, ty, tdd = x + inner * w * 0.36, y + h * 0.16, d + dep * 0.36
+    return ('%s = box(%.3f, %.3f, %.3f) | bevel("all", %.3f) %s| move%s\n  | mat("%s", color=%s)\n'
+            '_thumb_%s = box(%.3f, %.3f, %.3f) | bevel("all", %.3f) %s| move%s\n  | mat("%s", color=%s)') % (
+        name, w / U, dep / U, h / U, min(w, h, dep) * FIST_BEVEL / U, r, P(x, y, d), col[0], col[1],
+        name[-1], tw / U, td / U, th / U, min(tw, th, td) * 0.25 / U, r, P(tx, ty, tdd), col[0], col[1])
+
+def foot(name, x, y, w, h, L, col, d=0.0, toe_out=0.0):
+    # POLISH 2026-12-14 (swarm: "fix any box look at the toe end"): a bare foot as a 3-level LOFT
+    # (8 corners a level): the sole outline (heel corners cut, the ball widest, the toe end tapered),
+    # the same outline up to the toe height, then the instep slopes up to the ankle (the heel half).
+    o = ov(name); x += o[0]; y += o[1]; w *= o[2]; h *= o[3]; L *= o[5]; d += o[4]
+    sole = [(-0.30, -0.50), (0.30, -0.50), (0.50, -0.30), (0.50, 0.22), (0.34, 0.50), (-0.34, 0.50), (-0.50, 0.22), (-0.50, -0.30)]
+    top = [(-0.30, -0.50), (0.30, -0.50), (0.46, -0.30), (0.46, 0.02), (0.32, 0.12), (-0.32, 0.12), (-0.46, 0.02), (-0.46, -0.30)]
+    lv = [(-0.5, sole), (-0.5 + FOOT_TOE_H, sole), (0.5, top)]
+    # Forma Y = -d: the toes (+ outline y) point at the viewer (-Y)
+    body = ", ".join("(%.4f, [%s])" % (zz * h / U, ", ".join("(%.4f, %.4f)" % (px * w / U, -py * L / U) for px, py in pts))
+                     for zz, pts in lv)
+    return '%s = loft([%s], segs=8) | rot(0.0, 0.0, %.1f) | move%s\n  | mat("%s", color=%s)' % (
+        name, body, toe_out, P(x, y, d), col[0], col[1])
+
+def sock(name, pts, r, col):
+    # the SOCK as a LOFT (polish 2026-12-14: a wide sock tube down to the sole read as a boot over a
+    # small foot): the cuff radius to the shin, then it narrows to the ANKLE (ANKLE_K) so the bare
+    # foot flares out of it (T's sheet). pts = (x, y, d) px, top first; d is the final depth.
+    o = ov(name); r *= o[2]; n = len(pts)
+    lv = []
+    for i, (x, y, d) in enumerate(pts):
+        x += o[0] + (o[3] - 1.0) * 100.0 * i / max(n - 1, 1) * (1 if x > CX else -1)
+        rr = r * (ANKLE_K if i >= n - 2 else 1.0)
+        lv.append(((H - y - o[1]) / U, [((x - CX + rr * math.cos(a)) / U, (-d - rr * math.sin(a)) / U)
+                                         for a in [k * 2 * math.pi / 8 + math.pi / 8 for k in range(8)]]))
+    lv.reverse()                      # loft levels go up
+    return '%s = loft([%s], segs=8)\n  | mat("%s", color=%s)' % (name, ", ".join(
+        "(%.4f, [%s])" % (z, ", ".join("(%.4f, %.4f)" % q for q in ring)) for z, ring in lv), col[0], col[1])
+
+# limb points in cut-out px ("l" / "r" = the IMAGE side, as every part name here: "l" = image left =
+# HER RIGHT). Arms: shoulder -> elbow area -> wrist (x, y, d); legs: hip, thigh, knee, shin, ankle (x, y).
+ARM_PTS = {"l": [(225, 405, 0), (195, 470, 5), (165, 545, 10), (150, 585, 10)],
+           "r": [(395, 405, 0), (425, 470, 5), (450, 545, 10), (465, 590, 10)]}
+FIST = {"l": (145, 618, 112, 118, 100), "r": (472, 628, 110, 118, 100)}       # x, y, w, h, depth
+LEG_PTS = {"l": [(275, 640), (262, 730), (250, 800), (240, 880), (237, 975)],
+           "r": [(375, 640), (372, 730), (370, 800), (371, 880), (372, 975)]}
+FOOT = {"l": (236, 994, 90, 54, 142, 6), "r": (374, 994, 88, 54, 142, -6)}      # x, y, w, h, length, toe-out deg
+FOOT_FWD = 36                     # px the foot centre sits in front of the ankle
+
+ANKLE_K = 0.68                    # the ankle radius / the sock radius
+FIST_BEVEL = 0.22                 # bevel width / the fist's smallest side
+FOOT_TOE_H = 0.40                 # the toe end's height / the foot's height (the instep slopes above it)
+# LEG DEPTH (polish 2026-12-14): both legs on ONE depth profile (hip, thigh, knee, shin, ankle, px,
+# + = toward the viewer) under the torso's centre (d +31): the fit had the right leg 16 px forward and
+# the left at 0. The knee sits a little forward (a soft, natural stance; the rig bends from here).
+LEG_D = (14.0, 20.0, 22.0, 16.0, 10.0)
 
 # flat colours sampled from T's render (the texture covers the front; these show
 # where the projection is not used and in Forma's own preview)
@@ -114,21 +178,25 @@ parts = [
     # SHOULDERS join the arms to the body (T 2026-12-09 "the body isn't even connected")
     ell("shoulder_l", 228, 418, 44, 42, 44, SKIN),
     ell("shoulder_r", 392, 418, 44, 42, 44, SKIN),
-    limb("arm_l", [(225, 405, 0), (195, 470, 5), (165, 545, 10), (150, 585, 10)], 36, SKIN),
-    boxp("fist_l", 145, 618, 112, 118, 100, SKIN, d=10, rot=(0, 12, 0)),
-    limb("arm_r", [(395, 405, 0), (425, 470, 5), (450, 545, 10), (465, 590, 10)], 36, SKIN),
-    boxp("fist_r", 472, 628, 110, 118, 100, SKIN, d=10, rot=(0, -14, 0)),
+    limb("arm_l", ARM_PTS["l"], 36, SKIN),
+    fist("fist_l", *FIST["l"], SKIN, d=10, rot=(0, 12, 0), inner=1),
+    limb("arm_r", ARM_PTS["r"], 36, SKIN),
+    fist("fist_r", *FIST["r"], SKIN, d=10, rot=(0, -14, 0), inner=-1),
     # legs: hip -> knee -> ankle; T's sheet: bare feet, purple SOCKS from under the knee to the ankle
     # THIGHS: thick, starting inside the hips (T's Meshy back: the legs flow out of the hips)
-    ell("thigh_l", 272, 708, 48, 84, 46, SKIN, d=10),
-    ell("thigh_r", 378, 708, 47, 84, 45, SKIN, d=10),
-    limb("leg_l", [(275, 640, 0), (262, 730, 5), (250, 800, 8), (240, 880, 8), (237, 975, 8)], 48, SKIN),
-    limb("leg_r", [(375, 640, 0), (372, 730, 5), (370, 800, 8), (371, 880, 8), (372, 975, 8)], 46, SKIN),
-    limb("sock_l", [(250, 805, 8), (240, 880, 8), (237, 978, 8)], 51, BOOT),
-    limb("sock_r", [(370, 805, 8), (371, 880, 8), (372, 978, 8)], 49, BOOT),
-    # bare feet, toes forward (the toes are painted by obj_project.py)
-    boxp("foot_l", 236, 994, 82, 54, 142, SKIN, d=44, rot=(0, 0, 6)),
-    boxp("foot_r", 374, 994, 80, 54, 142, BOOT, d=44, rot=(0, 0, -6)),
+    # (each depth below is LEG_D minus the part's fitted depth move, so both legs end on LEG_D)
+    ell("thigh_l", 272, 708, 48, 84, 46, SKIN, d=LEG_D[1] - ov("leg_l")[4]),
+    ell("thigh_r", 378, 708, 47, 84, 45, SKIN, d=LEG_D[1] - ov("leg_r")[4]),
+] + [limb("leg_" + sd, [(px, py, LEG_D[i] - ov("leg_" + sd)[4]) for i, (px, py) in enumerate(pts)], rr, SKIN)
+     # the skin tube ends just inside the sock top (the sock below is its own tapered solid)
+     for sd, pts, rr in (("l", LEG_PTS["l"][:3] + [(248, 822)], 48),
+                         ("r", LEG_PTS["r"][:3] + [(370, 822)], 46))] + [
+    sock("sock_" + sd, pts, rr, BOOT) for sd, pts, rr in (
+        ("l", [(250, 805, LEG_D[2]), (240, 880, LEG_D[3]), (238, 935, LEG_D[4]), (237, 978, LEG_D[4])], 53),
+        ("r", [(370, 805, LEG_D[2]), (371, 880, LEG_D[3]), (372, 935, LEG_D[4]), (372, 978, LEG_D[4])], 51))] + [
+    # bare feet, toes forward (the toes are painted by obj_project.py); the heel 36 px behind the ankle
+    foot("foot_l", *FOOT["l"][:5], SKIN, d=LEG_D[4] + FOOT_FWD - ov("leg_l")[4], toe_out=FOOT["l"][5]),
+    foot("foot_r", *FOOT["r"][:5], BOOT, d=LEG_D[4] + FOOT_FWD - ov("leg_r")[4], toe_out=FOOT["r"][5]),
     # the SKULL BELT BUCKLE (T's sheet) on the front of the briefs (painted by obj_project.py)
     boxp("buckle", BUCKLE[0], BUCKLE[1], 46, 40, 12, ("buckle", "(0.92, 0.92, 0.90)"), d=BUCKLE[2]),
 ]
@@ -140,7 +208,7 @@ GROUPS = [("hair", ["hair_cap", "bangs", "tuft", "lock_l", "lock_r", "drill_l1",
                     "drill_r1", "drill_r2", "drill_r3", "tip_l", "tip_r"], HAIR),
           ("head", ["head", "neck"], SKIN),
           ("body", ["torso", "chest"] + (["hips"] if SEAT_ON else []), PURP),
-          ("arm_l", ["arm_l", "shoulder_l", "fist_l"], SKIN), ("arm_r", ["arm_r", "shoulder_r", "fist_r"], SKIN),
+          ("arm_l", ["arm_l", "shoulder_l", "fist_l", "thumb_l"], SKIN), ("arm_r", ["arm_r", "shoulder_r", "fist_r", "thumb_r"], SKIN),
           ("leg_l", ["leg_l", "thigh_l", "sock_l", "foot_l"], SKIN), ("leg_r", ["leg_r", "thigh_r", "sock_r", "foot_r"], SKIN)]
 import re
 out = []
@@ -159,4 +227,56 @@ for ln in parts:
 # the seat for obj_project.py (painted as the briefs): "# SEAT cx cy cz rx ry rz" (Forma units)
 if SEAT_ON: out.append("# SEAT %.3f %.3f %.3f %.3f %.3f %.3f" % ((HIPS[0] - CX) / U, -HIPS[5] / U, (H - HIPS[1]) / U,
                                                    HIPS[2] / U, HIPS[4] / U, HIPS[3] / U))
+# RIG JOINTS for obj_project.py (polish 2026-12-14, the swarm's universal skeleton): it converts them to
+# the game OBJ's space and writes rider_rig.json. "# JOINT name parent group x y z tx ty tz" (Forma
+# units; t = the bone's TAIL, where the bone ends). Names are ANATOMICAL: "_l" = HER left = image
+# right = the generator's "_r" parts. All points come from the same fitted parts as the geometry.
+def F(x, y, d):
+    return ((x - CX) / U, -d / U, (H - y) / U)
+def _lerp(a, b, t):
+    return tuple(a[i] + (b[i] - a[i]) * t for i in range(len(a)))
+def _torso_at(y):
+    # the torso loft's centre x at image height y (its rings, as fitted)
+    rings = sorted([(527 + (yy - 527) * ov("torso")[3] + ov("torso")[1], cx0 + ov("torso")[0]) for yy, cx0 in
+                    [(655, 330), (600, 333), (530, 325), (470, 318), (400, 308), (375, 305)]])
+    for (y0, x0), (y1, x1) in zip(rings, rings[1:]):
+        if y0 <= y <= y1: return x0 + (x1 - x0) * (y - y0) / (y1 - y0)
+    return rings[0][1] if y < rings[0][0] else rings[-1][1]
+TD = ov("torso")[4]               # the torso's centre depth (px, + = toward the viewer)
+joints = []
+def J(name, parent, group, at, tail):
+    joints.append("# JOINT %s %s %s %.4f %.4f %.4f %.4f %.4f %.4f" % ((name, parent, group) + F(*at) + F(*tail)))
+_hip = {sd: _lerp(limb_pts("leg_" + sd, [(x, y, LEG_D[i] - ov("leg_" + sd)[4]) for i, (x, y) in enumerate(LEG_PTS[sd])])[0],
+                  limb_pts("leg_" + sd, [(x, y, LEG_D[i] - ov("leg_" + sd)[4]) for i, (x, y) in enumerate(LEG_PTS[sd])])[1], 0.0)
+        for sd in "lr"}
+_root = ((_hip["l"][0] + _hip["r"][0]) * 0.5, 620.0, TD)
+_spine = (_torso_at(545.0), 545.0, TD)
+_chest = (_torso_at(465.0), 465.0, TD)
+_neck = (305 + ov("neck")[0], 398.0, ov("neck")[4])
+_head = (305 + ov("neck")[0], 366.0, (ov("neck")[4] + ov("head")[4]) * 0.5)
+_head_top = (322 + ov("head")[0], 150.0, ov("head")[4])
+J("hips", "-", "body", _root, _spine)
+J("spine", "hips", "body", _spine, _chest)
+J("chest", "spine", "body", _chest, _neck)
+J("neck", "chest", "head", _neck, _head)
+J("head", "neck", "head+hair", _head, _head_top)
+for sd, side in (("l", "r"), ("r", "l")):       # generator side -> HER side
+    ap = limb_pts("arm_" + sd, ARM_PTS[sd])
+    so = ov("shoulder_" + sd)
+    shoulder = (228 + so[0] if sd == "l" else 392 + so[0], 418 + so[1], so[4])
+    wrist = ap[-1]
+    elbow = _lerp(ap[1], ap[2], 0.45)            # mid-arm (the render's arm is near straight)
+    fo = ov("fist_" + sd); fx, fy, fw, fh, fd = FIST[sd]
+    hand_end = (fx + fo[0], fy + fo[1] + fh * fo[3] * 0.35, 10 + fo[4])
+    J("shoulder_" + side, "chest", "arm_" + sd, shoulder, elbow)
+    J("elbow_" + side, "shoulder_" + side, "arm_" + sd, elbow, wrist)
+    J("wrist_" + side, "elbow_" + side, "arm_" + sd, wrist, hand_end)
+    lp = limb_pts("leg_" + sd, [(x, y, LEG_D[i] - ov("leg_" + sd)[4]) for i, (x, y) in enumerate(LEG_PTS[sd])])
+    ft = FOOT[sd]; lo = ov("leg_" + sd); import math as _m
+    toe_d = LEG_D[4] + FOOT_FWD + ft[4] * lo[5] * 0.42
+    toe = (ft[0] + lo[0] - _m.sin(_m.radians(ft[5])) * ft[4] * 0.42, ft[1] + lo[1] + 10, toe_d)
+    J("hip_" + side, "hips", "leg_" + sd, lp[0], lp[2])
+    J("knee_" + side, "hip_" + side, "leg_" + sd, lp[2], lp[4])
+    J("ankle_" + side, "knee_" + side, "leg_" + sd, lp[4], toe)
+out += joints
 print("\n".join(out))
