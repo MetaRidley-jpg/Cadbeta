@@ -529,3 +529,8 @@ T (2026-12-14): "The magnet needs to be like 0.01 meters and very weak not pull 
 ## Rail side exits never fly into a wall (T 2026-12-14)
 T (2026-12-14): "look for similar bugs" (after "The magnet needs to be like 0.01 meters and very weak not pull you from across the track and throw you into a wall").
 - A side exit drifts sideways only as far as the ROOM to the nearest wall (`_side_room`, less `HOP_SIDE_MARGIN` 2 m); then it flies straight (`_side_left`). Under `HOP_SIDE_MIN` 1.5 m of room the hop stays in line. `--sksidehop` records it.
+
+## Drift button + air road follow (T 2026-12-14)
+T (2026-12-14): "I want a drift button and continue improvements".
+- DRIFT = hold the DRIFT button (Q / Ctrl; phone: left of OLLIE) + steer past 0.3. Let go = DRIFT BOOST. Brake + turn still drifts (`BRAKE_DRIFT`).
+- A free air on a track bends with the road at up to 1.3 rad/s (`road_follow`, `AIR_FOLLOW_*`), so a drift-turn ollie lands on the bend. Set arcs, lines, rail hops and side exits are never bent.
