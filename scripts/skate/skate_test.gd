@@ -367,7 +367,7 @@ func _build_hud() -> void:
 	_bal.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_bal.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_bal)
-	var touch_on := Game.is_phone()                 # phones + --phone (PC: keys only)
+	var touch_on := Game.is_phone() or OS.get_cmdline_user_args().has("--phone")   # phones + --phone (PC: keys only; the skate boot skips main._debug_setup)
 	_touch = SkateTouch.new()
 	_touch.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_touch.visible = touch_on
