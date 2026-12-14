@@ -156,9 +156,16 @@ const CRESTS := [["THE RISE", RISE_L]]   # mark, metres past it (the top). THE D
 ## crest + edge where the road changes level gets a POP line: an ollie in its zone (or a free air that flies
 ## INTO it) rides one authored arc to a set landing on the road. mark, m (the top), zone start (m before),
 ## landing (m past), apex (m). Landings are short where the road bends (the chord must stay on the road).
+## Opt. 6th field: {"keep_speed": a quick hop at YOUR speed (no float), "tight": the zone box hugs the road
+## edges (no margin along the road: another road crosses close before it)}.
+## THE SADDLE's start (2026-12-14): the roof edge, 24 > 18 m. Its first line landed 45 m out and SKIPPED the
+## first HOOP (22 m). This one is a short hop that lands at SADDLE_SET[3] m, BEFORE hoop 1, on your side of
+## the road (the chain still links). The zone starts 5 m before the edge: THE CLIMB's top crosses THE ROOF
+## 14 m before it at grade (its edge is 6 m before), so the box is "tight". An earlier pop on the roof flies
+## INTO the zone and is caught onto the line (SkateBoard._capture_line).
+const SADDLE_SET := ["THE SADDLE", 0.0, 5.0, 8.0, 1.2, {"keep_speed": true, "tight": true}]
 const SET_CHANGES := [["THE TRENCH", 5.0, 12.0, 45.0, 3.0], ["THE TRENCH", 245.0, 30.0, 35.0, 3.0],
-		["THE CLIMB", 165.0, 30.0, 45.0, 3.0], ["THE RISE", RISE_L, 30.0, 45.0, 3.0]]
-		# (no line at THE SADDLE's start: its line skipped the first HOOP; that top never throws a board)
+		["THE CLIMB", 165.0, 30.0, 45.0, 3.0], ["THE RISE", RISE_L, 30.0, 45.0, 3.0], SADDLE_SET]
 const CREST_FLY := 36.0                 # an air over a top only above this (m/s: cruise is 31, a boost adds 8)
 const CREST_VY := 2.0                   # up speed = (speed - CREST_FLY) x this: 40 m/s = 8 m/s up, ~1 s air
 const CREST_VY_MAX := 8.0               # ... never more (m/s): a boost CHAIN at 53 m/s threw the demo 79 m up
@@ -278,6 +285,34 @@ static func at(mark: String, m := 0.0) -> int:
 ## The road's half width at plan index i (THE PLAZA is wider). SkateRun's out-of-bounds test.
 static func half_w(i: int) -> float:
 	return PLAZA_W * 0.5 if (i >= at("THE PLAZA", -4.0) and i <= at("THE PLAZA", PLAZA_L + 4.0)) else ROAD_W * 0.5
+
+## A box round the road from plan index i0 to i1: its edge points (half width hw) + 0.5 m under, 5 m over.
+static func road_box(i0: int, i1: int, hw: float) -> AABB:
+	var lo := Vector3.INF
+	var hi := -Vector3.INF
+	for i in range(i0, i1 + 1):
+		var rt := dir(i).cross(Vector3.UP)
+		for e in [-1.0, 1.0]:
+			var q: Vector3 = pos(i) + rt * e * hw
+			lo = lo.min(q)
+			hi = hi.max(q)
+	return AABB(lo - Vector3.UP * 0.5, hi - lo + Vector3.UP * 5.5)
+
+## A SET CHANGE's launch zone (SET_CHANGES entry -> a layout launcher, local coords). Static: tests read it.
+static func set_change_zone(sc: Array) -> Dictionary:
+	var so: Dictionary = sc[5] if sc.size() > 5 else {}
+	var sbox: AABB
+	if so.get("tight", false):
+		sbox = road_box(at(sc[0], sc[1] - sc[2]), at(sc[0], sc[1] + 3.0), ROAD_W * 0.5 + 1.0)
+	else:
+		var s0 := pos(at(sc[0], sc[1] - sc[2]))
+		var s1 := pos(at(sc[0], sc[1] + 3.0))
+		var sw := Vector3(ROAD_W * 0.5 + 1.0, 0, ROAD_W * 0.5 + 1.0)
+		sbox = AABB(s0.min(s1) - sw - Vector3.UP * 0.5, (s1 - s0).abs() + sw * 2.0 + Vector3.UP * 5.0)
+	var sl := {"pop": [pos(at(sc[0], sc[1] + sc[3])), sc[4]], "dir": dir(at(sc[0], sc[1] + sc[3])), "centre": pos(at(sc[0], sc[1])), "side_max": ROAD_W * 0.5 - 2.0}
+	if so.get("keep_speed", false):
+		sl["keep_speed"] = true
+	return {"aabb": sbox, "dir": dir(at(sc[0], sc[1])), "vy": 0.0, "h_min": 0.0, "h_max": 0.0, "set_change": true, "line": sl}
 
 static func pos(i: int) -> Vector3:
 	return (plan().pts as PackedVector3Array)[i]
@@ -520,12 +555,7 @@ func _build_circuit(with_bg: bool) -> Dictionary:
 				"dir": hd, "vy": 0.0, "h_min": 0.0, "h_max": 0.0,
 				"line": {"roll": [pos(at(cg[0], cg[1] + CREST_LINE[0])), CREST_LINE[1]], "dir": dir(at(cg[0], cg[1] + CREST_LINE[0])), "centre": hc, "side_max": ROAD_W * 0.5 - 1.0, "keep_speed": true}})
 	for sc in SET_CHANGES:                            # SET CHANGES: a pop over a level change = its scripted line
-		var s0 := pos(at(sc[0], sc[1] - sc[2]))
-		var s1 := pos(at(sc[0], sc[1] + 3.0))
-		var sw := Vector3(ROAD_W * 0.5 + 1.0, 0, ROAD_W * 0.5 + 1.0)
-		var sbox := AABB(s0.min(s1) - sw - Vector3.UP * 0.5, (s1 - s0).abs() + sw * 2.0 + Vector3.UP * 5.0)
-		layout.launchers.append({"aabb": sbox, "dir": dir(at(sc[0], sc[1])), "vy": 0.0, "h_min": 0.0, "h_max": 0.0, "set_change": true,
-				"line": {"pop": [pos(at(sc[0], sc[1] + sc[3])), sc[4]], "dir": dir(at(sc[0], sc[1] + sc[3])), "centre": pos(at(sc[0], sc[1])), "side_max": ROAD_W * 0.5 - 2.0}})
+		layout.launchers.append(set_change_zone(sc))
 	# R5 SPEED PADS (ADD pads): a striped strip on the road, one burst per entry
 	for pd in PADS:
 		var pi0 := at(pd[0], pd[1])
