@@ -301,6 +301,8 @@ func _ready() -> void:
 			"input": func(t, b): return _set_pop_in(t, b, "THE TRENCH", 245.0, 8.0, 20.0)},
 		{"name": "circ_set_ledge", "share": "circ_start", "circuit": ["THE DOME", 40.0, "THE BLOCKS", 30.0], "speed": 26.0, "auto": true, "late_row": true,
 			"input": func(t, b): return _set_pop_in(t, b, "THE LEDGE", 0.0, 20.0, 32.0)},
+		{"name": "rail_wide", "at": Vector3(SkatePark.RAIL_X + 2.2, 0.35, 15), "dir": Vector3.FORWARD, "speed": 0.0, "late_row": true,
+			"input": func(t, b): return _rail_run(t, b, 2.0, false, 0.0, false)},
 	]
 	var park_n := specs.filter(func(x): return not x.get("origin", false) and not x.get("late_row", false)).size()   # a "late_row" lane sits past the grid: it never moves the others (a new row moved every lane and broke the big pipe)
 	var gi := 0
@@ -869,7 +871,7 @@ func _checks() -> void:
 	var h0: Vector3 = Vector3(c.vel_05.x, 0, c.vel_05.z)
 	var turned_air := rad_to_deg(Vector3.FORWARD.angle_to(h0))
 	print("air_carve: line bent %.1f deg" % turned_air)
-	check(turned_air > 10.0 and turned_air < 40.0, "turn in the air bends the line 10-40 deg in 0.5 s")
+	check(turned_air < 2.0, "a turn in the air does NOT bend the line (the line is SET in every air, T 2026-12-14)")
 
 	var far := 0.0
 	for cc in cases:
@@ -883,6 +885,7 @@ func _checks() -> void:
 	_checks_pass4()
 	_checks_arcs()
 	_checks_circuit()
+	_checks_run()
 
 	c = _case("carve")
 	var nose: Vector3 = -(c.b as SkateBoard).board.z
@@ -909,6 +912,9 @@ func _checks_pass3() -> void:
 	check(c.grind_starts.size() >= 1 and c.grind_starts[0].kind == "BOARDSLIDE", "a 90 deg board onto the rail = BOARDSLIDE")
 	check(c.grinds.size() >= 1 and not c.grinds[0].bailed, "a balanced boardslide rides out")
 
+	var rwc := _case("rail_wide")
+	print("rail_wide: pops %d grinds %d" % [rwc.pops.size(), rwc.grinds.size()])
+	check(rwc.pops.size() >= 1 and rwc.grinds.is_empty(), "LESS RAIL MAGNET: an ollie 2.2 m beside a rail does not get pulled onto it (T 2026-12-14)")
 	c = _case("rail_pop")
 	print("rail_pop: pops %s grinds %s" % [str(c.pops), str(c.grinds.map(func(x): return snappedf(x.dist, 0.1)))])
 	check(c.grinds.size() >= 1 and c.pops.any(func(x): return absf(x.t - c.grinds[0].t_end) < 0.02), "an ollie mid-grind pops off the line")
@@ -1872,3 +1878,91 @@ func _checks_circuit() -> void:
 	print("circuit physics layers used: %d (max 31)" % _k_layer)
 	check(_k_layer <= 31, "test lanes fit in the 32 physics layers")
 
+## THE RUN (T 2026-12-14: "out of bounds and add a ghost function that you could tap the data from",
+## "should show device played on", "not to player to backend"). Made-up positions along THE CIRCUIT plan.
+func _checks_run() -> void:
+	var rpts: PackedVector3Array = SkateCircuit.plan().pts
+	var rn := rpts.size()
+	var rs0 := SkateCircuit.at("START")
+	var rdt := 1.0 / 30.0
+	var up := Vector3.UP * 0.35
+	var srun := SkateRun.new()
+	srun.save_ghost = false
+	add_child(srun)
+	var srb := SkateBoard.new()
+	srb.grounded = true
+	srun.attach(srb, SkateScore.new(), "circuit", rpts, rs0, SkateCircuit.half_w)
+	var lap_log: Array = []
+	var oob_log: Array = []
+	srun.lap_done.connect(func(time, is_best): lap_log.append([time, is_best]))
+	srun.out_of_bounds.connect(func(pos, dir): oob_log.append([pos, dir]))
+	for k in rn + 20:                               # one lap at 1 plan point (1 m) a tick = 30 m/s
+		srun.feed(rdt, srb, rpts[posmod(rs0 + k, rn)] + up)
+	print("run: lap %s (n %d pts = %.2f s), ghost rows %d, oob %d" % [str(lap_log), rn, rn * rdt, srun.ghost.size() / SkateRun.GHOST_W, oob_log.size()])
+	check(lap_log.size() == 1 and absf(lap_log[0][0] - rn * rdt) < 0.1 and lap_log[0][1], "LAPS: a spawn at START + one whole lap = one lap, timed to the tick, a NEW BEST")
+	check(oob_log.is_empty(), "OUT OF BOUNDS: riding the road centre line never trips it (the ledge drop included)")
+	var gpm := srun.ghost_pose(rn * rdt * 0.5)
+	var gref := rpts[posmod(rs0 + roundi(rn * 0.5), rn)]
+	check(gpm.ok and (gpm.pos as Vector3).distance_to(gref + up) < 2.0, "GHOST: the best lap replays on its line (mid-lap pose within 2 m)")
+	for k in 300:                                   # lap 2, same pace: the live delta sits at ~0
+		srun.feed(rdt, srb, rpts[posmod(rs0 + 20 + k, rn)] + up)
+	check(not is_nan(srun.delta()) and absf(srun.delta()) < 0.2, "GHOST: the live delta to the best lap at the same pace is ~0 (%.2f)" % srun.delta())
+	var on_i := srun.idx
+	var side := SkateCircuit.dir(on_i).cross(Vector3.UP) * 30.0
+	srb.on_line = true
+	for k in 30:
+		srun.feed(rdt, srb, rpts[on_i] + side + up)
+	check(oob_log.is_empty(), "OUT OF BOUNDS: never on a SCRIPTED LINE (a set air can leave the road)")
+	srb.on_line = false
+	for k in 18:
+		srun.feed(rdt, srb, rpts[on_i] + side + up)
+	check(oob_log.size() == 1, "OUT OF BOUNDS: 30 m off the road for %.1f s = out, once" % SkateRun.OOB_GRACE)
+	check(not oob_log.is_empty() and (oob_log[0][0] as Vector3).distance_to(rpts[on_i]) < 12.0 and (oob_log[0][0] as Vector3).distance_to(rpts[on_i]) > 3.0 and (oob_log[0][1] as Vector3).dot(SkateCircuit.dir(on_i)) > 0.8,
+			"OUT OF BOUNDS: back on the road a few metres behind the last safe point, facing the course")
+	oob_log.clear()
+	for k in 3:                                     # back on the road (the scene would have put it here)
+		srun.feed(rdt, srb, rpts[on_i] + up)
+	for k in 18:                                    # 0.6 s: one trip (the scene respawns at once in play)
+		srun.feed(rdt, srb, rpts[on_i] + Vector3.DOWN * 20.0)
+	check(oob_log.size() == 1, "OUT OF BOUNDS: 20 m under the road = out (a fall off a bridge / the dome)")
+	# a short cut: over START with under LAP_COVER of the lap = no lap
+	var srun2 := SkateRun.new()
+	srun2.save_ghost = false
+	add_child(srun2)
+	srun2.attach(srb, SkateScore.new(), "circuit", rpts, rs0, SkateCircuit.half_w)
+	var lap2: Array = []
+	srun2.lap_done.connect(func(time, _b): lap2.append(time))
+	for k in 60:
+		srun2.feed(rdt, srb, rpts[posmod(rs0 + k, rn)] + up)
+	for k in 40:                                    # back up behind START, then ride over it again
+		srun2.feed(rdt, srb, rpts[posmod(rs0 + 60 - k * 2, rn)] + up)
+	for k in 40:
+		srun2.feed(rdt, srb, rpts[posmod(rs0 - 20 + k, rn)] + up)
+	check(lap2.is_empty() and srun2.lap_n == 0, "LAPS: over START again after a short ride (a back-up, a short cut) is not a lap")
+	# the park / the bean: no route, KILL_Y only
+	var srun3 := SkateRun.new()
+	srun3.save_ghost = false
+	add_child(srun3)
+	srun3.attach(srb, SkateScore.new(), "park")
+	var oob3: Array = []
+	srun3.out_of_bounds.connect(func(pos, _d): oob3.append(pos))
+	for k in 30:
+		srun3.feed(rdt, srb, Vector3(0, SkateRun.KILL_Y - 5.0, 0))
+	check(oob3.size() == 1 and oob3[0] == Vector3.INF, "OUT OF BOUNDS: a map with no route = under KILL_Y only; the scene resets to its spot")
+	# TELEMETRY: the chunk shape + the device (backend only) + the queue with no URL
+	var ch := srun.chunk("chunk")
+	var rows: Array = ch.rows
+	print("run chunk: rows %d, events %d, laps %s, device %s" % [rows.size(), (ch.events as Array).size(), str(ch.laps), str((ch.device as Dictionary).keys())])
+	check(ch.key == SkateRun.RUNS_KEY and ch.cols.size() == SkateRun.SAMPLE_W and rows.size() > 100 and (rows[0] as Array).size() == SkateRun.SAMPLE_W, "TELEMETRY: a chunk = %d Hz rows of %s" % [SkateRun.SAMPLE_HZ, str(SkateRun.COLS)])
+	check((ch.events as Array).any(func(e): return e[1] == "lap") and (ch.events as Array).any(func(e): return e[1] == "oob"), "TELEMETRY: laps and out-of-bounds are events in the chunk")
+	check((ch.device as Dictionary).has("os") and (ch.device as Dictionary).has("model") and (ch.device as Dictionary).has("renderer"), "TELEMETRY: the chunk names the DEVICE it was played on (os, model, renderer; backend only)")
+	var parsed: Variant = JSON.parse_string(JSON.stringify(ch))
+	check(parsed is Dictionary and (parsed as Dictionary).session == srun.session, "TELEMETRY: the chunk is plain JSON")
+	srun.url = ""
+	var q0 := srun.queued
+	var sq0 := srun.seq
+	srun.flush("chunk")
+	check(srun.queued == q0 + 1 and srun.samples.is_empty() and srun.seq == sq0 + 1, "BACKEND: with no URL a chunk waits in the queue (and the next chunk starts empty)")
+	srb.free()
+	for r in [srun, srun2, srun3]:
+		r.queue_free()

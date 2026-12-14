@@ -269,6 +269,10 @@ static func at(mark: String, m := 0.0) -> int:
 	var pts: PackedVector3Array = pl.pts
 	return clampi(int(pl.marks[mark]) + int(roundf(m / PLAN_STEP)), 0, pts.size() - 1)
 
+## The road's half width at plan index i (THE PLAZA is wider). SkateRun's out-of-bounds test.
+static func half_w(i: int) -> float:
+	return PLAZA_W * 0.5 if (i >= at("THE PLAZA", -4.0) and i <= at("THE PLAZA", PLAZA_L + 4.0)) else ROAD_W * 0.5
+
 static func pos(i: int) -> Vector3:
 	return (plan().pts as PackedVector3Array)[i]
 

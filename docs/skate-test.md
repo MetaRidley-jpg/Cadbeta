@@ -515,3 +515,8 @@ T: "Flow increase your base speed as you do tricks boost is a additive boost you
 T: "Dude you're not getting it boost and flow are different. Change RUSH to BOOST the BOOST only takes from the BOOST meter FLOW is a permanent boost for good performance. Fast racers need both".
 - Two meters, two jobs. FLOW = a LASTING cruise raise (x1 .. x1.2), filled by tricks, never spent, no drain; a bail keeps `FLOW_BAIL_KEEP` 0.5. BOOST = the button's fuel (`boost_gauge`), filled by tricks + BITs, spent only by a boost; "BOOST FULL!" when full.
 - RUSH is removed. Its HUD slot is the BOOST bar. `trick_k` stays x1 (no faster spins from a trick chain any more).
+
+## Runs: less rail magnet, out of bounds, laps + ghost, run data (T 2026-12-14)
+T: "rails magnet pulling, out of bounds and add a ghost function that you could tap the data from", "should show device played on", "not to player to backend".
+- Rails: `GRIND_SNAP` 0.9 m; the air pull 1.5 m / 6 per s, only after a pop (`air_popped`). `air_carve` false by default: a spin never bends the line on any map (the strong magnet had hidden that bent line).
+- Out of bounds, laps, the ghost and the run data: `SkateRun`, `docs/skate-runs.md`. Server: `tools/run_server/`.

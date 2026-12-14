@@ -153,12 +153,13 @@ const VERT_VY_K := 1.3          # vert air: vertical speed x this (exaggerated)
 # RAIL PASS (T 2026-12-08: "I also want grinding to be easier and faster like riders but with trucks
 # that don't make you fall off, jumping keeps you in line with the rail tightly"). Riders shape (TE
 # decomp `grindrailspeed.cpp`): each rail has a SET ride speed; you ride AT it, you do not slow down.
-const GRIND_SNAP := 1.4         # grind magnet: feet within this (m, sideways) of a line (was 0.8: easier)
+const GRIND_SNAP := 0.9         # grind magnet: feet within this (m, sideways) of a line (T 2026-12-14: "rails magnet pulling" = a bug; was 1.4)
 const GRIND_ABOVE := 1.6        # ... and from this far above it (was 1.0)
 const GRIND_BELOW := 0.3        # ... to this far below it (falling fast)
 const GRIND_ALIGN_COS := 0.26   # motion within 75 deg of the line (was 70)
-const GRIND_ASSIST_R := 3.5     # air: a line within this (m, sideways) below you pulls you over it (was 2.5)
-const GRIND_ASSIST_K := 9.0     # ... this hard (1/s) (was 6)
+const GRIND_ASSIST_R := 1.5     # air: a line within this (m, sideways) below you pulls you over it (was 3.5)
+const GRIND_ASSIST_K := 6.0     # ... this hard (1/s) (was 9). ONLY in an air you POPPED (an ollie / lip pop):
+                                # a roll-off near a rail is never pulled on (T 2026-12-14)
 const RAIL_SPEED := 20.0        # RAIL SPEED: a grind rides at least this fast (m/s, x sk; the bean: 125 km/h; was 17
 								# with cruise 15: rails stay faster than cruise) ...
 const RAIL_ACCEL := 16.0        # ... and gets there at this (m/s², x sk): a slow entry is pulled up to it
@@ -255,7 +256,8 @@ const GROUND_MAX_DEG := 40.0    # grounded: a face more than this off the curren
 const COYOTE := 0.12            # late ollie window after rolling off a lip (s)
 const BUFFER := 0.12            # early release window before a landing (s)
 const AIR_CARVE := 0.7          # air: the turn input bends the line this much (rad/s)
-var air_carve := true           # false = the line is SET in every air (a track: Riders rule). T's phone (2026-12-10):
+var air_carve := false          # false (DEFAULT since T 2026-12-14) = the line is SET in every air (Riders rule): a spin
+                                # never bends the line, so a pop lined up with a rail lands on it without a strong magnet. T's phone (2026-12-10):
                                 # "the tricks always shoots me to left into the wall there": a held spin bent the line
 const PERFECT_DEG := 12.0       # landing error under this = PERFECT
 const LIP_EARLY := 0.15         # pass 4: a release on the way up a ramp waits this long for the lip (s)
@@ -336,6 +338,7 @@ var wk := 1.0                   # pass 6: the park's world scale (SkatePark.buil
 var sk := 1.0                   # sqrt(wk). Set both with set_world_scale().
 var in_boost := false           # press = spend FLOW on a dash (pass 4)
 var flow := 0.0                 # 0 .. FLOW_MAX: tricks fill it, it raises the cruise (speed_k) for good; a bail halves it; never spent
+var air_popped := false         # this air came from a pop (an ollie / lip pop): only then do rails pull (T 2026-12-14)
 var boost_gauge := 0.0          # 0 .. FLOW_MAX: the BOOST gauge. It fills like FLOW; a boost spends only this
                                 # (T 2026-12-10: "make it so boosting doesn't drain flow only boost gauge")
 var boost_t := -9.0             # > 0 = dashing; < 0 = seconds since the last dash ended
@@ -846,6 +849,7 @@ func _ollie(late := false) -> void:
 	_lip_wait = 0.0
 	_take_off()
 	_launch()
+	air_popped = true
 	popped.emit(late)
 
 ## Pass 4: a pop AT the lip, already in the air. err = seconds off the lip moment, window = the
@@ -867,6 +871,7 @@ func _lip_pop(err: float, window: float, late: bool) -> void:
 	_buffer = 0.0
 	_lip_wait = 0.0
 	_no_snap = POP_NO_SNAP
+	air_popped = true
 	popped.emit(late)
 	lip_popped.emit(lip_grade, q)
 	_launch()                                     # after the grade popup: LAUNCH! shows over it
@@ -994,6 +999,7 @@ static func rank_of(info: Dictionary, kk := 1.0) -> int:
 
 func _take_off() -> void:
 	grounded = false
+	air_popped = false                            # a pop sets it again right after this
 	dash_charge = 0.0
 	_drift_cancel()
 	_no_snap = POP_NO_SNAP
@@ -1443,7 +1449,7 @@ func _wall_beside() -> Vector3:
 
 ## Air: a grind line close below and along our motion pulls us sideways over it (arcade magnet).
 func _grind_assist(dt: float) -> void:
-	if _g_cd > 0.0 or rails.is_empty():
+	if _g_cd > 0.0 or rails.is_empty() or not air_popped:
 		return
 	var feet := global_position - Vector3.UP * RADIUS
 	var vh := Vector3(velocity.x, 0.0, velocity.z)
@@ -1768,6 +1774,13 @@ func _land(pre_v: Vector3, fn: Vector3) -> void:
 	landed.emit(clean, info)
 	if clean and _buffer > 0.0:
 		_ollie()                                   # buffered pop: released just before the land
+
+## OUT OF BOUNDS (SkateRun, T 2026-12-14): the costs of a bail, no fall (the scene puts the board back).
+func out_of_bounds_cost() -> void:
+	flow *= FLOW_BAIL_KEEP
+	boost_gauge *= 0.5
+	_dfall_t = 0.0
+	bailed.emit()
 
 # ------------------------------------------------------------------ bail
 func _bail(vt: Vector3) -> void:

@@ -111,6 +111,12 @@ var _demo_lands := 0
 var _demo_land_t := 0.0
 var _track := false                             # THE BEAN track (--sktrack, ?skate&track, key T)
 var _dbg := false                               # --skdbg
+var run: SkateRun                                # THE RUN: out of bounds, laps, the ghost, telemetry -> T's server
+var _ghost: Node3D                               # the best lap's rider (THE CIRCUIT)
+var _runs_url := ""                              # --skruns=URL / ?runs=URL (else SkateRun.RUNS_URL)
+var _run_dump := ""                              # --skrundump=DIR
+var _lap_lbl: Label
+var _oob_test := -1.0                            # --skoobtest: the demo is thrown off the road once (a frame check)
 var _dbg_next := 0.0
 var _circuit := false                           # THE CIRCUIT test map (--skcircuit, ?skate&circuit, key T: park > bean > circuit); sets _track too
 var _cst := {}                                  # THE CIRCUIT demo: the autopilot's progress (SkateCircuit.steer_seq)
@@ -212,12 +218,15 @@ func _ready() -> void:
 	board.flow = _start_flow
 	board.boost_gauge = _start_flow
 	_hook_sound()
+	_build_run(world)
 
 func _read_args() -> void:
 	if OS.has_feature("web"):
 		var q: Variant = JavaScriptBridge.eval("window.location.search", true)
 		_track = q is String and String(q).contains("track")
 		_circuit = q is String and String(q).contains("circuit")
+		if q is String and String(q).contains("runs="):     # ?runs=https://... (T's server; overrides SkateRun.RUNS_URL)
+			_runs_url = String(q).get_slice("runs=", 1).get_slice("&", 0).uri_decode()
 	if _track_toggle >= 0:
 		_track = _track_toggle >= 1
 		_circuit = _track_toggle == 2
@@ -260,6 +269,12 @@ func _read_args() -> void:
 			_no_ac = true
 		elif a == "--skmanual":
 			_manual = true
+		elif a.begins_with("--skruns="):
+			_runs_url = a.trim_prefix("--skruns=")
+		elif a == "--skoobtest":
+			_oob_test = 2.5                       # OUT OF BOUNDS check: throw the board off the road at this demo time
+		elif a.begins_with("--skrundump="):
+			_run_dump = a.trim_prefix("--skrundump=")
 		elif a.begins_with("--skat="):
 			var p := a.trim_prefix("--skat=").split(",")
 			if p.size() >= 2:
@@ -302,6 +317,10 @@ func _build_hud() -> void:
 	_hud.add_theme_constant_override("shadow_offset_y", 3)
 	_hud.position = Vector2(36, 30)
 	add_child(_hud)
+	_lap_lbl = _hud.duplicate() as Label          # LAP + BEST + the ghost delta: top right (the left stack ran into FLOW)
+	_lap_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_lap_lbl.text = ""
+	add_child(_lap_lbl)
 	_pop = Label.new()
 	_pop.add_theme_font_override("font", DfPix.font())
 	_pop.add_theme_font_size_override("font_size", DfPix.size(108))
@@ -387,6 +406,13 @@ func _reset() -> void:
 func _physics_process(dt: float) -> void:
 	_input_to_board(dt)
 	board.step(dt)
+	if _oob_test > 0.0 and _demo_t > _oob_test:
+		_oob_test = -1.0
+		var ob := board.global_position + board.velocity.normalized().cross(Vector3.UP) * 40.0 + Vector3.UP * 6.0
+		board.place(ob, board.velocity, board.speed())
+	if run != null:
+		run.tick(dt, board)
+		_ghost_tick()
 	score.tick(dt, board)
 	feed.tick(dt, board)
 	if course != null:
@@ -933,6 +959,17 @@ func _process(dt: float) -> void:
 	lines += "\nSCORE %d" % score.score
 	if course != null:
 		lines += "  BITS %d" % course.bits_taken
+	var lap_txt := ""
+	if run != null and run.lap_on:
+		lap_txt = "LAP %d  %s" % [run.lap_n + 1, lap_str(run.lap_t)]
+		if run.best < INF:
+			lap_txt += "\nBEST %s" % lap_str(run.best)
+			var dg := run.delta()
+			if not is_nan(dg):
+				lap_txt += "  %s%.2f" % ["+" if dg >= 0.0 else "-", absf(dg)]
+	_lap_lbl.text = lap_txt
+	_lap_lbl.size = Vector2.ZERO
+	_lap_lbl.position = Vector2(size.x - 36.0 - _lap_lbl.get_combined_minimum_size().x, 30.0)
 	_hud.text = lines
 	_combo_lbl.text = score.live_text(board)
 	_combo_lbl.visible = feed.words.is_empty()       # one trick read-out at a time (phone: no HUD pile-up)
@@ -1004,6 +1041,88 @@ var puffs := 0                                   # landing puffs fired (tests)
 ## A puff on every clean landing after a real air, and on any hard landing.
 static func puff_on_land(clean: bool, info: Dictionary) -> bool:
 	return info.impact > 4.0 or (clean and info.air >= 0.2)
+
+## m:ss.cc
+static func lap_str(sec: float) -> String:
+	var cs := roundi(sec * 100.0)
+	return "%d:%02d.%02d" % [cs / 6000, (cs / 100) % 60, cs % 100]
+
+## THE RUN (T 2026-12-14): out of bounds, laps + the ghost (THE CIRCUIT), telemetry to T's server.
+func _build_run(world: Node3D) -> void:
+	run = SkateRun.new()
+	add_child(run)
+	if _demo:
+		run.save_ghost = false                  # a demo never writes the player's ghost or queue
+	run.url = _runs_url if _runs_url != "" else (SkateRun.RUNS_URL if not _demo else "")
+	run.dump_dir = _run_dump
+	if _circuit:
+		run.attach(board, score, "circuit", SkateCircuit.plan().pts, SkateCircuit.at("START"), SkateCircuit.half_w)
+	else:
+		run.attach(board, score, "bean" if _track else "park")
+	run.out_of_bounds.connect(_on_oob)
+	run.lap_done.connect(func(time, is_best):
+		_popup(("NEW BEST  %s" if is_best else "LAP  %s") % lap_str(time), Color(1, 0.85, 0.25) if is_best else Color(1, 1, 1))
+		Sfx.play("cheer" if is_best else "buy", -6.0))
+	if _circuit:
+		_ghost = _ghost_node()
+		world.add_child(_ghost)
+
+## The ghost: T's rider + a deck, see-through, flat cyan. Never collides.
+func _ghost_node() -> Node3D:
+	var g := Node3D.new()
+	g.name = "Ghost"
+	g.visible = false
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.45, 0.95, 1.0, 0.4)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	if ResourceLoader.exists(SkateBoard.RIDER_MESH):
+		var rm := MeshInstance3D.new()
+		rm.mesh = load(SkateBoard.RIDER_MESH)
+		var rmat := mat.duplicate() as StandardMaterial3D
+		rmat.albedo_texture = load(SkateBoard.RIDER_MESH_TEX)
+		rm.material_override = rmat
+		rm.rotation_degrees.y = 180.0
+		rm.position.y = SkateBoard.RADIUS * 0.4
+		g.add_child(rm)
+	var deck := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.25, 0.04, 0.85)
+	deck.mesh = bm
+	deck.material_override = mat
+	g.add_child(deck)
+	return g
+
+func _ghost_tick() -> void:
+	if _ghost == null:
+		return
+	var gp := run.ghost_pose(run.lap_t) if run.lap_on else {"ok": false}
+	_ghost.visible = gp.ok
+	if gp.ok:
+		_ghost.global_position = gp.pos + Vector3.DOWN * (SkateBoard.RADIUS - 0.05)
+		var nose := Vector3(cos(gp.yaw), 0.0, sin(gp.yaw))
+		_ghost.global_basis = Basis.looking_at(nose, Vector3.UP)
+
+## OUT OF BOUNDS: back on the road at the last safe point, facing the course; costs like a bail.
+func _on_oob(pos: Vector3, dir: Vector3) -> void:
+	board.out_of_bounds_cost()                    # its bailed signal pops BAIL!: the OOB word goes on top
+	_popup("OUT OF BOUNDS", Color(1, 0.35, 0.3))
+	if pos == Vector3.INF:
+		_reset()
+		return
+	board.place(pos + Vector3.UP * 0.4, dir, SkateBoard.AUTO_CRUISE * board.sk * SkateRun.RESPAWN_SPEED_K)
+	_cam_dir = dir
+	cam.global_position = pos - dir * CAM_CALM.back + Vector3.UP * CAM_CALM.up
+	_cam_target = cam.global_position
+	_cam_prev_p = pos
+	_swing = 0.0
+	_swing2 = 0.0
+	cam.look_at(pos + Vector3.UP, Vector3.UP)
+
+func _notification(what: int) -> void:
+	if run != null and (what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_EXIT_TREE):
+		run.flush("end")                          # the phone app switch / tab close: send what we have
 
 func _popup(text: String, c: Color) -> void:
 	_pop.text = text
