@@ -892,7 +892,9 @@ func _checks() -> void:
 	check(not l.is_empty() and l.info.spin == 180, "a held spin counts as a 180")
 	check(not l.is_empty() and l.clean, "a 180 lands clean (fakie)")
 	check(not l.is_empty() and l.info.grade != "SKETCHY", "air line control does not spoil a full-input spin (board turns with the line)")
-	check(c.b.fakie or c.b.speed() < 0.5, "after a 180 the board rolls fakie")
+	var f180_nose: Vector3 = -(c.b.board.z as Vector3)
+	print("spin180: turned round %d, fakie %s, nose . motion %.2f" % [c.b.turned_round, str(c.b.fakie), f180_nose.dot(c.b.velocity.normalized()) if c.b.speed() > 0.5 else 1.0])
+	check(c.b.speed() < 0.5 or (c.b.turned_round >= 1 and not c.b.fakie and f180_nose.dot(c.b.velocity.normalized()) > 0.9), "FORWARD LOCK (T 2026-12-14): a 180 lands tail first, the board turns round at once and rides on FORWARD (beam ports at both ends)")
 
 	c = _case("sideways_bail")
 	print("sideways_bail: bails %d, lands %s" % [c.bails, str(c.lands.map(func(x): return x.clean))])

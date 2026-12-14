@@ -388,7 +388,13 @@ var auto_step := true           # false: the owner calls step() itself
 var board := Basis()
 var grounded := false
 var n := Vector3.UP
-var fakie := false
+var fakie := false              # (always false with FORWARD_LOCK: the board turns round, never rides backwards)
+## FORWARD LOCK (T 2026-12-14): "lock the riders position to forward regardless where the board lands, we can
+## create beam stream holes on the front and back and determine that in game lore dictates the board lands either
+## way and immediately adjusts". The deck has a beam port at BOTH ends: tail first = the board turns round at once
+## (board + the drawn board, no visible spin) and rides on forward. Off = the old fakie.
+const FORWARD_LOCK := true
+const BEAM_COL := Color(0.35, 0.95, 1.0)     # the beam stream ports (look only)
 var charge := 0.0
 var vert_air := false
 var air_time := 0.0
@@ -416,6 +422,7 @@ var _takeoff_y := 0.0
 var _visual: Node3D
 var _body_pivot: Node3D
 var _vis_basis := Basis()
+var turned_round := 0           # FORWARD LOCK count (tests)
 var _vis_prev_basis := Basis()
 var _prev_pos := Vector3.ZERO
 var _cur_pos := Vector3.ZERO
@@ -676,6 +683,9 @@ func _ground(dt: float) -> void:
 				scrubbing = true
 		board = _align(board, n, 1.0)
 		var nose := -board.z
+		if FORWARD_LOCK and spd > 0.05 and v.dot(nose) < 0.0:
+			_turn_round(n)                            # FORWARD LOCK: the tail is leading = turn round at once
+			nose = -board.z
 		if spd > 0.05:                                # grip: motion follows the nose (or tail)
 			fakie = v.dot(nose) < 0.0
 			var dir := -nose if fakie else nose
@@ -1789,6 +1799,15 @@ func _flung(fn: Vector3, v: Vector3, dt: float) -> bool:
 	var curvature := turn / (spd * dt)
 	return spd * spd * curvature > FLING_K * G * maxf(n.y, 0.05)
 
+## FORWARD LOCK: turn the board (and the drawn board, so no spin shows) half round about `axis`.
+## Lore: the beam stream ports at both ends: the board rides either way.
+func _turn_round(axis: Vector3) -> void:
+	var r := Basis(axis.normalized(), PI)
+	board = (r * board).orthonormalized()
+	_vis_basis = (r * _vis_basis).orthonormalized()
+	_vis_prev_basis = (r * _vis_prev_basis).orthonormalized()
+	turned_round += 1
+
 func _land(pre_v: Vector3, fn: Vector3) -> void:
 	_side_left = 0.0
 	on_line = false
@@ -1995,6 +2014,24 @@ func _build_visual() -> void:
 	deck.material_override = _mat(Color(0.55, 0.12, 0.14))
 	deck.position = Vector3(0, -RADIUS + 0.1, 0)
 	_visual.add_child(deck)
+	for e in [-1.0, 1.0]:                          # BEAM STREAM PORTS (FORWARD LOCK lore): a glowing port at both ends
+		var port := MeshInstance3D.new()
+		var pm := BoxMesh.new()
+		pm.size = Vector3(0.14, 0.035, 0.03)
+		port.mesh = pm
+		var bmat := StandardMaterial3D.new()
+		bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		bmat.albedo_color = BEAM_COL
+		port.material_override = bmat
+		port.position = Vector3(0, -RADIUS + 0.1, e * (0.43 + 0.012))
+		_visual.add_child(port)
+		var ring := MeshInstance3D.new()           # a dark rim round the port (chunky, no gradient)
+		var rm := BoxMesh.new()
+		rm.size = Vector3(0.18, 0.052, 0.022)
+		ring.mesh = rm
+		ring.material_override = _mat(Color(0.12, 0.1, 0.16))
+		ring.position = Vector3(0, -RADIUS + 0.1, e * (0.43 + 0.004))
+		_visual.add_child(ring)
 	for i in 4:
 		var w := MeshInstance3D.new()
 		var wm := BoxMesh.new()
