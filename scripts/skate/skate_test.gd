@@ -607,10 +607,10 @@ func _demo_inputs(dt: float) -> Vector3:
 		var cjump := 0.0
 		var si := SkateCircuit.at(SkateCircuit.RAILS[4][1], SkateCircuit.RAILS[4][2])   # DOME RAIL's start
 		var s_al := (clp - SkateCircuit.pos(si)).dot(SkateCircuit.dir(si))
-		if Vector2(clp.x - SkateCircuit.pos(si).x, clp.z - SkateCircuit.pos(si).z).length() < 110.0 and absf(clp.y - SkateCircuit.pos(si).y) < 8.0 and s_al > -45.0 and s_al < 150.0 and board.speed() < 45.0:   # (over 45 m/s the demo rides the centre)
-			cside = 4.8                                  # line up under DOME RAIL (at +5.5), ollie onto it: not at the road edge (the cut bank)
+		if Vector2(clp.x - SkateCircuit.pos(si).x, clp.z - SkateCircuit.pos(si).z).length() < 110.0 and absf(clp.y - SkateCircuit.pos(si).y) < 8.0 and s_al > -45.0 and s_al < 150.0:   # (any speed: the ENTRY LINE sets the arc, the lane check keeps it lined up)
+			cside = SkateCircuit.RAILS[4][4]             # ride DOME RAIL's ENTRY LANE (+5.5): a pop in it = a set line onto the rail
 			var s_off := (clp - SkateCircuit.pos(si)).dot(SkateCircuit.dir(si).cross(Vector3.UP))
-			cjump = 1.0 if board.grounded and s_al > -9.0 and s_al < -3.0 and absf(s_off - cside) < 1.5 else 0.0   # only when LINED UP (at 52 m/s it was 11 m off: the ollie flew into the barricade)
+			cjump = 1.0 if board.grounded and s_al > -12.0 and s_al < -4.0 and absf(s_off - cside) < SkateCircuit.RAIL_ENTRY[2] - 0.3 else 0.0   # only IN the lane (the magnet is contact only)
 		var wi := SkateCircuit.at("THE TRENCH", 110.0)
 		var w_al := (clp - SkateCircuit.pos(wi)).dot(SkateCircuit.dir(wi))
 		if Vector2(clp.x - SkateCircuit.pos(wi).x, clp.z - SkateCircuit.pos(wi).z).length() < 60.0 and absf(clp.y - SkateCircuit.pos(wi).y) < 6.0 and w_al > -20.0 and w_al < 0.0:   # (THE SADDLE crosses 22 m over it)

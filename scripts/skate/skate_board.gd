@@ -153,12 +153,17 @@ const VERT_VY_K := 1.3          # vert air: vertical speed x this (exaggerated)
 # RAIL PASS (T 2026-12-08: "I also want grinding to be easier and faster like riders but with trucks
 # that don't make you fall off, jumping keeps you in line with the rail tightly"). Riders shape (TE
 # decomp `grindrailspeed.cpp`): each rail has a SET ride speed; you ride AT it, you do not slow down.
-const GRIND_SNAP := 0.9         # grind magnet: feet within this (m, sideways) of a line (T 2026-12-14: "rails magnet pulling" = a bug; was 1.4)
-const GRIND_ABOVE := 1.6        # ... and from this far above it (was 1.0)
+const GRIND_SNAP := 0.01        # grind magnet = CONTACT (T 2026-12-14: "The magnet needs to be like 0.01 meters and very
+								# weak"): the DECK must touch the line (its own half-width across the line, `_deck_reach`) + this.
+								# NOT x wk: the rider + deck are not scaled, so a rail's reach is not (2.7 m on the circuit was)
+const DECK_HALF := Vector2(0.13, 0.43)   # the deck's half width, half length (m): the visual deck (0.26 x 0.86)
+const GRIND_ABOVE := 1.6        # ... and from this far above it (m, NOT x wk: was 4.8 m on the circuit). A catch from ABOVE
+								# a line you are OVER is a landing, not a pull across the road: it stays generous
 const GRIND_BELOW := 0.3        # ... to this far below it (falling fast)
 const GRIND_ALIGN_COS := 0.26   # motion within 75 deg of the line (was 70)
-const GRIND_ASSIST_R := 1.5     # air: a line within this (m, sideways) below you pulls you over it (was 3.5)
-const GRIND_ASSIST_K := 6.0     # ... this hard (1/s) (was 9). ONLY in an air you POPPED (an ollie / lip pop):
+const GRIND_ASSIST_R := 0.01    # air: a line within the deck reach + this (m, NOT x wk) below you nudges you over it
+								# (was 1.5 x wk = 4.5 m on the circuit: a 27 m/s sideways yank that overshot into walls)
+const GRIND_ASSIST_K := 2.0     # ... this weak (1/s) (was 6). ONLY in an air you POPPED (an ollie / lip pop):
                                 # a roll-off near a rail is never pulled on (T 2026-12-14)
 const RAIL_SPEED := 20.0        # RAIL SPEED: a grind rides at least this fast (m/s, x sk; the bean: 125 km/h; was 17
 								# with cruise 15: rails stay faster than cruise) ...
@@ -882,7 +887,7 @@ func _lip_pop(err: float, window: float, late: bool) -> void:
 ## HANG_SLOW: a 4.5 s float (the fast-take-off hang) felt like a wait; this arc is ~3 s.
 func _launch() -> void:
 	for ln in launchers:
-		if (ln.aabb as AABB).has_point(global_position):
+		if (ln.aabb as AABB).has_point(global_position) and in_lane(ln, global_position):
 			if ln.has("line"):
 				if not (ln.line as Dictionary).has("pop"):
 					continue                          # a ROLL-only line (a crest gate): a pop there is a free jump
@@ -911,9 +916,23 @@ func _capture_line() -> void:
 			continue
 		if p.y < bx.position.y - 1.0 or p.y > bx.end.y + 30.0 or hv.dot(ln.line.dir) < hv.length() * 0.7:
 			continue
+		if not in_lane(ln, p):
+			continue
 		_start_line(ln, true)
 		launched.emit()
 		return
+
+## A zone with a "lane" [a, b, half width] (a RAIL ENTRY) counts only inside that strip (its AABB is
+## loose on a bend: a pop in the road's middle must never ride onto a rail 5 m away).
+static func in_lane(ln: Dictionary, p: Vector3) -> bool:
+	if not ln.has("lane"):
+		return true
+	var a: Vector3 = ln.lane[0]
+	var b: Vector3 = ln.lane[1]
+	var ab := Vector2(b.x - a.x, b.z - a.z)
+	var ap := Vector2(p.x - a.x, p.z - a.z)
+	var t := clampf(ap.dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+	return (ap - ab * t).length() <= float(ln.lane[2])
 
 ## SCRIPTED LINE start: from here to the zone's landing point (pop = the high line, roll = the low one).
 func _start_line(ln: Dictionary, pop: bool) -> void:
@@ -1205,6 +1224,15 @@ func _air(dt: float) -> void:
 		_try_lock()
 
 # ------------------------------------------------------------------ grind
+## How far the DECK reaches sideways across a line of direction dh (m): a 50-50 = half the deck's width,
+## a boardslide (deck across the line) = half its length. The grind magnet is this + GRIND_SNAP: contact.
+func _deck_reach(dh: Vector3) -> float:
+	var nose := Vector3(-board.z.x, 0.0, -board.z.z)
+	if nose.length() < 0.01:
+		return DECK_HALF.x
+	var c := absf(nose.normalized().dot(dh))
+	return DECK_HALF.x * c + DECK_HALF.y * sqrt(maxf(0.0, 1.0 - c * c))
+
 func _try_lock() -> void:
 	var feet := global_position - Vector3.UP * RADIUS
 	var vh := Vector3(velocity.x, 0.0, velocity.z)
@@ -1224,9 +1252,10 @@ func _try_lock() -> void:
 			var c := a + ab * t
 			var d := feet - c
 			var side := Vector3(d.x, 0.0, d.z).length()
-			if side > GRIND_SNAP * wk or d.y > (HOP_RELOCK if rail_hop else GRIND_ABOVE) * wk or d.y < -GRIND_BELOW * wk:
-				continue
 			var dh := Vector3(ab.x, 0.0, ab.z).normalized()
+			var above := HOP_RELOCK * wk if rail_hop else GRIND_ABOVE
+			if side > _deck_reach(dh) + GRIND_SNAP or d.y > above or d.y < -GRIND_BELOW * wk:
+				continue
 			if absf(vh.normalized().dot(dh)) < GRIND_ALIGN_COS:
 				continue
 			if side < best:
@@ -1235,6 +1264,7 @@ func _try_lock() -> void:
 	if pick.is_empty():
 		return
 	_lock(pick.r, pick.i, pick.t)
+
 
 func _lock(r: Dictionary, i: int, t: float) -> void:
 	_g_rail = r.pts
@@ -1467,9 +1497,9 @@ func _grind_assist(dt: float) -> void:
 			var t := clampf((feet - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
 			var d := feet - (a + ab * t)
 			var side := Vector3(d.x, 0.0, d.z)
-			if side.length() > GRIND_ASSIST_R * wk or d.y < -GRIND_BELOW * wk or d.y > 3.0 * wk:
-				continue
 			var dh := Vector3(ab.x, 0.0, ab.z).normalized()
+			if side.length() > _deck_reach(dh) + GRIND_ASSIST_R or d.y < -GRIND_BELOW * wk or d.y > 3.0 * wk:
+				continue
 			if absf(vh.normalized().dot(dh)) < GRIND_ALIGN_COS:
 				continue
 			var perp := side - dh * side.dot(dh)     # sideways offset only

@@ -520,3 +520,8 @@ T: "Dude you're not getting it boost and flow are different. Change RUSH to BOOS
 T: "rails magnet pulling, out of bounds and add a ghost function that you could tap the data from", "should show device played on", "not to player to backend".
 - Rails: `GRIND_SNAP` 0.9 m; the air pull 1.5 m / 6 per s, only after a pop (`air_popped`). `air_carve` false by default: a spin never bends the line on any map (the strong magnet had hidden that bent line).
 - Out of bounds, laps, the ghost and the run data: `SkateRun`, `docs/skate-runs.md`. Server: `tools/run_server/`.
+
+## Contact magnet + rail entry lanes (T 2026-12-14)
+T (2026-12-14): "The magnet needs to be like 0.01 meters and very weak not pull you from across the track and throw you into a wall, improve track".
+- The grind reach is CONTACT: the deck's reach across the line + 0.01 m (`GRIND_SNAP`), never x the world scale. The air nudge is the same reach at 2 / s. A catch from above stays 1.6 m.
+- THE CIRCUIT: rails are hit BY DESIGN: a painted ENTRY LANE before each rail; a pop in it = a set line onto the rail (`SkateCircuit.RAIL_ENTRY`, `SkateBoard.in_lane`). Knobs: zone 16 .. 2 m before the rail, half width 1.6 m, landing 5 m into the rail, apex 1.2 m over it.

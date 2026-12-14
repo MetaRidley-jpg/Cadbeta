@@ -140,6 +140,12 @@ const RAILS := [["PLAZA RAIL L", "THE PLAZA", 6.0, 74.0, -14.0], ["PLAZA RAIL R"
 		["CLIMB RAIL", "THE CLIMB", 4.0, 170.0, 5.5], ["TRENCH RAIL", "THE TRENCH", 80.0, 170.0, -5.5],
 		["DOME RAIL", "THE SADDLE", 100.0, 255.0, 5.5]]   # name, mark, from, to, side (DOME RAIL: over the top, on the RIGHT:
 																# the hoop line (last hoop +3) flows onto it; on the left a 50 m/s rider could not cross over)
+## RAIL ENTRIES (T 2026-12-14: "The magnet needs to be like 0.01 meters and very weak not pull you from across the
+## track and throw you into a wall, improve track"): the grind magnet is deck CONTACT only, so a rail is hit BY
+## DESIGN: a painted ENTRY LANE in front of each rail start; a pop in the lane rides one set arc ONTO the rail
+## (a ramp-like scripted line, landing ON the rail = it locks). Outside the lane a pop is a free ollie.
+## zone from (m before the rail start), to (m before), lane half width (m), landing (m into the rail), apex (m)
+const RAIL_ENTRY := [16.0, 2.0, 1.6, 5.0, 1.2]
 const TRENCH_WALL := ["THE TRENCH", 75.0, 175.0]  # mark, from, to (m): the pipe walls (on the flat floor)
 const WALL_APRON := 9.5                 # behind a pipe wall the land is AT ITS TOP (WALL_TOP up, this wide: the
 const WALL_TOP := 6.98                  # wall + its 2 m deck): a wall air that goes long lands on land, not in a gap
@@ -470,6 +476,19 @@ func _build_circuit(with_bg: bool) -> Dictionary:
 		for i in range(at(rr[1], rr[2]), at(rr[1], rr[3]) + 1, 3):
 			rp.append(pos(i) + dir(i).cross(Vector3.UP) * rr[4] + Vector3.UP * RAIL_H)
 		SkatePark._rail(self, layout, rr[0], rp, steel)
+		# its ENTRY LANE: a pop in it rides a set line onto the rail (the magnet is contact only)
+		var ea := at(rr[1], rr[2] - RAIL_ENTRY[0])
+		var eb := at(rr[1], rr[2] - RAIL_ENTRY[1])
+		var qa: Vector3 = pos(ea) + dir(ea).cross(Vector3.UP) * rr[4]
+		var qb: Vector3 = pos(eb) + dir(eb).cross(Vector3.UP) * rr[4]
+		var el := at(rr[1], rr[2] + RAIL_ENTRY[3])
+		var ew := Vector3(RAIL_ENTRY[2], 0, RAIL_ENTRY[2])
+		layout.launchers.append({"aabb": AABB(qa.min(qb) - ew - Vector3.UP * 0.5, (qb - qa).abs() + ew * 2.0 + Vector3.UP * 5.0),
+				"lane": [qa, qb, RAIL_ENTRY[2]], "rail_entry": rr[0], "dir": dir(eb), "vy": 0.0, "h_min": 0.0, "h_max": 0.0,
+				"line": {"pop": [pos(el) + dir(el).cross(Vector3.UP) * rr[4] + Vector3.UP * RAIL_H, RAIL_ENTRY[4]],
+						"dir": dir(el), "centre": qb, "side_max": 0.0, "keep_speed": true}})   # a quick hop at YOUR speed (a set float braked 42 m/s to 14)
+		if with_bg:
+			_pad_strip(ea, eb, rr[4], RAIL_ENTRY[2] * 2.0, Color(0.98, 0.84, 0.3), Color(0.12, 0.1, 0.16))
 	# P6 THE LEDGE: a pop near the lip = one set arc over the drop (the board's LAUNCH zone)
 	var li := at("THE LEDGE")
 	var ld := dir(li)
@@ -1207,10 +1226,10 @@ static func _label(text: String, size: int) -> Label3D:
 	return l
 
 ## A speed pad's look: short tilted plates along the road (they follow its slope and bends).
-func _pad_strip(i0: int, i1: int, side: float) -> void:
+func _pad_strip(i0: int, i1: int, side: float, w := PAD_W, c0 := Color(1, 0.2, 0.7), c1 := Color(1, 0.85, 0.2)) -> void:
 	var img := Image.create(1, 4, false, Image.FORMAT_RGB8)
 	for y in 4:
-		img.set_pixel(0, y, Color(1, 0.2, 0.7) if y < 2 else Color(1, 0.85, 0.2))
+		img.set_pixel(0, y, c0 if y < 2 else c1)
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = ImageTexture.create_from_image(img)
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
@@ -1224,7 +1243,7 @@ func _pad_strip(i0: int, i1: int, side: float) -> void:
 		var b: Vector3 = pos(j) + dir(j).cross(Vector3.UP) * side
 		var plate := MeshInstance3D.new()
 		var bm := BoxMesh.new()
-		bm.size = Vector3(PAD_W, 0.02, a.distance_to(b) + 0.05)
+		bm.size = Vector3(w, 0.02, a.distance_to(b) + 0.05)
 		plate.mesh = bm
 		plate.material_override = m
 		add_child(plate)

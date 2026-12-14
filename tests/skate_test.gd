@@ -303,6 +303,12 @@ func _ready() -> void:
 			"input": func(t, b): return _set_pop_in(t, b, "THE LEDGE", 0.0, 20.0, 32.0)},
 		{"name": "rail_wide", "at": Vector3(SkatePark.RAIL_X + 2.2, 0.35, 15), "dir": Vector3.FORWARD, "speed": 0.0, "late_row": true,
 			"input": func(t, b): return _rail_run(t, b, 2.0, false, 0.0, false)},
+		# T 2026-12-14: "The magnet needs to be like 0.01 meters and very weak": 0.5 m beside = past the deck = no grind, no yank
+		{"name": "rail_near", "at": Vector3(SkatePark.RAIL_X + 0.5, 0.35, 15), "dir": Vector3.FORWARD, "speed": 0.0, "late_row": true,
+			"input": func(t, b): return _rail_run(t, b, 2.0, false, 0.0, false)},
+		# ... and on the circuit a pop in the road's MIDDLE beside the DOME RAIL entry lane is a free ollie
+		{"name": "circ_entry_mid", "share": "circ_crest", "circuit": ["THE SADDLE", 40.0, "THE DOME", 80.0], "speed": 26.0, "auto": true, "late_row": true,
+			"input": func(t, b): return _circ_in(t, b, "drail_mid")},
 	]
 	var park_n := specs.filter(func(x): return not x.get("origin", false) and not x.get("late_row", false)).size()   # a "late_row" lane sits past the grid: it never moves the others (a new row moved every lane and broke the big pipe)
 	var gi := 0
@@ -387,6 +393,8 @@ func _ready() -> void:
 						lw[lk] = [ln.line[lk][0] + lane.position, ln.line[lk][1]]
 				lw.centre = ln.line.centre + lane.position
 				lnw.line = lw
+			if ln.has("lane"):                        # a RAIL ENTRY lane: world points too
+				lnw.lane = [ln.lane[0] + lane.position, ln.lane[1] + lane.position, ln.lane[2]]
 			b.launchers.append(lnw)
 		if sp.get("wall", false):
 			var ws := SkatePark.wall_spot(SkatePark.BIG_HP - Vector3(SkatePark.BIG_HP_FLAT * 0.5, 0, 0), Vector3.LEFT, SkatePark.BIG_HP_R, SkatePark.BIG_HP_DROP_DEG)
@@ -634,10 +642,10 @@ func _circ_in(_t: float, b: SkateBoard, mode: String) -> Vector3:
 	var lp0 := b.global_position - org
 	var side := 0.0
 	var jump := 0.0
-	if mode == "drail":                          # DOME RAIL: line up under it, ollie onto it once before its start
+	if mode == "drail" or mode == "drail_mid":   # DOME RAIL: line up in its ENTRY LANE, ollie once before its start
 		var si := SkateCircuit.at(SkateCircuit.RAILS[4][1], SkateCircuit.RAILS[4][2])
 		var s_al := (lp0 - SkateCircuit.pos(si)).dot(SkateCircuit.dir(si))
-		side = SkateCircuit.RAILS[4][4] if s_al > -45.0 and s_al < 150.0 else 0.0
+		side = SkateCircuit.RAILS[4][4] if s_al > -45.0 and s_al < 150.0 and mode == "drail" else 0.0
 		jump = 1.0 if b.grounded and s_al > -9.0 and s_al < -3.0 and not b.get_meta("popped", false) else 0.0
 		if jump > 0.0:
 			b.set_meta("popped", true)
@@ -915,6 +923,11 @@ func _checks_pass3() -> void:
 	var rwc := _case("rail_wide")
 	print("rail_wide: pops %d grinds %d" % [rwc.pops.size(), rwc.grinds.size()])
 	check(rwc.pops.size() >= 1 and rwc.grinds.is_empty(), "LESS RAIL MAGNET: an ollie 2.2 m beside a rail does not get pulled onto it (T 2026-12-14)")
+	var rnc := _case("rail_near")
+	var rn_dx: float = rnc.b.global_position.x - rnc.lane.x - (SkatePark.RAIL_X + 0.5)
+	print("rail_near: pops %d grinds %d | sideways drift %.3f m" % [rnc.pops.size(), rnc.grinds.size(), rn_dx])
+	check(rnc.pops.size() >= 1 and rnc.grinds.is_empty() and absf(rn_dx) < 0.1, "CONTACT MAGNET: an ollie 0.5 m beside a rail (past the deck) is not grabbed or pulled sideways (T: 0.01 m)")
+	check(SkateBoard.GRIND_SNAP <= 0.011 and SkateBoard.GRIND_ASSIST_R <= 0.011 and SkateBoard.GRIND_ASSIST_K <= 2.0, "CONTACT MAGNET: the grind reach is the deck + 0.01 m, the air nudge is weak, neither scales with the world")
 	c = _case("rail_pop")
 	print("rail_pop: pops %s grinds %s" % [str(c.pops), str(c.grinds.map(func(x): return snappedf(x.dist, 0.1)))])
 	check(c.grinds.size() >= 1 and c.pops.any(func(x): return absf(x.t - c.grinds[0].t_end) < 0.02), "an ollie mid-grind pops off the line")
@@ -1812,7 +1825,21 @@ func _checks_circuit() -> void:
 	var d_grind: Array = cdrl.grinds.filter(func(g): return g.name == "DOME RAIL")
 	var d_dist: float = d_grind.reduce(func(acc, g): return acc + g.dist, 0.0)
 	print("circ_dome_rail: grinds %s | bails %d | off road %.1f at %s | peak %.1f | lands %s" % [str(cdrl.grinds.map(func(g): return [g.name, snappedf(g.dist, 0.1), g.bailed])), cdrl.bails, cdrl.get("circ_off", 0.0), str(cdrl.get("circ_off_at", Vector3.ZERO)), cdrl.peak - cdrl.lane.y, str(cdrl.lands.map(func(x): return [x.pos.snapped(Vector3.ONE * 0.1), x.clean]))])
-	check(d_dist > 100.0 and cdrl.peak - cdrl.lane.y > SkateCircuit.DOME_Y + SkateTrack.RAIL_H - 1.0 and cdrl.bails == 0 and cdrl.get("circ_off", 0.0) < SkateTrack.ROAD_W * 0.5, "CIRCUIT DOME RAIL: an ollie onto it, a 100 m+ grind OVER the dome's top, back on the road")
+	check(d_dist > 100.0 and cdrl.peak - cdrl.lane.y > SkateCircuit.DOME_Y + SkateTrack.RAIL_H - 1.0 and cdrl.bails == 0 and cdrl.get("circ_off", 0.0) < SkateTrack.ROAD_W * 0.5, "CIRCUIT DOME RAIL: an ollie in its ENTRY LANE rides a set line onto it, a 100 m+ grind OVER the dome's top, back on the road")
+	var cem := _case("circ_entry_mid")
+	print("circ_entry_mid: grinds %s | bails %d | off road %.1f | pops %d" % [str(cem.grinds.map(func(g): return g.name)), cem.bails, cem.get("circ_off", 0.0), cem.pops.size()])
+	check(cem.pops.size() >= 1 and cem.grinds.is_empty() and cem.bails == 0 and cem.get("circ_off", 0.0) < SkateTrack.ROAD_W * 0.5, "RAIL ENTRY LANE: a pop in the road's middle beside it is a free ollie (no line onto a rail 5.5 m away)")
+	var ent_ok := true
+	for rr in SkateCircuit.RAILS:
+		var e_a := SkateCircuit.at(rr[1], rr[2] - SkateCircuit.RAIL_ENTRY[0])
+		var e_b := SkateCircuit.at(rr[1], rr[2] - SkateCircuit.RAIL_ENTRY[1])
+		var e_lane := {"lane": [SkateCircuit.pos(e_a) + SkateCircuit.dir(e_a).cross(Vector3.UP) * rr[4], SkateCircuit.pos(e_b) + SkateCircuit.dir(e_b).cross(Vector3.UP) * rr[4], SkateCircuit.RAIL_ENTRY[2]]}
+		var e_mid := (e_a + e_b) / 2
+		var e_on: Vector3 = SkateCircuit.pos(e_mid) + SkateCircuit.dir(e_mid).cross(Vector3.UP) * rr[4]
+		var e_off: Vector3 = SkateCircuit.pos(e_mid) + SkateCircuit.dir(e_mid).cross(Vector3.UP) * (rr[4] - signf(rr[4]) * 3.0)
+		if not SkateBoard.in_lane(e_lane, e_on) or SkateBoard.in_lane(e_lane, e_off):
+			ent_ok = false
+	check(ent_ok, "RAIL ENTRY LANES: every circuit rail's lane holds its own line and NOT a point 3 m toward the road's middle")
 	var csw := _case("circ_trench_wall")
 	var sw_route: PackedVector3Array = csw.b.get_meta("route")
 	var sw_air: Array = csw.takeoffs.filter(func(x): return SkateTrack.off_line(x.pos, sw_route) > SkateTrack.ROAD_W * 0.5 - 1.0)   # an air off a wall (its foot is the road edge)
