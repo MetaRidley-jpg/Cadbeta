@@ -37,7 +37,8 @@ const KINK_X := 75.0
 const LEDGE_X := 90.0
 const CURVE_C := Vector3(110, 0, -60)           # curved rail: a half circle round this point
 const CURVE_R := 14.0
-const HIGH_RAIL_Z := -56.0                      # kicker (x 60, z -50) up onto a 1.6 m rail
+const HIGH_KICK_Z := -60.0                      # kicker (x 60, foot here) up onto a 1.6 m rail. Was -50 / -56: the FLAT
+const HIGH_RAIL_Z := -66.0                      # RAIL's 20 m/s exit air flew 13 m, into the HIGH RAIL's entry lane (caught onto it)
 const MEGA_X := -100.0
 const MEGA_H := 12.0                            # the drop-in tower
 const MEGA_KICK_Z := 20.0                       # foot of the mega kicker (rises to -Z): 20 m run-out
@@ -172,7 +173,7 @@ static func _build_1x(parent: Node3D) -> Dictionary:
 		var a := PI * i / 24.0                   # a half circle, open to +Z: enter at x 96, leave at x 124
 		arc.append(CURVE_C + Vector3(-CURVE_R * cos(a), 0.7, -CURVE_R * sin(a)))
 	_rail(parent, layout, "CURVE RAIL", arc, steel)
-	_ramp(parent, _kicker(2.4, 0.8), 3.0, Vector3(RAIL_X, 0, -50), Vector3.FORWARD, orange)
+	_ramp(parent, _kicker(2.4, 0.8), 3.0, Vector3(RAIL_X, 0, HIGH_KICK_Z), Vector3.FORWARD, orange)
 	_rail(parent, layout, "HIGH RAIL", [Vector3(RAIL_X, 1.6, HIGH_RAIL_Z), Vector3(RAIL_X, 1.6, HIGH_RAIL_Z - 24)], steel)
 	_pad(parent, layout, Vector3(KINK_X, 0, 18), Vector3(4, 0, 6), Vector3.FORWARD, 16.0)
 	_spring(parent, layout, steel)

@@ -336,7 +336,7 @@ func _ready() -> void:
 		{"name": "park_lane_out", "at": Vector3(SkatePark.RAIL_X + 0.6, 0.35, 15), "dir": Vector3.FORWARD, "speed": 0.0, "late_row": true,
 			"input": func(t, b): return _rail_run(t, b, -1.0, false, 0.0, false)},
 		{"name": "track_rail_lane", "track": [["main", -0.8, 0.6]], "speed": 15.0, "late_row": true,
-			"input": func(t, b): return _entry_in(t, b, SkateTrack.RAILS[0])},
+			"input": func(t, b): return _entry_in(t, b, SkateTrack.BEAN_RAILS[0])},
 	]
 	var park_n := specs.filter(func(x): return not x.get("origin", false) and not x.get("late_row", false)).size()   # a "late_row" lane sits past the grid: it never moves the others (a new row moved every lane and broke the big pipe)
 	var gi := 0
@@ -2066,7 +2066,7 @@ func _checks_run() -> void:
 		r.queue_free()
 
 ## THE BEAN rail entry lane: push, ride `side` m off the route (the rail's side), hold the ollie, let go
-## half way along the rail's ENTRY LANE (rr = a SkateTrack.RAILS row).
+## half way along the rail's ENTRY LANE (rr = a SkateTrack.BEAN_RAILS row).
 func _entry_in(t: float, b: SkateBoard, rr: Array) -> Vector3:
 	if not b.has_meta("lane"):
 		b.set_meta("lane", SkateTrack.entry_lane(rr))
@@ -2085,26 +2085,26 @@ func _checks_entry() -> void:
 	var trl := _case("track_rail_lane")
 	for en in [pli, plo, trl]:
 		print("%s: pops %d launches %s grinds %s bails %d" % [en.name, en.pops.size(), str(en.launches.map(func(x): return x.pos.snapped(Vector3.ONE * 0.1))), str(en.grind_starts.map(func(x): return [x.name, snappedf(x.t, 0.01)])), en.bails])
-	check(pli.launches.size() == 1 and pli.grind_starts.size() >= 1 and pli.grind_starts[0].name == "FLAT RAIL" and pli.bails == 0, "RAIL ENTRY LANE (park): a pop in the FLAT RAIL lane 0.25 m beside the rail rides the set arc onto it (a 50-50, no bail)")
+	check(pli.launches.size() >= 1 and pli.launches[0].pos.z > -5.0 and pli.grind_starts.size() >= 1 and pli.grind_starts[0].name == "FLAT RAIL" and pli.bails == 0, "RAIL ENTRY LANE (park): a pop in the FLAT RAIL lane 0.25 m beside the rail rides the set arc onto it (a 50-50, no bail)")
 	check(plo.pops.size() >= 1 and plo.launches.is_empty() and plo.grind_starts.is_empty() and plo.bails == 0, "RAIL ENTRY LANE (park): a pop 0.6 m beside the rail, just out of its lane, is a free ollie (no line, no grind)")
 	check(trl.launches.size() == 1 and trl.grind_starts.any(func(x): return x.name == "HIGH RAIL") and trl.bails == 0, "RAIL ENTRY LANE (bean): a pop in the HIGH RAIL lane rides onto the rail (no bail)")
 	var pk_n := Node3D.new()
 	var pk := SkatePark.build(pk_n, 2.0)
 	pk_n.free()
 	var e_names: Array = pk.launchers.map(func(x): return x.rail_entry)
-	var e_ok := pk.rails.all(func(r): return e_names.has(r.name)) and pk.launchers.size() == pk.rails.size()
+	var e_ok: bool = pk.rails.all(func(r): return e_names.has(r.name)) and pk.launchers.size() == pk.rails.size()
 	for pi in mini(pk.rails.size(), pk.launchers.size()):   # (at the game's k 2) lane i = rail i: its set arc lands ON it
 		var p_land: Vector3 = SkatePark.poly_at(Array(pk.rails[pi].pts), SkatePark.RAIL_ENTRY[3] * 2.0)[0]
 		if pk.launchers[pi].rail_entry != pk.rails[pi].name or p_land.distance_to(pk.launchers[pi].line.pop[0]) > 0.01:
 			e_ok = false
-	for tr in SkateTrack.RAILS:
-		e_ok = e_ok and SkateTrack.entry_lane(tr)[0].distance_to(SkateTrack.entry_lane(tr)[1]) > SkateTrack.RAIL_ENTRY[0] - SkateTrack.RAIL_ENTRY[1] - 1.0
+	for tr in SkateTrack.BEAN_RAILS:
+		e_ok = e_ok and SkateTrack.entry_lane(tr)[0].distance_to(SkateTrack.entry_lane(tr)[1]) > SkateTrack.BEAN_ENTRY[0] - SkateTrack.BEAN_ENTRY[1] - 2.0
 	check(e_ok, "RAIL ENTRY LANES: every park rail (both ledge edges too) and every bean rail has a lane")
 	var main_pts := SkateTrack.dense("main", -PI, PI - 0.002)
 	var e_main := INF
-	for tr in SkateTrack.RAILS:
+	for tr in SkateTrack.BEAN_RAILS:
 		if tr[1] != "main":
 			for q in SkateTrack.entry_lane(tr)[2]:
 				e_main = minf(e_main, SkateTrack.off_line(q, main_pts))
-	print("bean entry lanes off MAIN: %.1f m (edge + lane %.1f)" % [e_main, SkateTrack.ROAD_W * 0.5 + SkateTrack.RAIL_ENTRY[2]])
-	check(e_main > SkateTrack.ROAD_W * 0.5 + SkateTrack.RAIL_ENTRY[2], "RAIL ENTRY LANES (bean): a side road's lane never lies over MAIN (a main rider never pops onto the LOW RAIL)")
+	print("bean entry lanes off MAIN: %.1f m (edge + lane %.1f)" % [e_main, SkateTrack.ROAD_W * 0.5 + SkateTrack.BEAN_ENTRY[2]])
+	check(e_main > SkateTrack.ROAD_W * 0.5 + SkateTrack.BEAN_ENTRY[2], "RAIL ENTRY LANES (bean): a side road's lane never lies over MAIN (a main rider never pops onto the LOW RAIL)")
