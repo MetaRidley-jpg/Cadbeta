@@ -264,6 +264,9 @@ const GROUND_MAX_DEG := 40.0    # grounded: a face more than this off the curren
 const COYOTE := 0.12            # late ollie window after rolling off a lip (s)
 const BUFFER := 0.12            # early release window before a landing (s)
 const AIR_CARVE := 0.7          # air: the turn input bends the line this much (rad/s)
+var road_follow := true         # AIR ROAD FOLLOW (2026-12-14): a FREE air on a track bends with the road (fwd_hint)
+const AIR_FOLLOW_RATE := 1.3    # rad/s: = the drift turn rate (1.0 left a drift-turn ollie 6.8 m off the line; 1.3: 1.9 m)
+const AIR_FOLLOW_MAX := 0.8     # rad (46 deg): a line further off the road than this is the player's own: left alone
 var air_carve := false          # false (DEFAULT since T 2026-12-14) = the line is SET in every air (Riders rule): a spin
                                 # never bends the line, so a pop lined up with a rail lands on it without a strong magnet. T's phone (2026-12-10):
                                 # "the tricks always shoots me to left into the wall there": a held spin bent the line
@@ -312,6 +315,8 @@ const GRIND_DASH_COST := 20.0   # GRIND DASH: BOOST on a rail pushes along the r
 const DRIFT_BRAKE_IN := 0.45    # brake past this ...
 const DRIFT_IN := 0.5           # ... + turn past this, on the ground, at speed = DRIFT
 const DRIFT_HOLD := 0.25        # the drift holds while the brake stays past this (let go = release)
+const DRIFT_BTN_IN := 0.3       # DRIFT BUTTON: the stick past this picks the drift side (the button = the intent)
+const BRAKE_DRIFT := true       # the old brake + turn drift still works (false = the button only)
 const DRIFT_MIN := 7.0          # m/s (x sk): slower = a brake / DASH, not a drift
 const DRIFT_NY := 0.9           # floor only (not up a ramp or a wall)
 const DRIFT_RATE := 1.3         # drift turn (rad/s) ...
@@ -344,6 +349,7 @@ var scrub_lost := 0.0           # speed lost to the scrub, summed (m/s; tests)
 var in_jump := false            # held = charge, release = ollie
 var wk := 1.0                   # pass 6: the park's world scale (SkatePark.build k); speeds x sk
 var sk := 1.0                   # sqrt(wk). Set both with set_world_scale().
+var in_drift := false           # DRIFT BUTTON held (T 2026-12-14): + a turn at speed = drift; let go = DRIFT BOOST
 var in_boost := false           # press = spend FLOW on a dash (pass 4)
 var flow := 0.0                 # 0 .. FLOW_MAX: tricks fill it, it raises the cruise (speed_k) for good; a bail halves it; never spent
 var air_popped := false         # this air came from a pop (an ollie / lip pop): only then do rails pull (T 2026-12-14)
@@ -639,7 +645,9 @@ func _ground(dt: float) -> void:
 	if vn < LIP_KEEP * sk:                             # part (rounding a lip: the sphere's contact
 		v -= n * (vn + STICK)                     # normal tilts flat) is kept = the launch
 	var spd := v.length()
-	if not drifting and in_push <= -DRIFT_BRAKE_IN and absf(in_turn) >= DRIFT_IN and spd >= DRIFT_MIN * sk \
+	var want_drift := (in_drift and absf(in_turn) >= DRIFT_BTN_IN) \
+			or (BRAKE_DRIFT and in_push <= -DRIFT_BRAKE_IN and absf(in_turn) >= DRIFT_IN)
+	if not drifting and want_drift and spd >= DRIFT_MIN * sk \
 			and n.y > DRIFT_NY and not fakie and bail_t <= 0.0:
 		drifting = true
 		drift_dir = signf(in_turn)
@@ -754,8 +762,9 @@ func _ground(dt: float) -> void:
 ## charge. The brake let go = the end (a charged drift = the DRIFT BOOST).
 func _drift(v: Vector3, dt: float) -> Vector3:
 	var spd := v.length()
-	if in_push > -DRIFT_HOLD or spd < DRIFT_MIN * sk * 0.6 or n.y < DRIFT_NY:
-		var dkick := _drift_end(spd, in_push > -DRIFT_HOLD)
+	var held := in_drift or (BRAKE_DRIFT and in_push <= -DRIFT_HOLD)
+	if not held or spd < DRIFT_MIN * sk * 0.6 or n.y < DRIFT_NY:
+		var dkick := _drift_end(spd, not held)
 		if dkick > 0.0 and spd > 0.05:
 			v = v.normalized() * (spd + dkick)      # the DRIFT BOOST burst
 		board = _facing(v.normalized() if spd > 0.05 else -board.z, n)
@@ -1120,6 +1129,24 @@ static func ac_spin_err(nose: Vector3, vh: Vector3) -> float:
 		e -= signf(e) * PI                        # the tail is nearer: land fakie
 	return e
 
+## AIR ROAD FOLLOW: turn the free air's line (and the deck with it, so the spin count holds) toward the
+## course way, at most AIR_FOLLOW_RATE. T's phone: a drift-turn ollie flew straight, off the bend, into a wall.
+func _road_follow(dt: float) -> void:
+	var h := Vector3(velocity.x, 0.0, velocity.z)
+	if h.length() < 1.0:
+		return
+	var f: Vector3 = fwd_hint.call(global_position)
+	f.y = 0.0
+	if f.length() < 0.1:
+		return
+	var ang := h.signed_angle_to(f, Vector3.UP)
+	if absf(ang) > AIR_FOLLOW_MAX:
+		return
+	var c := clampf(ang, -AIR_FOLLOW_RATE * dt, AIR_FOLLOW_RATE * dt)
+	h = h.rotated(Vector3.UP, c)
+	velocity = Vector3(h.x, velocity.y, h.z)
+	board = board.rotated(Vector3.UP, c).orthonormalized()
+
 func _air(dt: float) -> void:
 	air_time += dt
 	if _side_left > 0.0:                          # a rail SIDE EXIT: drift sideways only as far as the room
@@ -1194,6 +1221,8 @@ func _air(dt: float) -> void:
 			var h := Vector3(velocity.x, 0.0, velocity.z).rotated(Vector3.UP, c)   # against the landing
 			velocity = Vector3(h.x, velocity.y, h.z)
 			board = board.rotated(Vector3.UP, c).orthonormalized()
+	if road_follow and fwd_hint.is_valid() and not vert_air and not set_arc and not on_line and not rail_hop and _side_left <= 0.0:
+		_road_follow(dt)                          # AIR ROAD FOLLOW: the free line bends with the road
 	if autocorrect and st == 0.0 and (spin_wind == 0.0 or land_soon) and flip_in == 0.0 and not vert_air and board.y.y > 0.3 and absf(air_spin) > 0.05:   # a TRICK air only
 		_ac_spin(dt)                              # SOFT AUTOCORRECT: the spin
 	var f_whole := roundf(air_flip / TAU) * TAU

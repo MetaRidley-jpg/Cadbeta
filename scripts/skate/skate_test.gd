@@ -6,7 +6,7 @@ extends Control
 ## Keys: W / UP push (on a slope = pump), S / DOWN brake, A D / LEFT RIGHT carve + air spin,
 ## SPACE hold = crouch, release = ollie, S in the air = FAST FALL, R = reset, 1-6 = SPOTS (start, rails, mega ramp, big pipe,
 ## spine, gap). Grinding: A D = BALANCE. SHIFT / E = BOOST (spends FLOW, pass 4).
-## Phone: left thumb stick, right OLLIE, BOOST above it, top right RESET / SPOT.
+## Phone: left thumb stick, right OLLIE, BOOST above it, DRIFT left of it, top right RESET / SPOT.
 ## Debug: --skdemo[=rails|riders|flip|deck|drift|mega|bigpipe|...] (scripted runs for recordings), --skspot=N, --skflow=N,
 ## --skat=x,z  --skyaw=DEG (start spot). --skscale=K (park scale, default SkatePark.DEFAULT_K; pass 6).
 
@@ -91,6 +91,7 @@ var _cam_drift := 0.0                            # -1 .. 1: the drift's side, sm
 var _cam_roll := 0.0
 var _demo_kind := ""
 var _demo_boost := false
+var _demo_drift := false           # demos: the DRIFT BUTTON
 var _no_ac := false                              # --skac=0: SOFT TRICK AUTOCORRECT off (A/B)
 var _manual := false                             # --skmanual: no AUTO-ACCELERATE (W pushes again)
 var layout: Dictionary
@@ -373,7 +374,7 @@ func _build_hud() -> void:
 	add_child(_touch)
 	if not touch_on:
 		var help := Label.new()
-		help.text = ("W PUSH" if _manual else "AUTO  W PUMP") + "  S BRAKE/DASH  S+A/D DRIFT  A D TURN  AIR: W S FLIP\nSPACE OLLIE  SHIFT BOOST  R RESET  T %s" % ("PARK" if _circuit else ("CIRCUIT" if _track else "TRACK"))   # 2 lines: 1 line ran off both edges
+		help.text = ("W PUSH" if _manual else "AUTO  W PUMP") + "  S BRAKE/DASH  Q+A/D DRIFT  A D TURN  AIR: W S FLIP\nSPACE OLLIE  SHIFT BOOST  R RESET  T %s" % ("PARK" if _circuit else ("CIRCUIT" if _track else "TRACK"))   # 2 lines: 1 line ran off both edges
 		help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		help.add_theme_font_override("font", DfPix.font())
 		help.add_theme_font_size_override("font_size", DfPix.size(54))
@@ -550,11 +551,15 @@ func _input_to_board(dt: float) -> void:
 		turn += 1.0
 	var jump := Input.is_key_pressed(KEY_SPACE)
 	var boost := Input.is_key_pressed(KEY_SHIFT) or Input.is_key_pressed(KEY_E)
+	var drift := Input.is_key_pressed(KEY_Q) or Input.is_key_pressed(KEY_CTRL)   # DRIFT BUTTON (T 2026-12-14)
 	if _touch and _touch.visible:
 		push = clampf(push + _touch.stick.y, -1.0, 1.0)
 		turn = clampf(turn + _touch.stick.x, -1.0, 1.0)
 		jump = jump or _touch.jump
 		boost = boost or _touch.boost
+		drift = drift or _touch.drift
+		_touch.drifting = board.drifting
+		_touch.drift_tier = board.drift_tier
 		_touch.charge = board.charge
 		_touch.boost_ready = board.boost_gauge >= (SkateBoard.GRIND_DASH_COST if board.grinding else SkateBoard.BOOST_COST)
 		if _touch.reset_hit:
@@ -573,7 +578,10 @@ func _input_to_board(dt: float) -> void:
 			boost = _demo_boost
 		if _demo_kind == "riders":
 			boost = (_demo_t > 0.3 and _demo_t < 0.4) or (_demo_t > 1.2 and _demo_t < 1.3) or (board.grinding and board.grind_time > 0.1 and board.grind_time < 0.15)
+	if _demo:
+		drift = _demo_drift
 	board.in_push = push
+	board.in_drift = drift
 	board.in_boost = boost
 	board.in_turn = turn
 	board.in_jump = jump
@@ -593,6 +601,7 @@ static func balance_input(b: SkateBoard) -> float:
 ## =bigpipe: drop in on the big half pipe and pump. =dash: brake-charge, DASH, kicker (pass 6).
 func _demo_inputs(dt: float) -> Vector3:
 	_demo_t += dt
+	_demo_drift = false
 	var t := _demo_t
 	if _demo_kind == "wall":
 		return Vector3.ZERO                       # hands off: AUTO pushes into the wall
@@ -635,7 +644,8 @@ func _demo_inputs(dt: float) -> Vector3:
 			return Vector3(0, 1.0 if board.set_arc and board.air_time > 0.15 and absf(board.air_spin) < TAU - 0.1 and board.velocity.y > -6.0 * sk else 0.0, 0)   # spin on LAUNCH airs only: a free air spin bends the line (off the high road)
 		var cdr := SkateCircuit.drift_input(board, clp, cturn)   # DRIFT-MATCHED TURNS: every turn in a drift
 		if not is_nan(cdr.x):
-			return Vector3(cdr.x, cdr.y, 0.0)
+			_demo_drift = cdr.x <= -0.5                   # the demo drifts on the DRIFT BUTTON (not the brake)
+			return Vector3(0.0 if _demo_drift else cdr.x, cdr.y, 0.0)
 		var lips: Array = layout.kickers.map(func(k): return {"lip": k.lip, "dir": k.dir, "l": SkateTrack.KICK_L})
 		var lgi := SkateCircuit.at("THE LEDGE")
 		lips.append({"lip": SkateCircuit.pos(lgi), "dir": SkateCircuit.dir(lgi), "l": 2.0})
@@ -1151,6 +1161,9 @@ class SkateTouch extends Control:
 	var stick := Vector2.ZERO               # x = turn, y = push (+ = push)
 	var jump := false
 	var boost := false
+	var drift := false                      # DRIFT BUTTON held
+	var drifting := false                   # the board's state (the ring lights)
+	var drift_tier := 0
 	var boost_ready := false
 	var charge := 0.0
 	var reset_hit := false
@@ -1160,6 +1173,7 @@ class SkateTouch extends Control:
 	var _stick_p := Vector2.ZERO
 	var _jump_id := -1
 	var _boost_id := -1
+	var _drift_id := -1
 	const R := 130.0
 
 	func _ready() -> void:
@@ -1179,6 +1193,9 @@ class SkateTouch extends Control:
 					_stick_id = e.index
 					_stick_o = p
 					_stick_p = p
+				elif p.x >= size.x * 0.5 and p.distance_to(_drift_c()) < 95.0 and _drift_id < 0:
+					_drift_id = e.index
+					drift = true
 				elif p.x >= size.x * 0.5 and p.distance_to(_boost_c()) < 90.0 and _boost_id < 0:
 					_boost_id = e.index
 					boost = true
@@ -1195,6 +1212,9 @@ class SkateTouch extends Control:
 				if e.index == _boost_id:
 					_boost_id = -1
 					boost = false
+				if e.index == _drift_id:
+					_drift_id = -1
+					drift = false
 			queue_redraw()
 		elif e is InputEventScreenDrag and e.index == _stick_id:
 			_stick_p = e.position
@@ -1206,6 +1226,10 @@ class SkateTouch extends Control:
 
 	func _boost_c() -> Vector2:
 		return Vector2(size.x * 0.84, size.y * 0.72 - 230.0)
+
+	## DRIFT sits left of OLLIE on the bottom row: the right thumb rocks DRIFT -> OLLIE.
+	func _drift_c() -> Vector2:
+		return Vector2(size.x * 0.84 - 250.0, size.y * 0.72 + 40.0)
 
 	func _process(_dt: float) -> void:
 		queue_redraw()
@@ -1230,6 +1254,13 @@ class SkateTouch extends Control:
 		draw_arc(bo, 75, 0, TAU, 20, bcol, 12.0)
 		var bw := f.get_string_size("BOOST", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		draw_string(f, bo + Vector2(-bw * 0.5, fs * 0.35), "BOOST", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, bcol)
+		var dc := _drift_c()
+		var dcol := Color(1, 1, 1, 0.55 if drift else 0.3)
+		if drifting:
+			dcol = [Color(1, 0.6, 0.2, 0.9), Color(0.3, 0.95, 1, 0.95), Color(1, 0.35, 0.9, 0.95)][clampi(drift_tier, 0, 2)]
+		draw_arc(dc, 85, 0, TAU, 20, dcol, 14.0 if drifting else 12.0)
+		var dw := f.get_string_size("DRIFT", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		draw_string(f, dc + Vector2(-dw * 0.5, fs * 0.35), "DRIFT", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, dcol)
 		draw_string(f, Vector2(size.x - 200, 90), "RESET", HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(54), Color(1, 1, 1, 0.6))
 		draw_string(f, Vector2(size.x - 200, 230), "SPOT", HORIZONTAL_ALIGNMENT_LEFT, -1, DfPix.size(54), Color(1, 1, 1, 0.6))
 

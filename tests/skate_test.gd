@@ -314,6 +314,21 @@ func _ready() -> void:
 			"input": func(t, b): return _circ_in(t, b, "drail_hopL")},
 		{"name": "circ_entry_mid", "share": "circ_kick_pop", "circuit": ["THE SADDLE", 40.0, "THE DOME", 80.0], "speed": 26.0, "auto": true, "late_row": true,
 			"input": func(t, b): return _circ_in(t, b, "drail_mid")},
+		# DRIFT BUTTON (T 2026-12-14: "I want a drift button"): held + a turn = drift, no brake; let go = the boost
+		{"name": "drift_btn", "at": Vector3(-60, 0.35, -40), "dir": Vector3.FORWARD, "speed": 12.0, "late_row": true,
+			"input": func(t, _b): return Vector3(0, 1.0, 0) if t > 0.2 and t < 1.4 else Vector3.ZERO,
+			"drift": func(t, _b): return t > 0.2 and t < 1.4},
+		{"name": "drift_btn_none", "at": Vector3(-60, 0.35, -40), "dir": Vector3.FORWARD, "speed": 12.0, "late_row": true,
+			"input": func(_t, _b): return Vector3.ZERO,
+			"drift": func(t, _b): return t > 0.2 and t < 1.4},
+		{"name": "drift_btn_push", "at": Vector3(-60, 0.35, -40), "dir": Vector3.FORWARD, "speed": 12.0, "late_row": true,
+			"input": func(t, _b): return Vector3(1.0, -1.0, 0) if t > 0.2 and t < 2.3 else Vector3.ZERO,
+			"drift": func(t, _b): return t > 0.2 and t < 2.3},
+		# AIR ROAD FOLLOW (2026-12-14): T's phone: an ollie mid drift-turn in THE BLOCKS flew straight into a wall
+		{"name": "circ_drift_ollie", "share": "circ_hairpin", "circuit": ["THE BLOCKS", -10.0, "THE KICK", 0.0], "speed": SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K), "auto": true, "late_row": true,
+			"input": func(t, b): return _circ_in(t, b, "drift_ollie")},
+		{"name": "circ_drift_ollie_off", "share": "circ_plaza_pop", "circuit": ["THE BLOCKS", -10.0, "THE KICK", 0.0], "speed": SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K), "auto": true, "late_row": true, "road_follow": false,
+			"input": func(t, b): return _circ_in(t, b, "drift_ollie")},
 	]
 	var park_n := specs.filter(func(x): return not x.get("origin", false) and not x.get("late_row", false)).size()   # a "late_row" lane sits past the grid: it never moves the others (a new row moved every lane and broke the big pipe)
 	var gi := 0
@@ -341,6 +356,7 @@ func _ready() -> void:
 		var b := SkateBoard.new()
 		b.set_world_scale(kk)
 		b.auto_accel = sp.get("auto", false)
+		b.road_follow = sp.get("road_follow", true)
 		b.autocorrect = sp.get("ac", true)
 		b.ground_lock = sp.get("lock", true)
 		if on_track:
@@ -440,6 +456,7 @@ func _ready() -> void:
 		c.sp_pops = []                            # the pop velocity change (THE SPRING: straight up even when leaning)
 		b.popped.connect(func(_late): c.sp_pops.append({"dv": b.velocity - c.get("prev_v", b.velocity), "lean": b.rail_lean, "grind": b.grinding or b._g_cd > 0.0, "t": c.t}))
 		c.boost = sp.get("boost", func(_t, _b): return false)
+		c.drift_in = sp.get("drift", func(_t, _b): return false)
 		c.grinds = []
 		c.grind_starts = []
 		b.grind_started.connect(func(kind, rname): c.grind_starts.append({"kind": kind, "name": rname, "t": c.t, "v": b.velocity}))
@@ -463,6 +480,7 @@ func _physics_process(dt: float) -> void:
 		b.in_turn = inp.y
 		b.in_jump = inp.z > 0.5
 		b.in_boost = c.boost.call(c.t, b)
+		b.in_drift = c.drift_in.call(c.t, b)
 		c.t += dt
 		c.peak = maxf(c.peak, b.global_position.y)
 		if c.t > SIM_TIME - 4.0:
@@ -665,9 +683,17 @@ func _circ_in(_t: float, b: SkateBoard, mode: String) -> Vector3:
 	if mode == "hoops":                          # the HOOP chain: thread each ring (its side of the road)
 		var hs := SkateCircuit.hoop_side(lp0)
 		side = 0.0 if is_nan(hs) else hs
-	var turn := SkateCircuit.steer_seq(b, b.get_meta("route"), org, b.get_meta("cst"), side, 10 if mode == "drift" else clampi(int(b.speed() * 0.4), 10, 24))   # (drift lanes: the 10-point aim the drift tests were tuned on)
+	var turn := SkateCircuit.steer_seq(b, b.get_meta("route"), org, b.get_meta("cst"), side, 10 if mode.begins_with("drift") else clampi(int(b.speed() * 0.4), 10, 24))   # (drift lanes: the 10-point aim the drift tests were tuned on)
 	if mode == "kickspin" and not b.grounded and b.air_time > 0.1 and b.air_time < 0.8:
 		turn = 1.0                                 # a spin held on the line: it must not move the line
+	if mode == "drift_ollie":                    # drift a turn, then OLLIE mid-drift (a free air over the bend)
+		var dro := SkateCircuit.drift_input(b, lp0, turn)
+		if b.drifting and b.drift_t > 0.35 and not b.has_meta("dro_t"):
+			b.set_meta("dro_t", _t)
+		if b.has_meta("dro_t") and _t - float(b.get_meta("dro_t")) < 0.1:
+			return Vector3(0, turn, 1.0)           # a quick press = an ollie
+		if not is_nan(dro.x) and not b.has_meta("dro_t"):
+			return Vector3(dro.x, dro.y, 0.0)
 	if mode == "drift":                          # every TURN piece in a drift (SkateCircuit.drift_input)
 		var dr := SkateCircuit.drift_input(b, lp0, turn)
 		if OS.has_environment("SKDBG") and Engine.get_physics_frames() % 6 == 0:
@@ -1250,6 +1276,20 @@ func _checks_arcs() -> void:
 	print("drift vs carve at 16 m/s, 0.8 s: drift %.0f deg, carve %.0f deg" % [absf(ang_d), absf(ang_c)])
 	check(absf(ang_d) > absf(ang_c) + 15.0 and dfc.bails == 0, "DRIFT turns tighter than a carve at speed (the carve rate drops with speed; the drift's does not)")
 	check(_case("drift_slow").drift_t1.is_empty() and _case("drift_slow").drifts.is_empty(), "DRIFT: too slow = no drift (brake + turn at 4 m/s stays a brake / DASH)")
+	var dbb := _case("drift_btn")
+	var dbn := _case("drift_btn_none")
+	var dbp := _case("drift_btn_push")
+	var dbb_v0: float = dbb.drifts[0].speed if not dbb.drifts.is_empty() else 0.0
+	print("drift button: %s (max %.1f) | no turn %s | + push held %s" % [str(dbb.drifts), dbb.vmax_all, str(dbn.drifts), str(dbp.drifts)])
+	check(dbb.drifts.size() == 1 and dbb.drifts[0].tier == 1 and dbb.bails == 0 and dbb.vmax_all > dbb_v0 + SkateBoard.DRIFT_ADD[1] * dbb.b.sk * 0.9, "DRIFT BUTTON: held + a turn, NO brake = a drift; let go = DRIFT BOOST (tier 1)")
+	check(dbn.drifts.is_empty() and dbn.drift_t1.is_empty() and dbn.bails == 0, "DRIFT BUTTON: held with the stick centred = no drift (the stick picks the side)")
+	check(dbp.drifts.size() == 1 and dbp.drifts[0].tier == 2 and dbp.bails == 0, "DRIFT BUTTON: push held through it = still a drift (the button, not the brake, holds it): MAX DRIFT BOOST")
+	var cdo := _case("circ_drift_ollie")
+	var cdf := _case("circ_drift_ollie_off")
+	var cdo_air: Array = cdo.takeoffs.filter(func(x): return x.t > float(cdo.b.get_meta("dro_t", 99.0)) - 0.05)
+	print("drift ollie: road follow ON off-road %.1f m (bails %d, airs %d, lands %s) | OFF off-road %.1f m (bails %d, walls %d)" % [cdo.get("circ_off", 0.0), cdo.bails, cdo_air.size(), str(cdo.lands.map(func(x): return x.clean)), cdf.get("circ_off", 0.0), cdf.bails, cdf.get("wall_hits", 0)])
+	check(cdo.b.has_meta("dro_t") and not cdo_air.is_empty() and cdo.bails == 0 and cdo.get("circ_off", 0.0) < SkateTrack.ROAD_W * 0.5 - 1.0, "AIR ROAD FOLLOW: an ollie mid drift-turn in THE BLOCKS bends with the road (lands on it, clear of the walls)")
+	check(cdf.get("circ_off", 0.0) > cdo.get("circ_off", 0.0), "AIR ROAD FOLLOW: without it the same ollie flies further off the line (the bug T hit)")
 
 	# --- AUTO-ACCELERATE + THE PIN ---
 	var afc := _case("auto_flat")
