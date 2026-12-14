@@ -555,6 +555,16 @@ func _physics_process(dt: float) -> void:
 		elif b.grounded and c.t > 1.0:
 			c["ground_line_max"] = maxi(c.get("ground_line_max", 0), b._line_pts.size())
 			c["ground_pts_max"] = maxi(c.get("ground_pts_max", 0), b._trail_pts.size())
+		if not c.has("rig_poses"):                     # THE RIG: the poses each case shows, the pose just before each landing
+			c["rig_poses"] = {}
+			c["rig_land"] = []
+			c["rig_nl"] = 0
+		c.rig_poses[b.rig_pose] = c.rig_poses.get(b.rig_pose, 0) + 1
+		if c.lands.size() > c.rig_nl:
+			c.rig_nl = c.lands.size()
+			if c.lands[-1].info.air > 0.5:
+				c.rig_land.append(c.get("rig_prev", "ride"))
+		c["rig_prev"] = b.rig_pose
 
 ## Local z of a board in its lane.
 ## --skjitter=SEED: nudge every start by up to JIT_M and its speed by up to JIT_M / 2 as a share (a margin audit:
@@ -954,6 +964,7 @@ func _checks() -> void:
 	_checks_run()
 
 	_checks_entry()
+	_checks_rig()
 
 	c = _case("carve")
 	var nose: Vector3 = -(c.b as SkateBoard).board.z
@@ -2182,3 +2193,97 @@ func _saddle_in(t: float, b: SkateBoard, lo: float, hi: float) -> Vector3:
 	if b.has_meta("line_al") and b.grounded and not b.has_meta("land_p"):
 		b.set_meta("land_p", lp)
 	return v
+
+## THE RIG (T 2026-12-14): the temporary universal skeleton + the trick poses (SkateRig, visual only).
+func _checks_rig() -> void:
+	var rb: SkateBoard = _case("flat_ollie").b
+	var rg: SkateRig = rb.rig
+	check(rg != null and rg.skeleton.get_bone_count() == SkateRig.BONES.size() and rg.skeleton.find_bone("hand_l") >= 0 and rg.skeleton.find_bone("foot_r") >= 0, "RIG: the rider has the skeleton (%d bones: hips .. head, both arms, both legs)" % SkateRig.BONES.size())
+	if rg == null:
+		return
+	var fmt: int = rg.mesh_inst.mesh.surface_get_format(0)
+	check((fmt & Mesh.ARRAY_FORMAT_BONES) != 0 and (fmt & Mesh.ARRAY_FORMAT_WEIGHTS) != 0 and rg.mesh_inst.skin != null and rg.mesh_inst.get_node_or_null(rg.mesh_inst.skeleton) == rg.skeleton, "RIG: the rider mesh is skinned (bones + weights) and bound to the skeleton")
+	var per := {}
+	var bad := 0
+	for bv in rg.bone_of:
+		if bv < 0 or bv >= SkateRig.BONES.size():
+			bad += 1
+		else:
+			per[SkateRig.BONES[bv][0]] = per.get(SkateRig.BONES[bv][0], 0) + 1
+	print("RIG skin: %d verts, json hits %d, per bone %s" % [rg.bone_of.size(), rg.json_hits, str(per)])
+	check(bad == 0 and rg.bone_of.size() == rg.rest_verts.size() and ["hips", "chest", "head", "hand_l", "hand_r", "forearm_l", "forearm_r", "thigh_l", "shin_r", "foot_l", "foot_r"].all(func(x): return per.get(x, 0) > 0), "RIG: every vertex has a bone, and every limb part has vertices")
+	var js := SkateRig.json_skin()                  # web has no raw OBJ: the region rules must match the model's own skin
+	if not js.is_empty():
+		var mesh := load(SkateBoard.RIDER_MESH) as Mesh
+		var arr := mesh.surface_get_arrays(0)
+		var rv: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var rule := SkateRig.skin_bones(rv, arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array(), SkateRig.load_joints())
+		var agree := 0
+		for vi in rv.size():
+			if js.get(SkateRig._pkey(rv[vi]), -1) == rule[vi]:
+				agree += 1
+		print("RIG skin rules vs rider_rig.json: %.1f %%" % (100.0 * agree / maxf(rv.size(), 1.0)))
+		check(agree >= rv.size() * 0.97, "RIG: the region skin rules agree with rider_rig.json's vertex_joint on 97 %+ of the vertices (the web build uses the rules)")
+	var pose_ok := true
+	for pn in SkateRig.ORDER:
+		pose_ok = pose_ok and SkateRig.POSES.has(pn)
+		for pv in rg.pose_verts(pn):
+			pose_ok = pose_ok and pv.is_finite()
+	check(pose_ok and SkateRig.ORDER.size() == 6 and SkateRig.ORDER.has("hug") and SkateRig.ORDER.has("look") and SkateRig.ORDER.has("handstand") and SkateRig.ORDER.has("lay"), "RIG: the 6 poses exist (ride pop hug look handstand lay) and solve finite")
+	var ride := rg.pose_verts("ride")
+	var ride_d := 0.0
+	for vi in ride.size():
+		ride_d = maxf(ride_d, ride[vi].distance_to(rg.rest_verts[vi]))
+	check(ride_d < 0.0005, "RIG: RIDE = the model as it was (no vertex moves %.4f m)" % ride_d)
+	var plant := 0.0
+	for pn in ["pop", "hug"]:
+		for sd in ["l", "r"]:
+			plant = maxf(plant, rg.pose_point(pn, "foot_" + sd, "foot_" + sd).distance_to(rg.joints["foot_" + sd]))
+	check(plant < 0.01, "RIG: POP + BOARD HUG keep both feet planted on the deck (off by %.3f m)" % plant)
+	var hand := rg.pose_point("handstand", "hand_l", "hand_tip_l")
+	check(absf(hand.y - SkateRig.DECK_Y) < 0.05 and absf(hand.x) < SkateRig.DECK_HALF.x and absf(hand.z) < SkateRig.DECK_HALF.z, "RIG: HANDSTAND = one hand on the deck (%s)" % str(hand.snapped(Vector3.ONE * 0.01)))
+	var clips := {}
+	for pn in SkateRig.ORDER:
+		var cl: Dictionary = rg.deck_clips(pn)
+		var nclip := 0
+		for k in cl:
+			nclip += cl[k]
+		clips[pn] = nclip
+	print("RIG deck clips (vertices through the deck / ground): %s" % str(clips))
+	check(clips.values().all(func(x): return x <= 6), "RIG: no pose puts a limb, the head or the hair through the deck or the ground (6 vertices of slack)")
+	var tb := SkateRig.new()                        # a BLEND through every pose stays finite + unit
+	rb.get_parent().add_child(tb)
+	tb._build(load(SkateBoard.RIDER_MESH) as Mesh, null)
+	var blend_ok := true
+	for pn in SkateRig.ORDER + ["ride", "lay", "look", "hug"]:
+		tb.set_pose(pn)
+		for k in 5:
+			tb.update(0.03)
+			for qq in tb.current().q:
+				blend_ok = blend_ok and qq.is_finite() and absf(qq.length() - 1.0) < 0.001
+	tb.queue_free()
+	check(blend_ok, "RIG: a pose BLEND through all poses stays finite (unit rotations)")
+	var seen := {}
+	for c in cases:
+		for k in c.get("rig_poses", {}):
+			if not seen.has(k):
+				seen[k] = []
+			if (seen[k] as Array).size() < 4:
+				seen[k].append(c.name)
+	print("RIG poses seen in lanes: %s" % str(seen))
+	check(_case("spin180").rig_poses.has("look") and _case("spin180").rig_poses.has("pop"), "RIG: an ollie charge shows the CROUCH, a spin past 90 deg (a flat 180) shows LOOK SPIN")
+	check(_case("backflip").rig_poses.has("hug") and _case("frontflip").rig_poses.has("hug"), "RIG: a flip shows the BOARD HUG")
+	check(_case("grind_flat").rig_poses.has("lay"), "RIG: a long grind shows LAY")
+	check(_case("grind_flat").rig_poses.has("handstand"), "RIG: the FLAT RAIL entry line, hands off, shows the HANDSTAND")
+	var lands_n := 0
+	var lands_ride := 0
+	var not_ride := []
+	for c in cases:
+		for lp in c.get("rig_land", []):
+			lands_n += 1
+			if lp == "ride":
+				lands_ride += 1
+			elif not_ride.size() < 6:
+				not_ride.append("%s:%s" % [c.name, lp])
+	print("RIG landings in RIDE: %d / %d %s" % [lands_ride, lands_n, str(not_ride)])
+	check(lands_n > 20 and lands_ride >= lands_n * 0.9, "RIG: 90 %+ of airs are back in RIDE before the landing (%d / %d)" % [lands_ride, lands_n])

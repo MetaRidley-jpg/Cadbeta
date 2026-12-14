@@ -7,7 +7,8 @@ extends Control
 ## SPACE hold = crouch, release = ollie, S in the air = FAST FALL, R = reset, 1-6 = SPOTS (start, rails, mega ramp, big pipe,
 ## spine, gap). Grinding: A D = BALANCE. SHIFT / E = BOOST (spends FLOW, pass 4).
 ## Phone: left thumb stick, right OLLIE, BOOST above it, DRIFT left of it, top right RESET / SPOT.
-## Debug: --skdemo[=rails|riders|flip|deck|drift|mega|bigpipe|...] (scripted runs for recordings), --skspot=N, --skflow=N,
+## Debug: --skdemo[=rails|riders|flip|deck|drift|mega|bigpipe|poses|...] (scripted runs for recordings), --skspot=N, --skflow=N,
+## --skpose=NAME (hold a SkateRig pose, board still), --skposecam=YAW[,PITCH,DIST] (a camera round her), --skrigdbg (skin colours),
 ## --skat=x,z  --skyaw=DEG (start spot). --skscale=K (park scale, default SkatePark.DEFAULT_K; pass 6).
 
 const SHRINK := 3
@@ -112,6 +113,7 @@ var _demo_lands := 0
 var _demo_land_t := 0.0
 var _track := false                             # THE BEAN track (--sktrack, ?skate&track, key T)
 var _dbg := false                               # --skdbg
+var _dbg_pose := "ride"
 var _sidehop := false                           # --sksidehop: the circuit demo side-exits DOME RAIL (away from its wall)
 var run: SkateRun                                # THE RUN: out of bounds, laps, the ghost, telemetry -> T's server
 var _ghost: Node3D                               # the best lap's rider (THE CIRCUIT)
@@ -130,6 +132,8 @@ var _holes := false                            # --skholes: a MAGENTA void + no 
 var _overview := false                          # --skview=top: a fixed camera high over the track
 var _sideview := false                          # --skview=side: a debug camera 7 m to the board's side (trail checks)
 var _side_dir := Vector3.ZERO
+var _pose_hold := ""                            # --skpose=NAME: hold a RIG pose, board still (SkateRig.POSES)
+var _pose_cam := PackedFloat32Array()           # --skposecam=YAW[,PITCH,DIST]: a camera round the rider (0 = in front of the nose)
 var wk := SkatePark.DEFAULT_K                   # pass 6: park scale
 var sk := sqrt(SkatePark.DEFAULT_K)
 
@@ -167,6 +171,9 @@ func _ready() -> void:
 	board.autocorrect = not _no_ac
 	board.auto_accel = not _manual and (not _demo or _demo_kind == "pin" or _demo_kind == "circuit" or _demo_kind == "wall")   # T: "auto accellerate" (scripted demos keep their own push)
 	board.auto_step = false
+	if _pose_hold != "":
+		board.pose_hold = _pose_hold
+		board.auto_accel = false                    # a still board: the pose is the picture
 	board.set_world_scale(wk)
 	board.rails = layout.rails                      # the world sits at the origin: local = world
 	board.pads = layout.pads
@@ -261,6 +268,13 @@ func _read_args() -> void:
 			if _demo_kind == "circuit" or _demo_kind == "wall":
 				_circuit = true
 				_track = true
+		elif a.begins_with("--skpose="):
+			_pose_hold = a.trim_prefix("--skpose=")
+		elif a.begins_with("--skposecam="):
+			for v in a.trim_prefix("--skposecam=").split(","):
+				_pose_cam.append(float(v))
+		elif a == "--skrigdbg":
+			SkateRig.debug_colors = true            # the auto-skin: one colour per bone
 		elif a.begins_with("--skscale="):
 			wk = clampf(float(a.trim_prefix("--skscale=")), 0.5, 4.0)
 			sk = sqrt(wk)
@@ -409,6 +423,9 @@ func _reset() -> void:
 func _physics_process(dt: float) -> void:
 	_input_to_board(dt)
 	board.step(dt)
+	if _dbg and board.rig_pose != _dbg_pose:         # --skdbg: the RIG pose changes
+		_dbg_pose = board.rig_pose
+		print("DBG pose t %.2f %s air %.2f grind %.2f line %s arc %s" % [_demo_t, _dbg_pose, board.air_time, board.grind_time, board.on_line, board.set_arc])
 	if _oob_test > 0.0 and _demo_t > _oob_test:
 		_oob_test = -1.0
 		var ob := board.global_position + board.velocity.normalized().cross(Vector3.UP) * 40.0 + Vector3.UP * 6.0
@@ -605,6 +622,24 @@ func _demo_inputs(dt: float) -> Vector3:
 	var t := _demo_t
 	if _demo_kind == "wall":
 		return Vector3.ZERO                       # hands off: AUTO pushes into the wall
+	if _demo_kind == "poses":                       # THE RIG in a real trick flow (T 2026-12-14): CROUCH on each run-up,
+		if _demo_loop < 2:                          # a lip pop + 360 (LOOK SPIN), a lip pop + BACKFLIP (BOARD HUG), then the
+			if _demo_lands >= 1 and t > _demo_land_t + 1.2:   # FLAT RAIL lane: a set line hands off (HANDSTAND) + a long grind (LAY)
+				_demo_loop += 1
+				if _demo_loop == 2:
+					_go_spot(1)
+				else:
+					_reset()
+				return Vector3.ZERO
+			var plz := (SkatePark.KICKER.z - SkatePark.KICKER_L) * wk + 0.27 + board.speed() * 0.03
+			if not board.grounded:
+				if _demo_loop == 0:
+					return Vector3(0, 1.0 if board.air_time > 0.15 and absf(board.air_spin) < TAU - 0.1 else 0.0, 0)
+				return Vector3(-1.0 if board.air_time > 0.1 and absf(board.air_flip) < TAU - 0.3 else 0.0, 0, 0)
+			return Vector3(1.0 if t < 2.2 * sk else 0.0, 0, 1.0 if t > 1.0 * sk and _demo_lands == 0 and board.global_position.z > plz else 0.0)
+		if board.grinding or not board.grounded:
+			return Vector3.ZERO                       # hands off: the set line + TRUCKS LOCK
+		return Vector3(1.0 if t < 1.6 * sk else 0.0, 0, 1.0 if t > 0.4 * sk and board.global_position.z > 2.0 * wk and t < 3.0 * sk else 0.0)
 	if _demo_kind == "rails" or _demo_kind == "riders":   # riders: + BOOST, BOOST CHAIN, GRIND DASH
 		if board.grinding:
 			if _demo_kind == "rails":                 # RAIL PASS: no balance input (TRUCKS LOCK) + a RAIL HOP in line
@@ -808,6 +843,17 @@ func _camera(dt: float) -> void:
 		cam.look_at(Vector3(0, 0, 15), Vector3.UP)
 		return
 	var p := board.render_pos()
+	if not _pose_cam.is_empty():                  # --skposecam: round the rider, 0 = in front of the nose
+		var nose := -board.board.z
+		nose = Vector3(nose.x, 0, nose.z).normalized()
+		var cd := nose.rotated(Vector3.UP, deg_to_rad(_pose_cam[0]))
+		var pit := deg_to_rad(_pose_cam[1] if _pose_cam.size() > 1 else 12.0)
+		var dist := _pose_cam[2] if _pose_cam.size() > 2 else 3.2
+		var aim := p + Vector3.UP * 0.55
+		cam.fov = 50.0
+		cam.global_position = aim + (cd * cos(pit) + Vector3.UP * sin(pit)) * dist
+		cam.look_at(aim, Vector3.UP)
+		return
 	if _sideview:                                 # debug: from the side, the travel line slowly followed
 		var vh := Vector3(board.velocity.x, 0, board.velocity.z)
 		if vh.length() > 1.0:

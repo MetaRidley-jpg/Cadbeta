@@ -174,6 +174,17 @@ const RIDER_CUTOUT := true       # false = the old capsule + visor (used only wh
 const RIDER_MODEL := true        # T's rider as a 3D model (tools/forma/rider/), else the flat cut-out
 const RIDER_MESH := "res://art/skate/rider3d/rider.obj"
 const RIDER_MESH_TEX := "res://art/skate/rider3d/rider_tex.png"
+const RIDER_RIG := true          # THE RIG: the model on SkateRig (trick poses); false = the static mesh
+const POSE_LAND := 0.2           # RIG: back to RIDE this long (s) before a landing
+const POSE_HAND_T := 0.25        # RIG: HANDSTAND after this long in a LAUNCH / set-line air with no input
+const POSE_LAY_T := 1.0          # RIG: LAY after this long on a grind
+const POSE_LOOK := PI * 0.5      # RIG: LOOK SPIN past this much spin
+var rig: SkateRig                # THE RIG (null = the static mesh / cut-out)
+var pose_hold := ""              # --skpose=NAME: hold this pose (frames, the contact sheet)
+var rig_pose := "ride"           # the pose the board state asks for (tests)
+var _air_pose := ""              # this air's trick pose (latched: no flicker between them)
+var _land_eta := INF             # RIG: air time left (s), refreshed every few ticks
+var _eta_n := 0
 const RIDER_H := 1.75            # drawn rider height (m), deck to the top of the hair
 const RAIL_LEAN_K := 0.6        # RAIL LEAN (T: "lean visually when on the rails"): the drawn rider + deck lean
 const RAIL_LEAN_MAX := 0.7      # ... into a curved rail: atan(v² x curve / g) x K, capped (rad, 40 deg)
@@ -2071,14 +2082,20 @@ func _build_visual() -> void:
 	# light), side / back faces take lit part colours. It turns with the board (spins show).
 	var mesh := load(RIDER_MESH) as Mesh if (RIDER_MODEL and ResourceLoader.exists(RIDER_MESH)) else null
 	if mesh != null:
-		var rm := MeshInstance3D.new()
-		rm.name = "RiderModel"
-		rm.mesh = mesh
 		var rtm := StandardMaterial3D.new()
 		rtm.albedo_texture = load(RIDER_MESH_TEX)
 		rtm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		rtm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-		rm.set_surface_override_material(0, rtm)          # surface 0 = rider_tex (obj_project.py)
+		# THE RIG (T 2026-12-14): the model on a temporary universal skeleton (SkateRig: auto-skin,
+		# 6 trick POSES). RIDE = the rest pose = the model as it was. Visual only.
+		rig = SkateRig.create(mesh, rtm) if RIDER_RIG else null
+		var rm: Node3D = rig
+		if rig == null:
+			var mi := MeshInstance3D.new()
+			mi.name = "RiderModel"
+			mi.mesh = mesh
+			mi.set_surface_override_material(0, rtm)      # surface 0 = rider_tex (obj_project.py)
+			rm = mi
 		rm.rotation_degrees.y = 180.0                    # model front = +Z; the nose is -Z: she faces forward
 		_body_pivot.add_child(rm)
 		cap.visible = false
@@ -2125,6 +2142,54 @@ func _tick_visual(dt: float) -> void:
 		_body_pivot.basis = Basis(Vector3.FORWARD, tilt).scaled(Vector3(1.0 / sqrt(s), s, 1.0 / sqrt(s)))
 	else:
 		_body_pivot.basis = _body_pivot.basis.orthonormalized()
+	_tick_pose(dt)
+
+## THE RIG's pose from the board state (visual only; never touches the physics). Crouch while the
+## ollie charges; in an air: a FLIP = BOARD HUG, a spin past POSE_LOOK = LOOK SPIN (the head finds the
+## camera), a LAUNCH / set-line air with no input after POSE_HAND_T = HANDSTAND (one air, one pose:
+## latched); LAY after POSE_LAY_T on a grind; RIDE in the last POSE_LAND s of an air and otherwise.
+func _tick_pose(dt: float) -> void:
+	rig_pose = pose_for_state(dt)
+	if rig == null:
+		return
+	rig.set_pose(rig_pose)
+	var vp := get_viewport()
+	var c := vp.get_camera_3d() if vp else null
+	rig.look_cam = c.global_position if c else Vector3.INF
+	rig.update(dt)
+
+func pose_for_state(dt := 1.0 / 60.0) -> String:
+	if pose_hold != "":
+		return pose_hold
+	var air := not grounded and not grinding and bail_t <= 0.0
+	if not air:
+		_air_pose = ""
+		_land_eta = INF
+		_eta_n = 0
+	if bail_t > 0.0:
+		return "ride"
+	if grinding:
+		return "lay" if grind_time > POSE_LAY_T else "ride"
+	if grounded:
+		return "pop" if in_jump and charge > 0.05 else "ride"
+	_eta_n -= 1                                   # the landing estimate: a ray + a sim, every 4th tick
+	if _eta_n <= 0:
+		_eta_n = 4
+		_land_eta = line_left() if on_line else air_left(_ground_h(), velocity.y, hang_k, sk)
+	else:
+		_land_eta -= dt
+	if _air_pose == "":
+		if flipping or absf(air_flip) > 0.3:
+			_air_pose = "hug"
+		elif absf(air_spin) > POSE_LOOK:
+			_air_pose = "look"
+		elif (set_arc or on_line) and air_time > POSE_HAND_T and absf(in_turn) < 0.1 and absf(in_push) < 0.1 and absf(air_spin) < 0.2:
+			_air_pose = "handstand"
+	elif _air_pose == "handstand" and (flipping or absf(air_spin) > POSE_LOOK):
+		_air_pose = "hug" if flipping else "look"   # a trick after the handstand takes over
+	if _land_eta < POSE_LAND:
+		return "ride"
+	return _air_pose if _air_pose != "" else "ride"
 
 ## TRAIL: one point per tick at the tail of the deck (flat to the deck), newest first. A jump in
 ## position (reset, spawn) or a bail clears it. Colour = state.
