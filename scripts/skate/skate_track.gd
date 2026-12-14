@@ -49,6 +49,14 @@ const PAD_SPEED_1 := 17.0               # boost pad at the SKY DECK foot (m/s at
 const KICK_L := 3.0 * K                 # kickers (the park's 1x kicker x K)
 const KICK_H := 1.0 * K
 const RAIL_H := 0.55 * K
+## Grind rails: name, path, u from, u to, side (m right of the path). LOW RAIL sits on the INSIDE (+5): on
+## the left its entry lane lay over MAIN (the two roads still overlap 16 m before the rail start).
+const RAILS := [["HIGH RAIL", "main", -0.2, 0.2, 5.0], ["LOW RAIL", "low", -0.75, -0.25, 5.0], ["DENT RAIL", "main", 1.45, 1.75, -5.5]]
+## RAIL ENTRY LANES (T 2026-12-14, the CIRCUIT model, SkatePark.rail_entry): a painted lane before each rail
+## start; a pop in it rides one set arc ONTO the rail. Outside it a pop is a free ollie. (The DENT RAIL lane
+## covers the dent kicker: its pop or roll-off air rides onto the rail.) Same numbers as SkateCircuit.RAIL_ENTRY:
+## zone from (m before the rail start), to (m before), lane half width (m), landing (m into the rail), apex (m)
+const RAIL_ENTRY := [16.0, 2.0, 1.6, 5.0, 1.2]
 # THE SPLIT (T 2026-12-07, a sketch: "ramp to both depending on jump arc" + "top path ... skips the turn
 # back"; then "Higher and wider more exaggerated" + "It should be a big gap"): a LAUNCH ramp across the
 # road before the dent. A POP off it = THE LAUNCH (the board's launch zone sets one big arc at any speed)
@@ -408,9 +416,12 @@ func _build(with_bg: bool) -> Dictionary:
 		var d := dir_at("main", u)
 		SkatePark._ramp(self, SkatePark._kicker(KICK_L, KICK_H), 3.0 * K, f + d.cross(Vector3.UP) * kp[1] - Vector3.UP * 0.02, d, orange)
 	var steel := SkatePark._flat(Color(0.98, 0.84, 0.3))
-	_side_rail(layout, "HIGH RAIL", "main", -0.2, 0.2, 5.0, RAIL_H, steel)
-	_side_rail(layout, "LOW RAIL", "low", -0.75, -0.25, -5.0, RAIL_H, steel)
-	_side_rail(layout, "DENT RAIL", "main", 1.45, 1.75, -5.5, RAIL_H, steel)
+	for rr in RAILS:
+		_side_rail(layout, rr[0], rr[1], rr[2], rr[3], rr[4], RAIL_H, steel)
+		var lane := entry_lane(rr)                # its ENTRY LANE (the magnet is contact only)
+		layout.launchers.append(SkatePark.rail_entry(rr[0], Array(layout.rails[-1].pts), lane[0], lane[1], RAIL_ENTRY[2], RAIL_ENTRY[3], RAIL_ENTRY[4]))
+		if with_bg:
+			SkatePark._lane_strip(self, lane[2], RAIL_ENTRY[2] * 2.0)
 	# the boost pad at the SKY DECK foot
 	var pu: float = lerpf(SKY_U[0], SKY_U[1], SKY_F[0] - 0.035)
 	var pp := _outer(pu)
@@ -485,6 +496,32 @@ func _sweep(path: Path3D, poly: PackedVector2Array, mat: Material, collide: bool
 	add_child(cs)
 	cs.path_node = cs.get_path_to(path)
 	return cs
+
+## A rail's ENTRY LANE (rr = a RAILS row): [lane start, lane end, the paint points every STEP m], on the road
+## surface, the rail's side off the path.
+static func entry_lane(rr: Array) -> Array:
+	var ua := along(rr[1], rr[2], -RAIL_ENTRY[0])
+	var ub := along(rr[1], rr[2], -RAIL_ENTRY[1])
+	var paint: Array = []
+	var u := ua
+	while u < ub:
+		paint.append(point(rr[1], u) + dir_at(rr[1], u).cross(Vector3.UP) * rr[4])
+		u = minf(along(rr[1], u, STEP), ub)
+	var qb: Vector3 = point(rr[1], ub) + dir_at(rr[1], ub).cross(Vector3.UP) * rr[4]
+	paint.append(qb)
+	return [paint[0], qb, paint]
+
+## The u `m` metres (horizontal) along a path from u (m < 0 = back).
+static func along(path: String, u: float, m: float) -> float:
+	var s := 0.0
+	var du := 0.0005 * signf(m)
+	var prev := point(path, u)
+	while s < absf(m):
+		u += du
+		var p := point(path, u)
+		s += Vector2(p.x - prev.x, p.z - prev.z).length()
+		prev = p
+	return u
 
 ## A grind rail `side` m right of a path, h m over it, from u0 to u1.
 func _side_rail(layout: Dictionary, nm: String, path: String, u0: float, u1: float, side: float, h: float, mat: Material) -> void:

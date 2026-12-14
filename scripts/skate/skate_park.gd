@@ -66,6 +66,15 @@ const SPRING_RISE := 4.5                        # per turn (m, 1x): top 15.6 m (
 const SPRING_LEAD := 10.0                       # straight lead-in at the foot (m)
 const SPRING_OUT := 10.0                        # straight run-out at the top: ends 4.8 m off the loop
 
+## RAIL ENTRY LANES (T 2026-12-14: "The magnet needs to be like 0.01 meters and very weak"): the grind
+## magnet is deck CONTACT only, so a rail is hit BY DESIGN, the CIRCUIT model (SkateCircuit.RAIL_ENTRY):
+## a painted lane in front of each rail start; a pop in it rides ONE set arc onto the rail (a line, side
+## 0 = it lands ON the rail = it locks). Outside the lane a pop is a free ollie. 1x metres (x k in the game):
+## zone from (m before the rail start), to (m before), lane half width, landing (m into the rail), apex.
+## The half width stays under 0.45 m (1x): the 0.5 m-beside test ollie (rail_near) must stay free.
+const RAIL_ENTRY := [8.0, 0.7, 0.4, 1.5, 0.5]
+const LANE_C := [Color(0.98, 0.84, 0.3), Color(0.12, 0.1, 0.16)]   # the lane paint: rail yellow + dark bands
+
 ## Pass 6 (T 2026-12-07: "I want faster and bigger" / "Kirby air ride speed and scale"): the park is
 ## built at 1x into a child node scaled by k (DEFAULT_K in the game, 1 in the base tests). The rider
 ## does NOT scale: a small rider in a big park. SkateBoard.set_world_scale(k) scales its speeds by
@@ -80,7 +89,7 @@ static func build(parent: Node3D, k := 1.0) -> Dictionary:
 	parent.add_child(root)
 	var l1 := _build_1x(root)
 	var sk := sqrt(k)
-	var out := {"rails": [], "pads": [], "spots": []}
+	var out := {"rails": [], "pads": [], "spots": [], "launchers": []}
 	for r in l1.rails:
 		var pts := PackedVector3Array()
 		for q in r.pts:
@@ -89,6 +98,14 @@ static func build(parent: Node3D, k := 1.0) -> Dictionary:
 	for pd in l1.pads:
 		var bb: AABB = pd.aabb
 		out.pads.append({"aabb": AABB(bb.position * k, bb.size * k), "dir": pd.dir, "speed": pd.speed * sk})
+	for ln in l1.launchers:                         # RAIL ENTRY lanes: every length x k (the arc keeps its shape)
+		var lb: AABB = ln.aabb
+		var lw: Dictionary = ln.duplicate(true)
+		lw.aabb = AABB(lb.position * k, lb.size * k)
+		lw.lane = [ln.lane[0] * k, ln.lane[1] * k, ln.lane[2] * k]
+		lw.line.pop = [ln.line.pop[0] * k, ln.line.pop[1] * k]
+		lw.line.centre = ln.line.centre * k
+		out.launchers.append(lw)
 	for sp in l1.spots:
 		var o: Dictionary = sp.duplicate()
 		if sp.has("wall_n"):
@@ -107,7 +124,7 @@ static func at_k(p: Vector3, k: float) -> Vector3:
 	return Vector3(p.x * k, (p.y - 0.35) * k + 0.35, p.z * k) if absf(p.y - 0.35) > 0.001 else Vector3(p.x * k, 0.35, p.z * k)
 
 static func _build_1x(parent: Node3D) -> Dictionary:
-	var layout := {"rails": [], "pads": [], "spots": []}
+	var layout := {"rails": [], "pads": [], "spots": [], "launchers": []}
 	var floor_box := CSGBoxWithCollision.make(Vector3(FLOOR_SIZE, 1, FLOOR_SIZE), Vector3(0, -0.5, -45))
 	floor_box.material = _checker(Color(0.42, 0.42, 0.46), Color(0.36, 0.36, 0.4), 0.25)
 	parent.add_child(floor_box)
@@ -159,6 +176,14 @@ static func _build_1x(parent: Node3D) -> Dictionary:
 	_rail(parent, layout, "HIGH RAIL", [Vector3(RAIL_X, 1.6, HIGH_RAIL_Z), Vector3(RAIL_X, 1.6, HIGH_RAIL_Z - 24)], steel)
 	_pad(parent, layout, Vector3(KINK_X, 0, 18), Vector3(4, 0, 6), Vector3.FORWARD, 16.0)
 	_spring(parent, layout, steel)
+	for r in layout.rails:                        # every rail + both ledge edges: an ENTRY LANE before its start
+		var rp: PackedVector3Array = r.pts
+		var rd := Vector3(rp[1].x - rp[0].x, 0, rp[1].z - rp[0].z).normalized()
+		var rf := Vector3(rp[0].x, 0, rp[0].z)
+		var qa := rf - rd * RAIL_ENTRY[0]
+		var qb := rf - rd * RAIL_ENTRY[1]
+		layout.launchers.append(rail_entry(r.name, Array(rp), qa, qb, RAIL_ENTRY[2], RAIL_ENTRY[3], RAIL_ENTRY[4]))
+		_lane_strip(parent, [qa, qb], RAIL_ENTRY[2] * 2.0)
 
 	# --- MEGA RAMP (west): drop-in tower, run-out, mega kicker, gap, landing ---
 	_ramp(parent, _scurve(22.0, MEGA_H), 8.0, Vector3(MEGA_X, 0, 40), Vector3.BACK, sand)
@@ -241,6 +266,59 @@ static func _spring(parent: Node3D, layout: Dictionary, mat: Material) -> void:
 		post.position = Vector3(e.x, e.y * 0.5 - 0.05, e.z)
 		parent.add_child(post)
 
+## A RAIL ENTRY launch zone (SkateBoard: "lane" + a POP-only "line"): the lane qa -> qb (on the ground, in
+## front of the rail start), half_w wide each side; a pop in it rides one set arc to `land` m along the
+## rail's grind line `pts`, `apex` m over the higher end, at the rider's own speed (keep_speed). No "roll":
+## a roll-off a kicker under a lane stays physics (a FREE air into the lane is caught: _capture_line).
+static func rail_entry(rname: String, pts: Array, qa: Vector3, qb: Vector3, half_w: float, land: float, apex: float) -> Dictionary:
+	var lp := poly_at(pts, land)
+	var ew := Vector3(half_w, 0, half_w)
+	return {"aabb": AABB(qa.min(qb) - ew - Vector3.UP * 0.5, (qb - qa).abs() + ew * 2.0 + Vector3.UP * 5.0),
+			"lane": [qa, qb, half_w], "rail_entry": rname, "dir": Vector3(qb.x - qa.x, 0, qb.z - qa.z).normalized(),
+			"vy": 0.0, "h_min": 0.0, "h_max": 0.0,
+			"line": {"pop": [lp[0], apex], "dir": lp[1], "centre": qb, "side_max": 0.0, "keep_speed": true}}
+
+## [point, horizontal heading] `m` metres along a polyline from its first point (clamped to its ends).
+static func poly_at(pts: Array, m: float) -> Array:
+	var left := m
+	for i in pts.size() - 1:
+		var a: Vector3 = pts[i]
+		var b: Vector3 = pts[i + 1]
+		var l := a.distance_to(b)
+		if left <= l or i == pts.size() - 2:
+			return [a.lerp(b, clampf(left / maxf(l, 0.0001), 0.0, 1.0)), Vector3(b.x - a.x, 0, b.z - a.z).normalized()]
+		left -= l
+	return [pts[0], Vector3.FORWARD]
+
+## A RAIL ENTRY lane's paint: flat plates along pts (parent-local, on the ground), w wide, rail yellow +
+## dark bands (the CIRCUIT's lane look). Visual only.
+static func _lane_strip(parent: Node3D, pts: Array, w: float) -> void:
+	var m := _band_mat(LANE_C[0], LANE_C[1])
+	for i in pts.size() - 1:
+		var a: Vector3 = pts[i]
+		var b: Vector3 = pts[i + 1]
+		var plate := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(w, 0.02, a.distance_to(b) + 0.05)
+		plate.mesh = bm
+		plate.material_override = m
+		plate.transform = Transform3D(Basis.looking_at(b - a, Vector3.UP), (a + b) * 0.5 + Vector3.UP * 0.03)
+		parent.add_child(plate)
+
+## Two-colour bands (1 x 4 texels), world triplanar, unshaded: pads + lanes.
+static func _band_mat(c0: Color, c1: Color) -> StandardMaterial3D:
+	var img := Image.create(1, 4, false, Image.FORMAT_RGB8)
+	for y in 4:
+		img.set_pixel(0, y, c0 if y < 2 else c1)
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3.ONE * 0.5
+	return m
+
 ## A spot ON a quarter pipe wall (a drop-in): foot, rising dir, radius, angle up the curve.
 static func wall_spot(foot: Vector3, dir: Vector3, r: float, deg: float) -> Dictionary:
 	var a := deg_to_rad(deg)
@@ -281,16 +359,7 @@ static func _rail(parent: Node3D, layout: Dictionary, name: String, pts: Array, 
 ## A boost pad: a flat strip; standing on it pushes you to `speed` along `dir`.
 static func _pad(parent: Node3D, layout: Dictionary, center: Vector3, size: Vector3, dir: Vector3, speed: float) -> void:
 	layout.pads.append({"aabb": AABB(center - Vector3(size.x * 0.5, 0.5, size.z * 0.5), Vector3(size.x, 1.5, size.z)), "dir": dir, "speed": speed})
-	var img := Image.create(1, 4, false, Image.FORMAT_RGB8)
-	for y in 4:
-		img.set_pixel(0, y, Color(1, 0.2, 0.7) if y < 2 else Color(1, 0.85, 0.2))
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = ImageTexture.create_from_image(img)
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.uv1_triplanar = true
-	m.uv1_world_triplanar = true
-	m.uv1_scale = Vector3.ONE * 0.5
+	var m := _band_mat(Color(1, 0.2, 0.7), Color(1, 0.85, 0.2))
 	var strip := MeshInstance3D.new()
 	var sm := BoxMesh.new()
 	sm.size = Vector3(size.x, 0.02, size.z)
