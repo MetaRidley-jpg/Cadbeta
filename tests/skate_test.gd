@@ -337,6 +337,16 @@ func _ready() -> void:
 			"input": func(t, b): return _rail_run(t, b, -1.0, false, 0.0, false)},
 		{"name": "track_rail_lane", "track": [["main", -0.8, 0.6]], "speed": 15.0, "late_row": true,
 			"input": func(t, b): return _entry_in(t, b, SkateTrack.BEAN_RAILS[0])},
+		# THE SADDLE SET LINE (2026-12-14, T: "Ramps and set changes should have scripted not free jumps"): a pop
+		# at the roof edge rides a short set hop that lands BEFORE hoop 1; the hoop chain still links (LINK burst).
+		# At a boost speed (45 m/s) it still lands before hoop 1. An EARLY pop (over THE CLIMB's crossing) flies
+		# into the zone and is caught onto the line.
+		{"name": "circ_saddle_pop", "share": "circ_drop", "circuit": ["THE SADDLE", -40.0, "THE DOME", 0.0], "speed": SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K), "auto": true, "late_row": true,
+			"input": func(t, b): return _saddle_in(t, b, -3.0, 0.0)},
+		{"name": "circ_saddle_fast", "share": "circ_drop_pop", "circuit": ["THE SADDLE", -50.0, "THE DOME", 0.0], "speed": 45.0, "auto": true, "late_row": true,
+			"input": func(t, b): return _saddle_in(t, b, -3.0, 0.0)},
+		{"name": "circ_saddle_early", "share": "circ_start", "circuit": ["THE SADDLE", -50.0, "THE DOME", 0.0], "speed": SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K), "auto": true, "late_row": true,
+			"input": func(t, b): return _saddle_in(t, b, -13.0, -9.0)},
 	]
 	var park_n := specs.filter(func(x): return not x.get("origin", false) and not x.get("late_row", false)).size()   # a "late_row" lane sits past the grid: it never moves the others (a new row moved every lane and broke the big pipe)
 	var gi := 0
@@ -1975,6 +1985,48 @@ func _checks_circuit() -> void:
 	check(crest_worst < SkateBoard.G, "CIRCUIT CREST GATES: THE RISE + THE DOME tops hold the road at CHAIN_MAX (v2/R < g: no fling, only the boost gate)")
 	print("circuit physics layers used: %d (max 31)" % _k_layer)
 	check(_k_layer <= 31, "test lanes fit in the 32 physics layers")
+	# THE SADDLE SET LINE (2026-12-14): lands before hoop 1, the chain still links
+	var sd_h1 := SkateCircuit.at(SkateCircuit.HOOPS[0][0][0], SkateCircuit.HOOPS[0][0][1])
+	var sd_li := SkateCircuit.at(SkateCircuit.SADDLE_SET[0], SkateCircuit.SADDLE_SET[1] + SkateCircuit.SADDLE_SET[3])
+	check(sd_li < sd_h1 - 3, "SADDLE SET LINE: its landing (%d m) is set BEFORE the first HOOP (%d m)" % [int(SkateCircuit.SADDLE_SET[3]), int(SkateCircuit.HOOPS[0][0][1])])
+	for sd_n in ["circ_saddle_pop", "circ_saddle_fast", "circ_saddle_early"]:
+		var sdc := _case(sd_n)
+		var sd_b: SkateBoard = sdc.b
+		var sd_land: Vector3 = sd_b.get_meta("land_p", Vector3.INF)
+		var sd_to_h1 := (sd_land - SkateCircuit.pos(sd_h1)).dot(SkateCircuit.dir(sd_h1)) if sd_land != Vector3.INF else INF
+		var sd_side := (sd_land - SkateCircuit.pos(sd_li)).dot(SkateCircuit.dir(sd_li).cross(Vector3.UP)) if sd_land != Vector3.INF else INF
+		print("%s: pop at %.1f m, line from %.1f m (side %.1f), landed %.1f m before hoop 1 (side %.1f) | hoops %s | bails %d | off road %.1f" % [sd_n, sd_b.get_meta("pop_al", NAN), sd_b.get_meta("line_al", NAN), sd_b.get_meta("line_side", NAN), -sd_to_h1, sd_side,
+				str(sdc.hoops.map(func(x): return [x.link, x.done, snappedf(x.speed, 0.1)])), sdc.bails, sdc.get("circ_off", 0.0)])
+		check(sd_b.has_meta("line_al") and sd_to_h1 < -2.0 and sd_to_h1 > SkateCircuit.SADDLE_SET[3] - SkateCircuit.HOOPS[0][0][1] - 2.0 and sdc.bails == 0, "SADDLE SET LINE %s: a pop at THE SADDLE's edge rides a SCRIPTED line that lands before hoop 1, no bail" % sd_n)
+		if sd_n == "circ_saddle_fast":
+			continue                              # (the hoop autopilot cannot weave the S at 45 m/s, line or not)
+		check(sdc.hoops.size() == 3 and sdc.hoops[-1].done and sdc.hoops[-1].link == 3 and sdc.hoops[-1].speed > sdc.hoops[0].speed + 3.0 and sdc.get("circ_off", 0.0) < SkateTrack.ROAD_W * 0.5,
+				"SADDLE SET LINE %s: ... then the HOOP chain links 1, 2, 3 = the LINK burst" % sd_n)
+	var sd_zone := SkateCircuit.set_change_zone(SkateCircuit.SADDLE_SET)
+	var sd_box: AABB = sd_zone.aabb
+	var sd_z0 := SkateCircuit.at(SkateCircuit.SADDLE_SET[0], SkateCircuit.SADDLE_SET[1] - SkateCircuit.SADDLE_SET[2])
+	var sd_other := 0
+	for sd_i in cp.size():
+		if absi(sd_i - sd_z0) > 40 and sd_box.grow(SkateTrack.ROAD_W * 0.5 - 1.0).has_point(cp[sd_i]) and absf(cp[sd_i].y - sd_box.position.y) < 6.0:
+			sd_other += 1
+	check(sd_other == 0, "SADDLE SET LINE: its zone does not reach THE CLIMB's road where it crosses THE ROOF (%d points of another road)" % sd_other)
+	# RAIL ENTRY CUES (2026-12-14): chevrons IN each lane, the RAIL board over the lane, its post off the road
+	var cue_ok := true
+	var cue_all := SkateCircuit.rail_cues()
+	for cue_k in cue_all.size():
+		var cue_rr: Array = SkateCircuit.RAILS[cue_k]
+		var cue_a := SkateCircuit.at(cue_rr[1], cue_rr[2] - SkateCircuit.RAIL_ENTRY[0])
+		var cue_b := SkateCircuit.at(cue_rr[1], cue_rr[2] - SkateCircuit.RAIL_ENTRY[1])
+		var cue_lane := {"lane": [SkateCircuit.pos(cue_a) + SkateCircuit.dir(cue_a).cross(Vector3.UP) * cue_rr[4], SkateCircuit.pos(cue_b) + SkateCircuit.dir(cue_b).cross(Vector3.UP) * cue_rr[4], SkateCircuit.RAIL_ENTRY[2]]}
+		for cue_xf in cue_all[cue_k].chev:
+			if not SkateBoard.in_lane(cue_lane, (cue_xf as Transform3D).origin) or ((cue_xf as Transform3D).basis.y.normalized()).dot(SkateCircuit.dir(cue_b)) < 0.9:
+				cue_ok = false
+		var cue_bd: Vector3 = (cue_all[cue_k].board as Transform3D).origin
+		var cue_post: Vector3 = (cue_all[cue_k].post as Transform3D).origin
+		var cue_side := (cue_post - SkateCircuit.pos(cue_a)).dot(SkateCircuit.dir(cue_a).cross(Vector3.UP))
+		if not SkateBoard.in_lane(cue_lane, cue_bd) or cue_bd.y - SkateCircuit.pos(cue_a).y < 6.0 or absf(cue_side) < SkateCircuit.half_w(cue_a) + 1.0:
+			cue_ok = false
+	check(cue_all.size() == SkateCircuit.RAILS.size() and cue_ok, "RAIL ENTRY CUES: every lane has %d chevrons IN it pointing at the rail + a RAIL board 6 m+ over it, its post off the road" % SkateCircuit.CUE_CHEV.size())
 
 ## THE RUN (T 2026-12-14: "out of bounds and add a ghost function that you could tap the data from",
 ## "should show device played on", "not to player to backend"). Made-up positions along THE CIRCUIT plan.
@@ -2108,3 +2160,23 @@ func _checks_entry() -> void:
 				e_main = minf(e_main, SkateTrack.off_line(q, main_pts))
 	print("bean entry lanes off MAIN: %.1f m (edge + lane %.1f)" % [e_main, SkateTrack.ROAD_W * 0.5 + SkateTrack.BEAN_ENTRY[2]])
 	check(e_main > SkateTrack.ROAD_W * 0.5 + SkateTrack.BEAN_ENTRY[2], "RAIL ENTRY LANES (bean): a side road's lane never lies over MAIN (a main rider never pops onto the LOW RAIL)")
+
+## THE SADDLE SET LINE lanes: thread the hoops (their side of the road); ONE pop when the board is
+## `lo` .. `hi` m along from THE SADDLE's top (- = before it). Logs the line + the first landing after it.
+func _saddle_in(t: float, b: SkateBoard, lo: float, hi: float) -> Vector3:
+	var org := (b.get_parent() as Node3D).global_position
+	var lp := b.global_position - org
+	var top := SkateCircuit.at(SkateCircuit.SADDLE_SET[0], SkateCircuit.SADDLE_SET[1])
+	var al := (lp - SkateCircuit.pos(top)).dot(SkateCircuit.dir(top))
+	var v := _circ_in(t, b, "hoops")
+	v.z = 0.0
+	if b.grounded and al > lo and al < hi and not b.get_meta("popped", false):
+		b.set_meta("popped", true)
+		b.set_meta("pop_al", al)
+		v.z = 1.0
+	if b.on_line and not b.has_meta("line_al"):
+		b.set_meta("line_al", al)                 # where the line took over (a capture: in the air)
+		b.set_meta("line_side", (lp - SkateCircuit.pos(top)).dot(SkateCircuit.dir(top).cross(Vector3.UP)))
+	if b.has_meta("line_al") and b.grounded and not b.has_meta("land_p"):
+		b.set_meta("land_p", lp)
+	return v

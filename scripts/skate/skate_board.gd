@@ -997,6 +997,8 @@ func _line_tick(dt: float) -> void:
 	var sf: float = _ln.t / _ln.T
 	if sf >= 1.0:
 		on_line = false
+		_no_snap = 0.0                            # the line's end = landing allowed now (the pop's no-land window ticks
+		                                          # only in _move(): it outlived the line and a downslope landing skimmed)
 		var e0: Vector3 = line_at(_ln.p0, _ln.p1, _ln.hb, 0.98, _ln.warp)
 		var vy: float = (_ln.p1.y - e0.y) / (0.02 * _ln.T)
 		var dh: Vector3 = _ln.dir

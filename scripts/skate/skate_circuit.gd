@@ -156,9 +156,19 @@ const CRESTS := [["THE RISE", RISE_L]]   # mark, metres past it (the top). THE D
 ## crest + edge where the road changes level gets a POP line: an ollie in its zone (or a free air that flies
 ## INTO it) rides one authored arc to a set landing on the road. mark, m (the top), zone start (m before),
 ## landing (m past), apex (m). Landings are short where the road bends (the chord must stay on the road).
+## Opt. 6th field: {"keep_speed": a quick hop at YOUR speed (no float), "tight": the zone box hugs the road
+## edges (no margin along the road: another road crosses close before it), "lift": the line ends this many m
+## higher (with apex 0 the line PEAKS at its end, then a short set fall lands it)}.
+## THE SADDLE's start (2026-12-14): the roof edge, 24 > 18 m. Its first line landed 45 m out and SKIPPED the
+## first HOOP (22 m). This one is a short hop that lands at SADDLE_SET[3] m, BEFORE hoop 1, on your side of
+## the road (the chain still links). The zone starts 5 m before the edge: THE CLIMB's top crosses THE ROOF
+## 14 m before it at grade (its edge is 6 m before), so the box is "tight". An earlier pop on the roof flies
+## INTO the zone and is caught onto the line (SkateBoard._capture_line). Apex 0 + lift: a steep line end on
+## this DOWNSLOPE skimmed 17 m (SkateBoard._no_snap stays 0.15 s after a pop line: it does not count down ON
+## the line), past hoop 1 at 45 m/s. Lands ~+12 m at cruise, ~+19 m at 45 m/s.
+const SADDLE_SET := ["THE SADDLE", 0.0, 5.0, 5.0, 0.0, {"keep_speed": true, "tight": true, "lift": 0.25}]
 const SET_CHANGES := [["THE TRENCH", 5.0, 12.0, 45.0, 3.0], ["THE TRENCH", 245.0, 30.0, 35.0, 3.0],
-		["THE CLIMB", 165.0, 30.0, 45.0, 3.0], ["THE RISE", RISE_L, 30.0, 45.0, 3.0]]
-		# (no line at THE SADDLE's start: its line skipped the first HOOP; that top never throws a board)
+		["THE CLIMB", 165.0, 30.0, 45.0, 3.0], ["THE RISE", RISE_L, 30.0, 45.0, 3.0], SADDLE_SET]
 const CREST_FLY := 36.0                 # an air over a top only above this (m/s: cruise is 31, a boost adds 8)
 const CREST_VY := 2.0                   # up speed = (speed - CREST_FLY) x this: 40 m/s = 8 m/s up, ~1 s air
 const CREST_VY_MAX := 8.0               # ... never more (m/s): a boost CHAIN at 53 m/s threw the demo 79 m up
@@ -278,6 +288,34 @@ static func at(mark: String, m := 0.0) -> int:
 ## The road's half width at plan index i (THE PLAZA is wider). SkateRun's out-of-bounds test.
 static func half_w(i: int) -> float:
 	return PLAZA_W * 0.5 if (i >= at("THE PLAZA", -4.0) and i <= at("THE PLAZA", PLAZA_L + 4.0)) else ROAD_W * 0.5
+
+## A box round the road from plan index i0 to i1: its edge points (half width hw) + 0.5 m under, 5 m over.
+static func road_box(i0: int, i1: int, hw: float) -> AABB:
+	var lo := Vector3.INF
+	var hi := -Vector3.INF
+	for i in range(i0, i1 + 1):
+		var rt := dir(i).cross(Vector3.UP)
+		for e in [-1.0, 1.0]:
+			var q: Vector3 = pos(i) + rt * e * hw
+			lo = lo.min(q)
+			hi = hi.max(q)
+	return AABB(lo - Vector3.UP * 0.5, hi - lo + Vector3.UP * 5.5)
+
+## A SET CHANGE's launch zone (SET_CHANGES entry -> a layout launcher, local coords). Static: tests read it.
+static func set_change_zone(sc: Array) -> Dictionary:
+	var so: Dictionary = sc[5] if sc.size() > 5 else {}
+	var sbox: AABB
+	if so.get("tight", false):
+		sbox = road_box(at(sc[0], sc[1] - sc[2]), at(sc[0], sc[1] + 3.0), ROAD_W * 0.5 + 1.0)
+	else:
+		var s0 := pos(at(sc[0], sc[1] - sc[2]))
+		var s1 := pos(at(sc[0], sc[1] + 3.0))
+		var sw := Vector3(ROAD_W * 0.5 + 1.0, 0, ROAD_W * 0.5 + 1.0)
+		sbox = AABB(s0.min(s1) - sw - Vector3.UP * 0.5, (s1 - s0).abs() + sw * 2.0 + Vector3.UP * 5.0)
+	var sl := {"pop": [pos(at(sc[0], sc[1] + sc[3])) + Vector3.UP * so.get("lift", 0.0), sc[4]], "dir": dir(at(sc[0], sc[1] + sc[3])), "centre": pos(at(sc[0], sc[1])), "side_max": ROAD_W * 0.5 - 2.0}
+	if so.get("keep_speed", false):
+		sl["keep_speed"] = true
+	return {"aabb": sbox, "dir": dir(at(sc[0], sc[1])), "vy": 0.0, "h_min": 0.0, "h_max": 0.0, "set_change": true, "line": sl}
 
 static func pos(i: int) -> Vector3:
 	return (plan().pts as PackedVector3Array)[i]
@@ -489,6 +527,8 @@ func _build_circuit(with_bg: bool) -> Dictionary:
 						"dir": dir(el), "centre": qb, "side_max": 0.0, "keep_speed": true}})   # a quick hop at YOUR speed (a set float braked 42 m/s to 14)
 		if with_bg:
 			_pad_strip(ea, eb, rr[4], RAIL_ENTRY[2] * 2.0, Color(0.98, 0.84, 0.3), Color(0.12, 0.1, 0.16))
+	if with_bg:
+		_rail_cues()
 	# P6 THE LEDGE: a pop near the lip = one set arc over the drop (the board's LAUNCH zone)
 	var li := at("THE LEDGE")
 	var ld := dir(li)
@@ -520,12 +560,7 @@ func _build_circuit(with_bg: bool) -> Dictionary:
 				"dir": hd, "vy": 0.0, "h_min": 0.0, "h_max": 0.0,
 				"line": {"roll": [pos(at(cg[0], cg[1] + CREST_LINE[0])), CREST_LINE[1]], "dir": dir(at(cg[0], cg[1] + CREST_LINE[0])), "centre": hc, "side_max": ROAD_W * 0.5 - 1.0, "keep_speed": true}})
 	for sc in SET_CHANGES:                            # SET CHANGES: a pop over a level change = its scripted line
-		var s0 := pos(at(sc[0], sc[1] - sc[2]))
-		var s1 := pos(at(sc[0], sc[1] + 3.0))
-		var sw := Vector3(ROAD_W * 0.5 + 1.0, 0, ROAD_W * 0.5 + 1.0)
-		var sbox := AABB(s0.min(s1) - sw - Vector3.UP * 0.5, (s1 - s0).abs() + sw * 2.0 + Vector3.UP * 5.0)
-		layout.launchers.append({"aabb": sbox, "dir": dir(at(sc[0], sc[1])), "vy": 0.0, "h_min": 0.0, "h_max": 0.0, "set_change": true,
-				"line": {"pop": [pos(at(sc[0], sc[1] + sc[3])), sc[4]], "dir": dir(at(sc[0], sc[1] + sc[3])), "centre": pos(at(sc[0], sc[1])), "side_max": ROAD_W * 0.5 - 2.0}})
+		layout.launchers.append(set_change_zone(sc))
 	# R5 SPEED PADS (ADD pads): a striped strip on the road, one burst per entry
 	for pd in PADS:
 		var pi0 := at(pd[0], pd[1])
@@ -1250,6 +1285,114 @@ func _pad_strip(i0: int, i1: int, side: float, w := PAD_W, c0 := Color(1, 0.2, 0
 		var c := (a + b) * 0.5 + Vector3.UP * 0.03
 		plate.global_position = c
 		plate.look_at(c + (b - a), Vector3.UP)
+
+## RAIL ENTRY CUES (2026-12-14: at 150+ km/h a lane is crossed in ~0.3 s and nothing said you were in
+## one). Look only, no collision, map only (no HUD): CUE_CHEV chunky chevrons painted IN each lane, pointing
+## at the rail, and an overhead RAIL board on an arm over the lane where it starts (CUE_SIGN_H m up: an
+## ollie at K 3 peaks ~5 m). Flat colours, hard pixel edges.
+const CUE_CHEV := [13.0, 9.0, 5.0]       # chevrons: metres before the rail start (the lane is RAIL_ENTRY[0] .. [1])
+const CUE_CHEV_SIZE := Vector2(2.8, 2.4) # chevron decal (m): across, along
+const CUE_SIGN_H := 7.0                  # the board's centre over the road (m)
+const CUE_SIGN := Vector2(5.0, 2.6)      # the board (m)
+const CUE_COL := Color(0.3, 0.95, 1.0)   # cyan: reads on the lane's yellow AND dark bands (the hoop colour)
+const CUE_INK := Color(0.08, 0.07, 0.12)
+const CUE_YEL := Color(0.98, 0.84, 0.3)
+
+## A chevron pointing UP the image (= along the road on a flat decal; DOWN on the board when `down`).
+static func cue_chevron_img(down := false) -> Image:
+	var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var inside := func(x: int, y: int) -> bool:
+		var yy := 15 - y if down else y
+		var d := yy - 2 - absf(x - 7.5)
+		return d >= -0.5 and d < 4.0 and yy <= 13
+	for y in 16:
+		for x in 16:
+			if inside.call(x, y):
+				img.set_pixel(x, y, CUE_COL)
+			else:
+				for o in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+					var q: Vector2i = Vector2i(x, y) + o
+					if q.x >= 0 and q.x < 16 and q.y >= 0 and q.y < 16 and inside.call(q.x, q.y):
+						img.set_pixel(x, y, CUE_INK)        # a 1 px ink outline
+						break
+	return img
+
+## The board face: a 2 px yellow frame, ink inside, 3 cyan down-chevrons in the lower half ("RAIL" is a label).
+static func cue_board_img() -> Image:
+	var img := Image.create(40, 20, false, Image.FORMAT_RGBA8)
+	img.fill(CUE_YEL)
+	img.fill_rect(Rect2i(2, 2, 36, 16), CUE_INK)
+	var ch := cue_chevron_img(true)
+	for k in 3:
+		for y in 8:
+			for x in 8:
+				var c := ch.get_pixel(x * 2, y * 2 + 1)
+				if c.a > 0.5 and c != CUE_INK:
+					img.set_pixel(8 + k * 9 + x, 10 + y - 1, CUE_COL)
+	return img
+
+static func _cue_mat(img: Image) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	m.alpha_scissor_threshold = 0.5
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
+
+## Where the cues sit (static: tests read it): per rail {"name", "chev": [Transform3D] (flat decals, local),
+## "post", "arm", "board" (Transform3D), "label" (Vector3), "face" (the way the board faces = toward the rider)}.
+static func rail_cues() -> Array:
+	var out := []
+	for rr in RAILS:
+		var cue := {"name": rr[0], "chev": []}
+		for m in CUE_CHEV:
+			var i := at(rr[1], rr[2] - m)
+			var f := (pos(mini(i + 1, plan().pts.size() - 1)) - pos(maxi(i - 1, 0))).normalized()   # along, with the slope
+			var rt := dir(i).cross(Vector3.UP).normalized()
+			var up := rt.cross(f).normalized()
+			cue.chev.append(Transform3D(Basis(rt * CUE_CHEV_SIZE.x, f * CUE_CHEV_SIZE.y, up), pos(i) + rt * rr[4] + up * 0.05))
+		var si := at(rr[1], rr[2] - RAIL_ENTRY[0])
+		var d := dir(si)
+		var rt2 := d.cross(Vector3.UP).normalized()
+		var sg := signf(rr[4])
+		var post_off: float = sg * maxf(half_w(si) + 1.6, absf(rr[4]) + 2.5)   # outside the road edge (and the barricade)
+		var base := pos(si)
+		var top := CUE_SIGN_H + CUE_SIGN.y * 0.5 + 0.4
+		cue.post = Transform3D(Basis.IDENTITY.scaled(Vector3(0.5, top, 0.5)), base + rt2 * post_off + Vector3.UP * top * 0.5)
+		var arm_l: float = absf(post_off - rr[4]) + CUE_SIGN.x * 0.5
+		cue.arm = Transform3D(Basis(rt2 * arm_l, Vector3.UP * 0.4, d * 0.4), base + rt2 * (post_off - sg * arm_l * 0.5) + Vector3.UP * (top - 0.2))
+		var bc: Vector3 = base + rt2 * rr[4] + Vector3.UP * CUE_SIGN_H
+		cue.board = Transform3D(Basis(rt2 * CUE_SIGN.x, Vector3.UP * CUE_SIGN.y, -d), bc)
+		cue.backing = Transform3D(Basis(rt2 * (CUE_SIGN.x + 0.2), Vector3.UP * (CUE_SIGN.y + 0.2), d * 0.25), bc + d * 0.14)
+		cue.label = bc + Vector3.UP * CUE_SIGN.y * 0.22 - d * 0.05
+		cue.face = -d
+		out.append(cue)
+	return out
+
+func _rail_cues() -> void:
+	var chev: Array[Transform3D] = []
+	var steel: Array[Transform3D] = []
+	var boards: Array[Transform3D] = []
+	var backs: Array[Transform3D] = []
+	for cue in rail_cues():
+		for xf in cue.chev:
+			chev.append(xf)
+		steel.append(cue.post)
+		steel.append(cue.arm)
+		boards.append(cue.board)
+		backs.append(cue.backing)
+		var lbl := _label("RAIL", 18)
+		lbl.modulate = CUE_YEL
+		add_child(lbl)
+		lbl.global_position = cue.label
+		lbl.look_at(cue.label - (cue.face as Vector3), Vector3.UP)
+	_multi(chev, QuadMesh.new(), _cue_mat(cue_chevron_img()))
+	_multi(steel, BoxMesh.new(), SkatePark._checker(Color(0.16, 0.16, 0.24), CUE_YEL, 0.5))
+	_multi(boards, QuadMesh.new(), _cue_mat(cue_board_img()))
+	_multi(backs, BoxMesh.new(), SkatePark._flat(CUE_INK))
 
 ## R6 bends: runs of plan points turning at ARROW_R or tighter (one sign), not THE HAIRPIN.
 ## [i0, i1, side] (side +1 = a right bend).

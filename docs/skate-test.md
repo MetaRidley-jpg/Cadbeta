@@ -534,3 +534,10 @@ T (2026-12-14): "look for similar bugs" (after "The magnet needs to be like 0.01
 T (2026-12-14): "I want a drift button and continue improvements".
 - DRIFT = hold the DRIFT button (Q / Ctrl; phone: left of OLLIE) + steer past 0.3. Let go = DRIFT BOOST. Brake + turn still drifts (`BRAKE_DRIFT`).
 - A free air on a track bends with the road at up to 1.3 rad/s (`road_follow`, `AIR_FOLLOW_*`), so a drift-turn ollie lands on the bend. Set arcs, lines, rail hops and side exits are never bent.
+
+## Swarm round: rider trim, park + bean lanes, SADDLE line, lane cues (T 2026-12-14)
+T (2026-12-14): "Swarm it" (continue improvements).
+- Park + bean rails all have entry lanes (pop in the paint = onto the rail). The park HIGH RAIL + kicker moved 10 m north; the bean LOW RAIL moved to the inside.
+- THE SADDLE pop is a set line that lands before hoop 1. Circuit lanes have chevrons + a RAIL board.
+- A pop line's end clears the no-land window (`_no_snap`).
+- The rider is 2,200 tris; the curls read apart from behind.
