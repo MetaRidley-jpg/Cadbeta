@@ -1221,3 +1221,13 @@ T (2026-12-14): "The magnet needs to be like 0.01 meters and very weak not pull 
 - RAIL ENTRY LANES (`SkateCircuit.RAIL_ENTRY`): every circuit rail has a painted yellow / black lane in front of its start (16 .. 2 m before it, 3.2 m wide). A pop IN the lane rides one set line onto the rail at your own speed (`keep_speed`); it locks on landing. Outside the lane a pop is a free ollie. The lane test is exact (`SkateBoard.in_lane`; the zone AABB is loose on a bend). A free air into the lane is caught too (`_capture_line`).
 - Demo lap: rides DOME RAIL's lane at any speed (52 m/s off the hoops) and grinds it.
 - Tests: skate 301 / 301 (+2 lanes, +4 checks): 0.5 m beside a rail = no grind and 0.000 m sideways drift; a pop in the road's middle beside the DOME RAIL lane = a free ollie; every lane holds its rail line and not a point 3 m toward the middle; the DOME RAIL entry grinds 153 m. All 10 suites pass. Frames checked: the lane paint and the 50-50 on DOME RAIL.
+
+## Skate: similar-bug hunt: rail side exits into walls (2026-12-14)
+T (2026-12-14): "look for similar bugs" (after "The magnet needs to be like 0.01 meters and very weak not pull you from across the track and throw you into a wall").
+- AUDIT (the magnet bug = a distance scaled by the world, or a loose box, that yanks you sideways):
+  - Every launch zone, pad and crest on THE CIRCUIT and THE BEAN: none covers another road (zone vs plan points, a headless audit). The capture column (+30 m over a lined zone) holds no other road.
+  - Pads, hoops, boosts and drift boosts push along YOUR motion, never sideways. The wall push is 2.6 m/s outward only.
+  - World-scaled windows left: vertical only (`HOP_RELOCK`, `GRIND_BELOW`, ray lengths). Not sideways pulls.
+- FOUND + FIXED: a RAIL SIDE EXIT (stick held at a rail hop) drifted ~14 m sideways (20 m+ over a crest). From DOME RAIL (2.5 m from its barricade, 13.5 m from the far one) EITHER way hit a wall. Now `_side_room` measures the room to the nearest "skate_wall" that side (less `HOP_SIDE_MARGIN` 2 m); the air stops the sideways drift when it is used (`_side_left` in `_air`); under `HOP_SIDE_MIN` 1.5 m of room the hop stays in line and re-locks.
+- Demo flag `--sksidehop` (the circuit demo side-exits DOME RAIL away from its wall).
+- Tests: skate 303 / 303 (+2 lanes, +2 checks: toward the near wall = an in-line hop + re-lock; away = off onto the road, stops short of the far wall). 8 jitter seeds pass. All 10 suites pass. Frames checked: the side exit lands on the road (A+), about 2 m from the far wall.

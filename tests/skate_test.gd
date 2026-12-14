@@ -307,7 +307,12 @@ func _ready() -> void:
 		{"name": "rail_near", "at": Vector3(SkatePark.RAIL_X + 0.5, 0.35, 15), "dir": Vector3.FORWARD, "speed": 0.0, "late_row": true,
 			"input": func(t, b): return _rail_run(t, b, 2.0, false, 0.0, false)},
 		# ... and on the circuit a pop in the road's MIDDLE beside the DOME RAIL entry lane is a free ollie
-		{"name": "circ_entry_mid", "share": "circ_crest", "circuit": ["THE SADDLE", 40.0, "THE DOME", 80.0], "speed": 26.0, "auto": true, "late_row": true,
+		# a rail SIDE EXIT never flies into a near wall: DOME RAIL is 2.5 m from its barricade (T 2026-12-14)
+		{"name": "circ_hop_wall", "share": "circ_plaza_pop", "circuit": ["THE SADDLE", 40.0, "THE DOME", 80.0], "speed": 26.0, "auto": true, "late_row": true,
+			"input": func(t, b): return _circ_in(t, b, "drail_hopR")},
+		{"name": "circ_hop_away", "share": "circ_hairpin", "circuit": ["THE SADDLE", 40.0, "THE DOME", 80.0], "speed": 26.0, "auto": true, "late_row": true,
+			"input": func(t, b): return _circ_in(t, b, "drail_hopL")},
+		{"name": "circ_entry_mid", "share": "circ_kick_pop", "circuit": ["THE SADDLE", 40.0, "THE DOME", 80.0], "speed": 26.0, "auto": true, "late_row": true,
 			"input": func(t, b): return _circ_in(t, b, "drail_mid")},
 	]
 	var park_n := specs.filter(func(x): return not x.get("origin", false) and not x.get("late_row", false)).size()   # a "late_row" lane sits past the grid: it never moves the others (a new row moved every lane and broke the big pipe)
@@ -642,10 +647,10 @@ func _circ_in(_t: float, b: SkateBoard, mode: String) -> Vector3:
 	var lp0 := b.global_position - org
 	var side := 0.0
 	var jump := 0.0
-	if mode == "drail" or mode == "drail_mid":   # DOME RAIL: line up in its ENTRY LANE, ollie once before its start
+	if mode == "drail" or mode == "drail_mid" or mode.begins_with("drail_hop"):   # DOME RAIL: line up in its ENTRY LANE, ollie once before its start
 		var si := SkateCircuit.at(SkateCircuit.RAILS[4][1], SkateCircuit.RAILS[4][2])
 		var s_al := (lp0 - SkateCircuit.pos(si)).dot(SkateCircuit.dir(si))
-		side = SkateCircuit.RAILS[4][4] if s_al > -45.0 and s_al < 150.0 and mode == "drail" else 0.0
+		side = SkateCircuit.RAILS[4][4] if s_al > -45.0 and s_al < 150.0 and mode != "drail_mid" else 0.0
 		jump = 1.0 if b.grounded and s_al > -9.0 and s_al < -3.0 and not b.get_meta("popped", false) else 0.0
 		if jump > 0.0:
 			b.set_meta("popped", true)
@@ -678,6 +683,13 @@ func _circ_in(_t: float, b: SkateBoard, mode: String) -> Vector3:
 			var ka: float = (b.global_position - org - kk.lip).dot(kk.dir)
 			if ka > -(SkateTrack.KICK_L + 10.0) and ka < -b.speed() * 0.03:
 				jump = 1.0
+	if mode.begins_with("drail_hop") and b.grinding and b.grind_name == "DOME RAIL" and b.grind_time > 1.0 and not b.get_meta("hop_done", false):
+		var hsg := 1.0 if mode == "drail_hopR" else -1.0   # a SIDE EXIT: the stick held to one side at the hop
+		turn = hsg
+		jump = 1.0 if b.grind_time < 1.15 else 0.0
+		if jump == 0.0:
+			b.set_meta("hop_done", true)
+			b.set_meta("hop_right", (b.board.x * hsg).dot(SkateCircuit.road_dir_at(lp0).cross(Vector3.UP)))   # > 0 = toward DOME RAIL's wall
 	return Vector3(0, turn, jump)
 
 ## The stick HELD the whole air (never let go): a phone player who keeps the thumb on.
@@ -1829,6 +1841,15 @@ func _checks_circuit() -> void:
 	var cem := _case("circ_entry_mid")
 	print("circ_entry_mid: grinds %s | bails %d | off road %.1f | pops %d" % [str(cem.grinds.map(func(g): return g.name)), cem.bails, cem.get("circ_off", 0.0), cem.pops.size()])
 	check(cem.pops.size() >= 1 and cem.grinds.is_empty() and cem.bails == 0 and cem.get("circ_off", 0.0) < SkateTrack.ROAD_W * 0.5, "RAIL ENTRY LANE: a pop in the road's middle beside it is a free ollie (no line onto a rail 5.5 m away)")
+	for hop_n in ["circ_hop_wall", "circ_hop_away"]:
+		var hc := _case(hop_n)
+		var h_dome: Array = hc.grinds.filter(func(g): return g.name == "DOME RAIL")
+		var h_right: float = hc.b.get_meta("hop_right", 0.0)
+		print("%s: hop toward wall %s | DOME grinds %d %s | bails %d | off road %.1f" % [hop_n, str(h_right > 0.0), h_dome.size(), str(h_dome.map(func(g): return snappedf(g.dist, 0.1))), hc.bails, hc.get("circ_off", 0.0)])
+		if h_right > 0.0:
+			check(h_dome.size() >= 2 and hc.bails == 0 and hc.get("circ_off", 0.0) < SkateTrack.ROAD_W * 0.5, "RAIL SIDE EXIT toward a near wall: refused, the hop stays in line and re-locks (no throw into the wall)")
+		else:
+			check(h_dome.size() == 1 and hc.bails == 0 and hc.get("circ_off", 0.0) < SkateTrack.ROAD_W * 0.5 - 1.0, "RAIL SIDE EXIT away from the wall: it jumps off onto the open road and stops drifting short of the far wall")
 	var ent_ok := true
 	for rr in SkateCircuit.RAILS:
 		var e_a := SkateCircuit.at(rr[1], rr[2] - SkateCircuit.RAIL_ENTRY[0])

@@ -182,6 +182,9 @@ const RAIL_LEAN_RATE := 8.0     # ... eased at this (1/s), in and out. VISUAL ON
 const GRIND_BALANCE := false    # TRUCKS LOCK (T): no balance bail on a rail. true = the old pass-3 balance game
 const HOP_SIDE_IN := 0.5        # RAIL HOP: a jump off a rail with the stick past this = jump OFF to that side ...
 const HOP_SIDE_V := 4.0         # ... at this sideways speed (m/s, x sk). Else the hop stays IN LINE with the rail
+const HOP_SIDE_MARGIN := 2.0    # ... a side exit stops drifting this short of a wall (m) (`_side_room`, `_side_left`)
+const HOP_SIDE_MIN := 1.5       # ... and under this much room (m) it is no side exit: the hop stays in line
+const HOP_SIDE_LOOK := 12.0     # ... walls are looked for this far (m, x wk)
 const HOP_RELOCK := 0.6         # ... and locks back on when the feet come down within this of it (m, x wk)
 const VERT_ALIGN_RATE := 8.0    # vert air: the deck turns to the wall below this fast (1/s)
 const GRIND_FRICTION := 0.8     # (m/s²)
@@ -454,6 +457,8 @@ var rail_lean := 0.0            # RAIL LEAN now (rad, + = to the rider's right);
 var _lean_axis := Vector3.FORWARD
 var _hop_seg := 0               # RAIL HOP: the segment the hop is over (tracked tick to tick)
 var _hop_dir := Vector3.ZERO     # RAIL HOP: the rail direction last tick (the board turns with it)
+var _side_dir := Vector3.ZERO     # a rail SIDE EXIT: its sideways direction ...
+var _side_left := 0.0             # ... and the room left (m): the drift stops at 0 (never into a wall)
 var _side_rail := PackedVector3Array()   # a side exit skips this rail (magnet + lock) until the board lands
 var rail_hop := false           # RAIL HOP: in the air off a rail, held IN LINE with it (T: "tightly")
 var _hop_rail: PackedVector3Array
@@ -1018,6 +1023,7 @@ static func rank_of(info: Dictionary, kk := 1.0) -> int:
 
 func _take_off() -> void:
 	grounded = false
+	_side_left = 0.0                              # (a rail side exit sets it right after this)
 	air_popped = false                            # a pop sets it again right after this
 	dash_charge = 0.0
 	_drift_cancel()
@@ -1116,6 +1122,10 @@ static func ac_spin_err(nose: Vector3, vh: Vector3) -> float:
 
 func _air(dt: float) -> void:
 	air_time += dt
+	if _side_left > 0.0:                          # a rail SIDE EXIT: drift sideways only as far as the room
+		_side_left -= maxf(velocity.dot(_side_dir), 0.0) * dt
+		if _side_left <= 0.0:
+			velocity -= _side_dir * maxf(velocity.dot(_side_dir), 0.0)
 	var vy := velocity.y
 	var k := 1.0
 	if absf(vy) < HANG_BAND * sk:
@@ -1345,8 +1355,12 @@ func _grind(dt: float) -> void:
 		_end_grind(false)
 		n = Vector3.UP
 		_ollie()
-		if absf(side_in) >= HOP_SIDE_IN:          # stick held: jump OFF to that side
-			velocity += board.x * signf(side_in) * HOP_SIDE_V * sk
+		var side_dir := board.x * signf(side_in)
+		var room := _side_room(side_dir) if absf(side_in) >= HOP_SIDE_IN else 0.0
+		if room >= HOP_SIDE_MIN:                  # stick held: jump OFF that side, at most `room` m sideways (LANDS ON THE ROAD)
+			velocity += side_dir * HOP_SIDE_V * sk
+			_side_dir = Vector3(side_dir.x, 0.0, side_dir.z).normalized()
+			_side_left = room
 			_side_rail = hop_pts                  # ... and the magnet must not pull it back on
 		else:                                     # RAIL HOP: stay in line, lock back on
 			rail_hop = true
@@ -1452,6 +1466,20 @@ func _hop_hold() -> void:
 	var vh := Vector3(velocity.x, 0.0, velocity.z)
 	vh = bd * vh.dot(bd)                          # along the rail only
 	velocity = Vector3(vh.x, velocity.y, vh.z)
+
+## A rail SIDE EXIT must land on the road, never in a wall (T 2026-12-14: "throw you into a wall"). On THE
+## CIRCUIT a full HOP_SIDE_V hop drifts ~14 m sideways (20 m+ over a crest): from DOME RAIL (2.5 m from its
+## barricade, 13.5 m from the far one) EITHER way hit a wall. The room = the distance to the nearest
+## "skate_wall" that side (less HOP_SIDE_MARGIN); the air then stops the sideways drift when it is used up
+## (`_side_left`, in `_air`). Under HOP_SIDE_MIN m of room the hop stays in line.
+func _side_room(side: Vector3) -> float:
+	var q := PhysicsRayQueryParameters3D.create(global_position, global_position + side.normalized() * HOP_SIDE_LOOK * wk)
+	q.collision_mask = collision_mask
+	q.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty() or not (hit.collider as Node).is_in_group("skate_wall"):
+		return INF
+	return global_position.distance_to(hit.position) - HOP_SIDE_MARGIN
 
 func _exit_end(s_clamped: float) -> void:
 	_g_s = s_clamped
@@ -1731,6 +1759,7 @@ func _flung(fn: Vector3, v: Vector3, dt: float) -> bool:
 	return spd * spd * curvature > FLING_K * G * maxf(n.y, 0.05)
 
 func _land(pre_v: Vector3, fn: Vector3) -> void:
+	_side_left = 0.0
 	on_line = false
 	rail_hop = false
 	_side_rail = PackedVector3Array()

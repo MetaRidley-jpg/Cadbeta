@@ -525,3 +525,7 @@ T: "rails magnet pulling, out of bounds and add a ghost function that you could 
 T (2026-12-14): "The magnet needs to be like 0.01 meters and very weak not pull you from across the track and throw you into a wall, improve track".
 - The grind reach is CONTACT: the deck's reach across the line + 0.01 m (`GRIND_SNAP`), never x the world scale. The air nudge is the same reach at 2 / s. A catch from above stays 1.6 m.
 - THE CIRCUIT: rails are hit BY DESIGN: a painted ENTRY LANE before each rail; a pop in it = a set line onto the rail (`SkateCircuit.RAIL_ENTRY`, `SkateBoard.in_lane`). Knobs: zone 16 .. 2 m before the rail, half width 1.6 m, landing 5 m into the rail, apex 1.2 m over it.
+
+## Rail side exits never fly into a wall (T 2026-12-14)
+T (2026-12-14): "look for similar bugs" (after "The magnet needs to be like 0.01 meters and very weak not pull you from across the track and throw you into a wall").
+- A side exit drifts sideways only as far as the ROOM to the nearest wall (`_side_room`, less `HOP_SIDE_MARGIN` 2 m); then it flies straight (`_side_left`). Under `HOP_SIDE_MIN` 1.5 m of room the hop stays in line. `--sksidehop` records it.

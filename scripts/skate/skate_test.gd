@@ -111,6 +111,7 @@ var _demo_lands := 0
 var _demo_land_t := 0.0
 var _track := false                             # THE BEAN track (--sktrack, ?skate&track, key T)
 var _dbg := false                               # --skdbg
+var _sidehop := false                           # --sksidehop: the circuit demo side-exits DOME RAIL (away from its wall)
 var run: SkateRun                                # THE RUN: out of bounds, laps, the ghost, telemetry -> T's server
 var _ghost: Node3D                               # the best lap's rider (THE CIRCUIT)
 var _runs_url := ""                              # --skruns=URL / ?runs=URL (else SkateRun.RUNS_URL)
@@ -196,6 +197,7 @@ func _ready() -> void:
 		course.bit_taken.connect(func(): Sfx.play("tap", -14.0))
 	board.landed.connect(_on_landed)
 	_dbg = OS.get_cmdline_user_args().has("--skdbg")
+	_sidehop = OS.get_cmdline_user_args().has("--sksidehop")
 	if _dbg:
 		board.took_off.connect(func(vert): print("DBG off t %.2f line %s vert %s pos %s v %s n %s walls %d" % [_demo_t, board.on_line, vert, board.global_position.snapped(Vector3.ONE * 0.01), board.velocity.snapped(Vector3.ONE * 0.1), board.n.snapped(Vector3.ONE * 0.01), board.get_slide_collision_count()]))
 	board.landed.connect(func(c, info):
@@ -625,6 +627,10 @@ func _demo_inputs(dt: float) -> Vector3:
 		if _dbg and _demo_t >= _dbg_next:            # --skdbg: a lap trace (1 line a second)
 			_dbg_next = floorf(_demo_t) + 1.0
 			print("DBG lap t %.0f idx %d pos %s v %.1f %s%s" % [_demo_t, _cst.get("i", 0), clp.snapped(Vector3.ONE * 0.1), board.speed(), "G" if board.grounded else "A", " GRIND" if board.grinding else ""])
+		if _sidehop and board.grinding and board.grind_name == "DOME RAIL" and board.grind_time > 1.0 and not board.get_meta("hop_done", false):
+			if board.grind_time >= 1.15:
+				board.set_meta("hop_done", true)
+			return Vector3(0, -1.0, 1.0 if board.grind_time < 1.15 else 0.0)   # stick held AWAY from the wall + a hop
 		if not board.grounded:
 			return Vector3(0, 1.0 if board.set_arc and board.air_time > 0.15 and absf(board.air_spin) < TAU - 0.1 and board.velocity.y > -6.0 * sk else 0.0, 0)   # spin on LAUNCH airs only: a free air spin bends the line (off the high road)
 		var cdr := SkateCircuit.drift_input(board, clp, cturn)   # DRIFT-MATCHED TURNS: every turn in a drift
