@@ -1,6 +1,8 @@
 """Paint the Forma rider from 4 pictures (front = T's render, right / back / left = T's Meshy views).
 
-python3 tools/forma/rider/obj_project.py IN.obj CUTOUT.png VIEWS_DIR OUT_DIR
+python3 tools/forma/rider/obj_project.py IN.obj CUTOUT.png VIEWS_DIR OUT_DIR [--forma=rider.forma]
+- --forma: the .forma file IN.obj came from (default: rider.forma beside this script). Its "# CURL"
+  and "# SEAT" lines place the drill-curl bands and the black seat (make_rider_forma.py writes them).
 - IN.obj: Forma `eval --scene --out` (Z-up, units = cut-out px / 100, viewer at -Y; make_rider_forma.py).
 - Each face takes the picture whose camera it faces most (front, right, back, left). Faces that point
   within ~70 deg of the front always take T's render (FRONT_MIN): from the front it IS T's picture.
@@ -31,6 +33,9 @@ BLEED = 48                       # px the edge colours grow past each outline
 
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 fit_out = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--fit=")), "")
+# the drill-curl axes ("# CURL" lines written by make_rider_forma.py): --forma=PATH, else rider.forma here
+forma_path = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--forma=")),
+                  os.path.join(os.path.dirname(os.path.abspath(__file__)), "rider.forma"))
 src, cut_path, views_dir, out = args
 os.makedirs(out, exist_ok=True)
 
@@ -228,8 +233,14 @@ FRONT = np.array([0.0, -1.0, 0.0])
 def paint_of(nm, idx, n):
     """-> (kind, colour, decal key) or None (= T's pictures: front projection / snapped colour)"""
     zt = V[idx][:, 2].max()        # by the face's TOP: a face that reaches above a cap is not under it
-    if nm == "hair": return ("flat", HAIR_C, None)
+    if nm == "hair":
+        kb = curl_band(V[idx].mean(0), n)
+        if kb is not None:
+            return ("band_flat", tuple(int(c) for c in np.clip(HAIR_C * kb, 0, 255)), None)
+        return ("flat", HAIR_C, ("mirror",))
     if nm == "buckle": return ("decal", PAINT["buckle"][1], "buckle")
+    # the seat's faces outside the torso = the briefs (T's sheet side view); front faces keep T's picture
+    if nm == "body" and float(n @ FRONT) < FRONT_MIN and on_seat(idx, n): return ("flat", BLAK_C, ("mirror",))
     if nm.startswith("leg"):
         if zt < FOOT_Z + FOOT_TOL:
             key = "foot_" + nm[-1]
@@ -248,6 +259,46 @@ for _nm, _idx in faces:
     b = _dbox.get(_k, [1e9, -1e9, 1e9, -1e9])
     _dbox[_k] = [min(b[0], _P[:, 0].min()), max(b[1], _P[:, 0].max()), min(b[2], _P[:, 2].min()), max(b[3], _P[:, 2].max())]
 LIGHT = np.array([-0.35, -0.6, 0.72]); LIGHT /= np.linalg.norm(LIGHT)
+# CURL BANDS (audit 2026-12-14: from behind, the chase camera's view, the curls read as ONE pink
+# blob: every back face took the same dark step of the front light). Each drill roll is painted in
+# 3 flat bands round its OWN axis, the same from every side: light top, mid, dark underside. The dark
+# underside of one roll sits on the light top of the next: the rolls read as separate, like the
+# outlined rolls on T's sheet. The rest of the hair is lit from the front AND mirrored to the back.
+CURLS = []
+if os.path.exists(forma_path):
+    for ln in open(forma_path):
+        if ln.startswith("# CURL "):
+            t = ln.split()
+            CURLS.append((t[2], np.array([float(a) for a in t[3:6]]), np.array([float(a) for a in t[6:9]]), float(t[9])))
+SEAT = None                      # the hips seat (make_rider_forma.py HIPS): its faces are the black briefs
+if os.path.exists(forma_path):
+    for ln in open(forma_path):
+        if ln.startswith("# SEAT "):
+            t = [float(a) for a in ln.split()[2:8]]; SEAT = (np.array(t[:3]), np.array(t[3:]))
+def on_seat(idx, n):
+    # every corner on the seat's low-poly shell (inscribed: 0.85..1.02 of its radius) + the normal agrees
+    if SEAT is None: return False
+    q = (V[idx] - SEAT[0]) / SEAT[1]; rr = np.linalg.norm(q, axis=1)
+    if rr.max() > 1.02 or rr.min() < 0.85: return False
+    g = q.mean(0) / SEAT[1]; g /= (np.linalg.norm(g) + 1e-9)
+    return float(n @ g) > 0.7
+CURL_REACH = 1.15                # a hair face within this many radii of a roll's axis is that roll's
+CURL_UP = (0.55, -0.2)           # a side facet's up past [0] = the light top band, under [1] = the dark underside
+CURL_K = (1.12, 0.92, 0.66)      # light top, mid, dark underside (x the hair colour; flat, no light)
+def curl_band(c, n):
+    """-> the band colour factor for a hair face at centroid c with normal n, or None (not a roll)"""
+    best = None
+    for nm_c, a, b, r in CURLS:
+        ab = b - a; t = float((c - a) @ ab) / float(ab @ ab)
+        if t < 0.0: continue
+        dd = float(np.linalg.norm(c - (a + ab * min(t, 1.0))))
+        if dd <= r * CURL_REACH and (best is None or dd < best[0]):
+            best = (dd, ab / np.linalg.norm(ab))
+    if best is None: return None
+    ax = best[1]; npp = n - ax * float(n @ ax); ln = float(np.linalg.norm(npp))
+    if ln < 0.5: return CURL_K[1]                    # the roll's end cap
+    up = float(npp[2]) / ln
+    return CURL_K[0] if up > CURL_UP[0] else (CURL_K[2] if up < CURL_UP[1] else CURL_K[1])
 def shade(rgb, n):
     # flat facet light, 4 steps (chunky, like the facets in T's render)
     k = 0.72 + 0.4 * max(0.0, float(n @ LIGHT))
@@ -330,7 +381,12 @@ for _fi, (nm, idx) in enumerate(faces):
                 vts.append((px / AW, 1.0 - py / ATLAS_H)); corner.append("%d/%d/%d" % (i + 1, len(vts), len(vns)))
             count["decal"] = count.get("decal", 0) + 1
         else:
-            sx, sy = swatch(shade(pt[1], n))
+            if pt[0] == "band_flat":
+                sx, sy = swatch(pt[1])                   # a curl band: flat, no light
+            elif pt[2] == ("mirror",):
+                sx, sy = swatch(shade(pt[1], n * np.array([1.0, -1.0, 1.0]) if n[1] > 0.0 else n))   # back = lit like the front
+            else:
+                sx, sy = swatch(shade(pt[1], n))
             for i in idx:
                 vts.append(((x_paint + sx) / AW, 1.0 - sy / ATLAS_H)); corner.append("%d/%d/%d" % (i + 1, len(vts), len(vns)))
             count["paint"] = count.get("paint", 0) + 1
