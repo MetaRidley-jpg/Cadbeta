@@ -177,8 +177,10 @@ const RIDER_MESH_TEX := "res://art/skate/rider3d/rider_tex.png"
 const RIDER_RIG := true          # THE RIG: the model on SkateRig (trick poses); false = the static mesh
 const POSE_LAND := 0.2           # RIG: back to RIDE this long (s) before a landing
 const POSE_HAND_T := 0.25        # RIG: HANDSTAND after this long in a LAUNCH / set-line air with no input
-const POSE_LAY_T := 1.0          # RIG: LAY after this long on a grind
+const POSE_LAY_T := 1.0          # RIG: LAY after this long on a grind (grinds take turns: belly LAY, BACK LAY)
 const POSE_LOOK := PI * 0.5      # RIG: LOOK SPIN past this much spin
+const POSE_LAND_T := 0.3         # RIG: the LAND absorb lasts this long (s) after a touchdown (T 2026-12-14)
+const POSE_LAND_MIN := 0.25      # RIG: ... after an air of at least this long (s): a crest skim does not dip
 var rig: SkateRig                # THE RIG (null = the static mesh / cut-out)
 var pose_hold := ""              # --skpose=NAME: hold this pose (frames, the contact sheet)
 var rig_pose := "ride"           # the pose the board state asks for (tests)
@@ -2158,10 +2160,24 @@ func _tick_pose(dt: float) -> void:
 	rig.look_cam = c.global_position if c else Vector3.INF
 	rig.update(dt)
 
+var _pose_air := false           # RIG: in the air last tick (finds the touchdown)
+var _pose_air_t := 0.0           # RIG: how long that air lasted
+var _land_pose_t := 0.0          # RIG: the LAND absorb time left
+var _pose_grind := false         # RIG: on a grind last tick (counts grinds for the lay choice)
+var _lay_n := 0                   # RIG: grinds so far: odd = belly LAY, even = BACK LAY
+
 func pose_for_state(dt := 1.0 / 60.0) -> String:
 	if pose_hold != "":
 		return pose_hold
 	var air := not grounded and not grinding and bail_t <= 0.0
+	if air:
+		_pose_air = true
+		_pose_air_t = air_time
+	elif _pose_air:                               # the touchdown: the LAND absorb (a real air only)
+		_pose_air = false
+		if grounded and bail_t <= 0.0 and _pose_air_t >= POSE_LAND_MIN:
+			_land_pose_t = POSE_LAND_T
+	_land_pose_t = maxf(0.0, _land_pose_t - dt)
 	if not air:
 		_air_pose = ""
 		_land_eta = INF
@@ -2169,9 +2185,17 @@ func pose_for_state(dt := 1.0 / 60.0) -> String:
 	if bail_t > 0.0:
 		return "ride"
 	if grinding:
-		return "lay" if grind_time > POSE_LAY_T else "ride"
+		if not _pose_grind:
+			_pose_grind = true
+			_lay_n += 1                           # each grind takes the other lay: belly, back, belly...
+		if grind_time <= POSE_LAY_T:
+			return "ride"
+		return "backlay" if _lay_n % 2 == 0 else "lay"
+	_pose_grind = false
 	if grounded:
-		return "pop" if in_jump and charge > 0.05 else "ride"
+		if in_jump and charge > 0.05:
+			return "pop"
+		return "land" if _land_pose_t > 0.0 else "ride"
 	_eta_n -= 1                                   # the landing estimate: a ray + a sim, every 4th tick
 	if _eta_n <= 0:
 		_eta_n = 4
@@ -2189,7 +2213,7 @@ func pose_for_state(dt := 1.0 / 60.0) -> String:
 		_air_pose = "hug" if flipping else "look"   # a trick after the handstand takes over
 	if _land_eta < POSE_LAND:
 		return "ride"
-	return _air_pose if _air_pose != "" else "ride"
+	return _air_pose if _air_pose != "" else "jump"
 
 ## TRAIL: one point per tick at the tail of the deck (flat to the deck), newest first. A jump in
 ## position (reset, spawn) or a bail clears it. Colour = state.

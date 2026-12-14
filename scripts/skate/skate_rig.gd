@@ -12,7 +12,7 @@ extends Node3D
 ## MODEL SPACE: the deck top = y 0, her front = +Z, up = +Y, HER LEFT = +X ("_l" bones are on +X).
 ## Poses = per-bone rotations relative to the rest (euler deg, model axes), + AIMS (a bone points along
 ## a global direction: arms reach) + PINS (contact points moved onto the deck by a root shift) + FLAT
-## bones (a sole stays level), blended in BLEND_T s. RIDE = the rest pose = the model as it is.
+## bones (a sole stays level), blended in BLEND_T s. REST = the model as it is; RIDE = the sideways stance.
 
 const RIG_JSON := "res://art/skate/rider3d/rider_rig.json"
 const BLEND_T := 0.12           # pose cross-fade (s)
@@ -46,14 +46,33 @@ const JOINTS := {
 ## "aim": bone -> [the joint it points at, a global direction (model space), opt. twist deg] (after "rot").
 ## "root": an extra root shift (m). "look": [spine, chest, neck, head] yaw caps (deg): the torso + head
 ## turn toward the camera (LOOK SPIN). Names are the API: SkateBoard + tests use them.
-const POSES := {
-	"ride": {},
-	"pop": {                    # CROUCH / POP: knees bent, weight forward, arms out for balance
-		"rot": {"hips": Vector3(16, 0, 0), "spine": Vector3(8, 0, 0), "chest": Vector3(6, 0, 0), "head": Vector3(-14, 0, 0),
-			"thigh_l": Vector3(-66, 0, 0), "shin_l": Vector3(104, 0, 0), "thigh_r": Vector3(-66, 0, 0), "shin_r": Vector3(104, 0, 0),
-			"upper_arm_l": Vector3(-25, 0, 38), "forearm_l": Vector3(-30, 0, 0), "upper_arm_r": Vector3(-25, 0, -38), "forearm_r": Vector3(-30, 0, 0)},
+const STANCE_YAW := -100.0      # SIDEWAYS STANCE (T 2026-12-14): the hips turn this far (deg; - = her left foot to
+const POSES := {               # the NOSE = regular, and 10 deg open to the chase camera); the head looks up the board
+	"rest": {},                 # REST = the model as it is (no bone moves): checks + the skin debug
+	"ride": {                   # RIDE: sideways on the deck, a soft crouch, feet wide, arms loose, eyes to the nose
+		"rot": {"hips": Vector3(10, STANCE_YAW, 0), "spine": Vector3(4, 0, 0), "chest": Vector3(0, 18, 0), "neck": Vector3(0, 20, 0), "head": Vector3(-6, 46, 0),
+			"thigh_l": Vector3(-34, 0, 16), "shin_l": Vector3(56, 0, 0), "thigh_r": Vector3(-30, 0, -16), "shin_r": Vector3(52, 0, 0),
+			"upper_arm_l": Vector3(-10, 0, 26), "forearm_l": Vector3(-24, 0, 0), "upper_arm_r": Vector3(-6, 0, -24), "forearm_r": Vector3(-20, 0, 0)},
 		"flat": ["foot_l", "foot_r"],
-		"pin": [["foot_l", "foot_l", null, Vector3.ONE], ["foot_r", "foot_r", null, Vector3.ONE]]},
+		"pin": [["foot_l", "foot_l", Vector3(0, 0.10, 0), Vector3(0, 1, 0)], ["foot_r", "foot_r", Vector3(0, 0.10, 0), Vector3(0, 1, 0)]]},
+	"pop": {                    # CROUCH / POP: the sideways stance, sunk low to load the ollie, arms out
+		"rot": {"hips": Vector3(22, STANCE_YAW, 0), "spine": Vector3(8, 0, 0), "chest": Vector3(4, 18, 0), "neck": Vector3(0, 20, 0), "head": Vector3(-18, 46, 0),
+			"thigh_l": Vector3(-70, 0, 16), "shin_l": Vector3(112, 0, 0), "thigh_r": Vector3(-66, 0, -16), "shin_r": Vector3(108, 0, 0),
+			"upper_arm_l": Vector3(-25, 0, 44), "forearm_l": Vector3(-30, 0, 0), "upper_arm_r": Vector3(-25, 0, -44), "forearm_r": Vector3(-30, 0, 0)},
+		"flat": ["foot_l", "foot_r"],
+		"pin": [["foot_l", "foot_l", Vector3(0, 0.10, 0), Vector3(0, 1, 0)], ["foot_r", "foot_r", Vector3(0, 0.10, 0), Vector3(0, 1, 0)]]},
+	"jump": {                   # JUMP: a plain ollie air: sideways, knees pulled up to the deck, arms up and out
+		"rot": {"hips": Vector3(14, STANCE_YAW, 0), "spine": Vector3(6, 0, 0), "chest": Vector3(0, 18, 0), "neck": Vector3(0, 20, 0), "head": Vector3(-12, 46, 0),
+			"thigh_l": Vector3(-84, 0, 14), "shin_l": Vector3(118, 0, 0), "thigh_r": Vector3(-76, 0, -14), "shin_r": Vector3(112, 0, 0),
+			"upper_arm_l": Vector3(-30, 0, 70), "forearm_l": Vector3(-40, 0, 0), "upper_arm_r": Vector3(-20, 0, -64), "forearm_r": Vector3(-36, 0, 0)},
+		"flat": ["foot_l", "foot_r"],
+		"pin": [["foot_l", "foot_l", Vector3(0, 0.10, 0), Vector3(0, 1, 0)], ["foot_r", "foot_r", Vector3(0, 0.10, 0), Vector3(0, 1, 0)]]},
+	"land": {                   # LAND: the touchdown absorb: sunk deepest, chest over the knees, arms swing forward-down
+		"rot": {"hips": Vector3(30, STANCE_YAW, 0), "spine": Vector3(12, 0, 0), "chest": Vector3(8, 18, 0), "neck": Vector3(0, 20, 0), "head": Vector3(-26, 46, 0),
+			"thigh_l": Vector3(-88, 0, 18), "shin_l": Vector3(130, 0, 0), "thigh_r": Vector3(-84, 0, -18), "shin_r": Vector3(126, 0, 0),
+			"upper_arm_l": Vector3(-50, 0, 34), "forearm_l": Vector3(-36, 0, 0), "upper_arm_r": Vector3(-46, 0, -34), "forearm_r": Vector3(-34, 0, 0)},
+		"flat": ["foot_l", "foot_r"],
+		"pin": [["foot_l", "foot_l", Vector3(0, 0.10, 0), Vector3(0, 1, 0)], ["foot_r", "foot_r", Vector3(0, 0.10, 0), Vector3(0, 1, 0)]]},
 	"hug": {                    # BOARD HUG (a flip grab): a tight tuck, arms wrapped down round the shins to the deck edges
 		"rot": {"hips": Vector3(30, 0, 0), "spine": Vector3(16, 0, 0), "chest": Vector3(12, 0, 0), "neck": Vector3(-10, 0, 0), "head": Vector3(-24, 0, 10),
 			"thigh_l": Vector3(-128, 0, 4), "shin_l": Vector3(146, 0, 0), "thigh_r": Vector3(-128, 0, -4), "shin_r": Vector3(146, 0, 0)},
@@ -82,8 +101,16 @@ const POSES := {
 		"aim": {"upper_arm_l": ["forearm_l", Vector3(0.15, -1, 0.35)], "forearm_l": ["hand_l", Vector3(-0.35, 0.6, 0.7)], "hand_l": ["hand_tip_l", Vector3(-0.5, 0.6, 0.6)],
 			"upper_arm_r": ["forearm_r", Vector3(-0.15, -1, 0.35)], "forearm_r": ["hand_r", Vector3(0.35, 0.6, 0.7)], "hand_r": ["hand_tip_r", Vector3(0.5, 0.6, 0.6)]},
 		"pin": [["chest", "chest", Vector3(0, DECK_Y + 0.2, 0), Vector3(0, 1, 0)], ["hips", "hips", Vector3(0, DECK_Y + 0.2, -0.22), Vector3(0, 1, 1)]]},
+	"backlay": {                # BACK LAY (T 2026-12-14): on her back along the deck, head to the NOSE (her face to
+		"rot": {"hips": Vector3(-90, 180, 0), "neck": Vector3(14, 0, 0), "head": Vector3(16, 0, -12),   # the chase camera),
+			"thigh_l": Vector3(-72, 0, 6), "shin_l": Vector3(118, 0, 0),             # her RIGHT hand behind her head,
+			"thigh_r": Vector3(-6, 0, -4), "shin_r": Vector3(10, 0, 0), "foot_r": Vector3(-20, 0, 0)},   # her left knee up
+		"aim": {"upper_arm_r": ["forearm_r", Vector3(0.6, 0.15, 0.75)], "forearm_r": ["hand_r", Vector3(-0.75, 0.25, 0.5)], "hand_r": ["hand_tip_r", Vector3(-0.9, 0.1, 0.2)],
+			"upper_arm_l": ["forearm_l", Vector3(-0.35, 0.05, -0.9)], "forearm_l": ["hand_l", Vector3(0.8, 0.35, -0.3)], "hand_l": ["hand_tip_l", Vector3(0.9, 0.2, -0.2)]},
+		"flat": ["foot_l"],
+		"pin": [["chest", "chest", Vector3(0, DECK_Y + 0.16, 0), Vector3(0, 1, 0)], ["hips", "hips", Vector3(0, DECK_Y + 0.16, 0.26), Vector3(0, 1, 1)]]},
 }
-const ORDER := ["ride", "pop", "hug", "look", "handstand", "lay"]   # the --skdemo=poses / contact-sheet order
+const ORDER := ["ride", "pop", "jump", "land", "hug", "look", "handstand", "lay", "backlay"]   # the --skdemo=poses / contact-sheet order
 
 static var _cache := {}         # mesh path -> {"mesh": skinned ArrayMesh, "bone_of": PackedInt32Array}
 static var debug_colors := false   # --skrigdbg: paint each vertex by its bone (check the auto-skin)

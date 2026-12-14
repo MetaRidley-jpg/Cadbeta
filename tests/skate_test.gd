@@ -2229,17 +2229,29 @@ func _checks_rig() -> void:
 		pose_ok = pose_ok and SkateRig.POSES.has(pn)
 		for pv in rg.pose_verts(pn):
 			pose_ok = pose_ok and pv.is_finite()
-	check(pose_ok and SkateRig.ORDER.size() == 6 and SkateRig.ORDER.has("hug") and SkateRig.ORDER.has("look") and SkateRig.ORDER.has("handstand") and SkateRig.ORDER.has("lay"), "RIG: the 6 poses exist (ride pop hug look handstand lay) and solve finite")
-	var ride := rg.pose_verts("ride")
+	check(pose_ok and SkateRig.ORDER.size() == 9 and ["ride", "pop", "jump", "land", "hug", "look", "handstand", "lay", "backlay"].all(func(x): return SkateRig.ORDER.has(x)), "RIG: the 9 poses exist (ride pop jump land hug look handstand lay backlay) and solve finite")
+	var ride := rg.pose_verts("rest")
 	var ride_d := 0.0
 	for vi in ride.size():
 		ride_d = maxf(ride_d, ride[vi].distance_to(rg.rest_verts[vi]))
-	check(ride_d < 0.0005, "RIG: RIDE = the model as it was (no vertex moves %.4f m)" % ride_d)
+	check(ride_d < 0.0005, "RIG: REST = the model as it was (no vertex moves %.4f m)" % ride_d)
+	var side_ok := true                            # SIDEWAYS STANCE (T 2026-12-14): RIDE / POP / JUMP / LAND stand across the
+	var sole := 0.0                                # deck (the feet line up nose to tail) with both soles at deck height
+	for pn in ["ride", "pop", "jump", "land"]:
+		var fl := rg.pose_point(pn, "foot_l", "foot_l")
+		var fr := rg.pose_point(pn, "foot_r", "foot_r")
+		side_ok = side_ok and absf(fl.z - fr.z) > absf(fl.x - fr.x) and fl.z > fr.z
+		sole = maxf(sole, maxf(absf(fl.y - 0.10), absf(fr.y - 0.10)))
+	check(side_ok and sole < 0.02, "RIG: RIDE, POP, JUMP and LAND stand SIDEWAYS (feet nose to tail, her left foot to the nose) with the soles on the deck (off by %.3f m)" % sole)
+	var crouch := []
+	for pn in ["ride", "jump", "pop", "land"]:
+		crouch.append(rg.pose_point(pn, "hips", "hips").y)
+	check(crouch[0] > crouch[2] and crouch[2] > crouch[3], "RIG: the crouch deepens RIDE > POP > LAND (hips %s m)" % str(crouch))
 	var plant := 0.0
-	for pn in ["pop", "hug"]:
+	for pn in ["hug"]:
 		for sd in ["l", "r"]:
 			plant = maxf(plant, rg.pose_point(pn, "foot_" + sd, "foot_" + sd).distance_to(rg.joints["foot_" + sd]))
-	check(plant < 0.01, "RIG: POP + BOARD HUG keep both feet planted on the deck (off by %.3f m)" % plant)
+	check(plant < 0.01, "RIG: BOARD HUG keeps both feet planted on the deck (off by %.3f m)" % plant)
 	var hand := rg.pose_point("handstand", "hand_l", "hand_tip_l")
 	check(absf(hand.y - SkateRig.DECK_Y) < 0.05 and absf(hand.x) < SkateRig.DECK_HALF.x and absf(hand.z) < SkateRig.DECK_HALF.z, "RIG: HANDSTAND = one hand on the deck (%s)" % str(hand.snapped(Vector3.ONE * 0.01)))
 	var clips := {}
@@ -2273,7 +2285,14 @@ func _checks_rig() -> void:
 	print("RIG poses seen in lanes: %s" % str(seen))
 	check(_case("spin180").rig_poses.has("look") and _case("spin180").rig_poses.has("pop"), "RIG: an ollie charge shows the CROUCH, a spin past 90 deg (a flat 180) shows LOOK SPIN")
 	check(_case("backflip").rig_poses.has("hug") and _case("frontflip").rig_poses.has("hug"), "RIG: a flip shows the BOARD HUG")
-	check(_case("grind_flat").rig_poses.has("lay"), "RIG: a long grind shows LAY")
+	check(_case("grind_flat").rig_poses.has("lay") or _case("grind_flat").rig_poses.has("backlay"), "RIG: a long grind shows LAY or BACK LAY")
+	var lay_kinds := {}
+	for c in cases:
+		for k in ["lay", "backlay"]:
+			if c.get("rig_poses", {}).has(k):
+				lay_kinds[k] = true
+	check(lay_kinds.has("lay") and lay_kinds.has("backlay"), "RIG: grinds take turns: belly LAY and BACK LAY both show (%s)" % str(lay_kinds.keys()))
+	check(_case("flat_ollie").rig_poses.has("jump") and _case("flat_ollie").rig_poses.has("land"), "RIG: a plain ollie shows the JUMP pose, then the LAND absorb (%s)" % str(_case("flat_ollie").rig_poses.keys()))
 	check(_case("grind_flat").rig_poses.has("handstand"), "RIG: the FLAT RAIL entry line, hands off, shows the HANDSTAND")
 	var lands_n := 0
 	var lands_ride := 0
