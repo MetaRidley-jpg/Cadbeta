@@ -1248,3 +1248,9 @@ T (2026-12-14): "I want a drift button and continue improvements", then "Swarm i
 - BOARD FIX (found by the circuit worker): the pop's no-land window `_no_snap` ticked only in `_move()`, so it outlived every pop LINE and a downslope landing skimmed. The line end now clears it.
 - NOT DONE: a set line for the DOME RAIL exit (task 3: wait for a phone test after the fix).
 - Tests: skate 321 / 321 (+8 lanes); 8 jitter seeds pass; all 10 suites pass. Frames checked: the rider from behind (separate rolls), a park lane LAUNCH, the circuit lane chevrons at 187 km/h.
+
+## Skate: the black oval on the rider's seat is gone (2026-12-14)
+T (2026-12-14): "What about the black oval on her butt that spawned in".
+- CAUSE: the swarm's HIPS seat (a black ellipsoid that hid the left thigh top) sat 20 px behind the torso and read as a black oval.
+- FIX: `leg_l` depth fit -34.8 -> 0 px (`rider_fit.json`), so the thigh top sits inside the torso; the seat is off (`SEAT_ON` false in `make_rider_forma.py`). Her back is now painted from T's Meshy back view (black briefs). 2,108 tris (was 2,200).
+- Checked: 8-angle turnaround on magenta (no holes, no hip slivers), the chase camera in the demo lap. Skate suite passes.

@@ -66,6 +66,7 @@ PURP = ("purple", "(0.55, 0.30, 0.85)")
 BLAK = ("black", "(0.14, 0.13, 0.16)")
 BOOT = ("boot", "(0.56, 0.33, 0.86)")
 
+SEAT_ON = False                   # the HIPS seat (2026-12-14) read as a black oval on her seat (T): off; leg_l moved forward instead
 HIPS = (300, 628, 80, 38, 52, -20)   # x, y, rx, ry (height), rd (depth), d: px (covers the thigh tops)
 CURL_R = 42                       # roll radius, px (the rows are 78 px apart: a small overlap)
 CURL_STEP = (6, 10)               # px each lower roll steps back, at its root and at its outer end
@@ -106,7 +107,7 @@ parts = [
     # leg sits 35 px behind the torso, so its top poked out of the torso's back. A SEAT volume (T's
     # sheet side view: a round seat in black briefs) covers the thigh tops; obj_project.py paints its
     # faces outside the torso flat black (the "# SEAT" line below), its front faces keep T's picture.
-    ell("hips", HIPS[0], HIPS[1], HIPS[2], HIPS[3], HIPS[4], PURP, d=HIPS[5]),
+    *([ell("hips", HIPS[0], HIPS[1], HIPS[2], HIPS[3], HIPS[4], PURP, d=HIPS[5])] if SEAT_ON else []),
     # chest volume (the bikini top sits on it)
     ell("chest", 340, 432, 72, 36, 40, BLAK, d=38),
     # arms: shoulder -> elbow -> wrist, then a big faceted fist
@@ -138,7 +139,7 @@ parts = [
 GROUPS = [("hair", ["hair_cap", "bangs", "tuft", "lock_l", "lock_r", "drill_l1", "drill_l2", "drill_l3",
                     "drill_r1", "drill_r2", "drill_r3", "tip_l", "tip_r"], HAIR),
           ("head", ["head", "neck"], SKIN),
-          ("body", ["torso", "chest", "hips"], PURP),
+          ("body", ["torso", "chest"] + (["hips"] if SEAT_ON else []), PURP),
           ("arm_l", ["arm_l", "shoulder_l", "fist_l"], SKIN), ("arm_r", ["arm_r", "shoulder_r", "fist_r"], SKIN),
           ("leg_l", ["leg_l", "thigh_l", "sock_l", "foot_l"], SKIN), ("leg_r", ["leg_r", "thigh_r", "sock_r", "foot_r"], SKIN)]
 import re
@@ -156,6 +157,6 @@ for ln in parts:
     if m:
         out.append("# CURL %s %s %s %s" % (m.group(1), m.group(2).replace(",", ""), m.group(3).replace(",", ""), m.group(4)))
 # the seat for obj_project.py (painted as the briefs): "# SEAT cx cy cz rx ry rz" (Forma units)
-out.append("# SEAT %.3f %.3f %.3f %.3f %.3f %.3f" % ((HIPS[0] - CX) / U, -HIPS[5] / U, (H - HIPS[1]) / U,
+if SEAT_ON: out.append("# SEAT %.3f %.3f %.3f %.3f %.3f %.3f" % ((HIPS[0] - CX) / U, -HIPS[5] / U, (H - HIPS[1]) / U,
                                                    HIPS[2] / U, HIPS[4] / U, HIPS[3] / U))
 print("\n".join(out))
