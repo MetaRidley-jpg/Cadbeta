@@ -17,8 +17,8 @@ const HIVE_POS := Vector2(56, 117)
 const CORE_POS := Vector2(360, 117)
 const START_BIO := 50.0
 const START_DRONES := 4
-const EGG_MAX := 3
-const EGG_TIME := 9.0                   # one new egg every N s while under EGG_MAX
+const EGG_MAX := 4
+const EGG_TIME := 8.0                   # one new egg every N s while under EGG_MAX
 const HIVE_FOOD := 10.0
 const NEST_FOOD := 8.0
 const PATCHES := 6                      # BIO patches round the hive
@@ -40,8 +40,8 @@ const KINDS := {
 	"hive":    {"hp": 1500.0,"r": 12.0,"speed": 0.0,  "dps": 0.0,  "range": 0.0,  "period": 1.0, "cost": 0.0,   "food": 0.0, "time": 0.0,  "n": 1, "aggro": 0.0},
 	"pit":     {"hp": 500.0, "r": 7.0, "speed": 0.0,  "dps": 0.0,  "range": 0.0,  "period": 1.0, "cost": 150.0, "food": 0.0, "time": 30.0, "n": 1, "aggro": 0.0},
 	# the OUTPOST (team 1)
-	"core":    {"hp": 1400.0,"r": 12.0,"speed": 0.0,  "dps": 0.0,  "range": 0.0,  "period": 1.0, "cost": 0.0,   "food": 0.0, "time": 0.0,  "n": 1, "aggro": 0.0},
-	"worker":  {"hp": 40.0,  "r": 2.0, "speed": 30.0, "dps": 5.0,  "range": 3.0,  "period": 0.8, "cost": 0.0,   "food": 0.0, "time": 0.0,  "n": 1, "aggro": 0.0},
+	"core":    {"hp": 1000.0,"r": 12.0,"speed": 0.0,  "dps": 0.0,  "range": 0.0,  "period": 1.0, "cost": 0.0,   "food": 0.0, "time": 0.0,  "n": 1, "aggro": 0.0},
+	"worker":  {"hp": 50.0,  "r": 2.0, "speed": 30.0, "dps": 6.0,  "range": 3.0,  "period": 0.8, "cost": 0.0,   "food": 0.0, "time": 0.0,  "n": 1, "aggro": 0.0},
 	"guard":   {"hp": 70.0,  "r": 2.5, "speed": 26.0, "dps": 9.0,  "range": 30.0, "period": 0.9, "cost": 0.0,   "food": 0.0, "time": 0.0,  "n": 1, "aggro": 44.0},
 	"turret":  {"hp": 320.0, "r": 5.0, "speed": 0.0,  "dps": 16.0, "range": 46.0, "period": 0.7, "cost": 0.0,   "food": 0.0, "time": 0.0,  "n": 1, "aggro": 46.0},
 }
@@ -50,6 +50,7 @@ const KINDS := {
 const AI_PLAN := [
 	[0.0, "worker", Vector2(-10, -16)], [0.0, "worker", Vector2(-10, 16)], [0.0, "worker", Vector2(14, -18)],
 	[10.0, "worker", Vector2(14, 18)], [22.0, "worker", Vector2(-12, 0)],
+	[36.0, "worker", Vector2(0, -22)], [60.0, "worker", Vector2(0, 22)],
 	[50.0, "guard", Vector2(-24, -8)], [70.0, "guard", Vector2(-24, 8)],
 	[95.0, "turret", Vector2(-30, -20)], [110.0, "guard", Vector2(-28, 0)],
 	[140.0, "turret", Vector2(-30, 20)], [160.0, "guard", Vector2(-22, -14)],
@@ -94,7 +95,7 @@ class Unit extends RefCounted:
 	var age := 0.0
 	var anchor := Vector2.ZERO          # outpost units: home spot
 	func alive() -> bool: return hp > 0.0
-	func is_building() -> bool: return kind in ["hive", "pit", "core", "turret", "cocoon"]
+	func is_building() -> bool: return kind == "hive" or kind == "pit" or kind == "core" or kind == "turret" or kind == "cocoon"
 	func is_army() -> bool: return kind == "skitter"
 	func progress() -> float: return clampf(timer / build_time, 0.0, 1.0) if build_time > 0.0 else 1.0
 
@@ -119,7 +120,12 @@ var _next_id := 1
 var _events: Array = []                 # view effects: {"type", "pos", ...}; take_events() empties it
 var _ai_step := 0
 var _ai_next_guard := AI_GUARD_FROM
-var _grid := {}
+var _mgrid: Array = [{}, {}]            # perf: per team, cell -> living movers (see _build_grid)
+const EGRID := 32.0                     # perf: coarse cell for enemy searches (aggro radii are 20..80)
+var _emov: Array = [{}, {}]             # perf: per team, coarse cell -> movers (enemy searches)
+var _ebld: Array = [[], []]             # perf: per team, buildings (enemy searches)
+var _by_id := {}                        # perf: id -> Unit for unit_by_id (spawn adds, _cull drops)
+var _blocks: Array = []                 # perf: buildings that push movers (not cocoons), set per step
 
 func _init(seed_value := 1) -> void:
 	rng.seed = seed_value
@@ -188,10 +194,7 @@ func pit_block() -> String:
 	return ""
 
 func unit_by_id(id: int) -> Unit:
-	for u: Unit in units:
-		if u.id == id:
-			return u
-	return null
+	return _by_id.get(id) as Unit
 
 ## Team-0 movable units inside a rect. army_only skips drones (a box over the mineral line
 ## picks the army, like a real player wants; with no army in it, drones count).
@@ -387,27 +390,35 @@ func _unit(u: Unit, dt: float) -> void:
 					want = _engage(u, t2)
 	# boids separation (same team, not buildings)
 	var sep := Vector2.ZERO
-	for o: Unit in _near(u.pos):
-		if o == u or o.is_building() or o.team != u.team:
-			continue
-		var d := u.pos - o.pos
-		var l := d.length()
-		var rr := SEP_R + (u.r + o.r) * 0.5
-		if l < rr:
-			if l < 0.01:
-				d = Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1))
-				l = d.length() + 0.01
-			sep += d / l * (rr - l) / rr
-	if u.order == "harvest" and u.timer > 0.0:
-		sep = Vector2.ZERO              # a miner on its patch is not shoved off
+	if not (u.order == "harvest" and u.timer > 0.0):   # a miner on its patch is not shoved off
+		var mg: Dictionary = _mgrid[u.team]   # perf: same-team movers only, no per-pair filters
+		var up := u.pos
+		var hr := SEP_R + u.r * 0.5
+		var gx := int(up.x / GRID)
+		var gy := int(up.y / GRID)
+		for dx in range(-1, 2):
+			for dy in range(-1, 2):
+				var cell: Variant = mg.get(Vector2i(gx + dx, gy + dy))
+				if cell == null:
+					continue
+				for o: Unit in cell:
+					var d := up - o.pos
+					var rr := hr + o.r * 0.5
+					if d.length_squared() >= rr * rr or o == u:
+						continue
+					var l := d.length()
+					if l < 0.01:
+						d = Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1))
+						l = d.length() + 0.01
+					sep += d / l * (rr - l) / rr
 	var v := want + sep * SEP_K
 	if v.length() > u.speed * 1.3:
 		v = v.normalized() * u.speed * 1.3
 	u.vel = u.vel.lerp(v, clampf(dt * 12.0, 0.0, 1.0))
 	u.pos += u.vel * dt
 	# buildings push movers out
-	for b: Unit in units:
-		if b.is_building() and b != u and b.kind != "cocoon":
+	for b: Unit in _blocks:
+		if b != u:
 			var d2 := u.pos - b.pos
 			var minr := b.r + u.r * 0.5
 			if d2.length_squared() < minr * minr and d2.length_squared() > 0.0001:
@@ -426,9 +437,14 @@ func _seek(u: Unit, p: Vector2, slow_r: float) -> Vector2:
 ## Rough radius of the crowd: many units sharing one goal stop in a disc, not a dot.
 func _crowd(u: Unit) -> float:
 	var n := 0
-	for o: Unit in _near(u.pos):
-		if o.team == u.team and not o.is_building():
-			n += 1
+	var mg: Dictionary = _mgrid[u.team]
+	var gx := int(u.pos.x / GRID)
+	var gy := int(u.pos.y / GRID)
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			var cell: Variant = mg.get(Vector2i(gx + dx, gy + dy))
+			if cell != null:
+				n += (cell as Array).size()
 	return sqrt(float(n)) * 2.5
 
 ## Close in and hit. Melee units spread round the target: each aims at its own spot on a ring.
@@ -474,22 +490,40 @@ func _hit(u: Unit, t: Unit) -> void:
 		t.target = u
 
 func _nearest_enemy(u: Unit, radius: float) -> Unit:
-	var best: Unit = null
-	var bd := radius * radius
+	var et := 1 - u.team
 	var best_unit: Unit = null          # non-buildings first: biters go for what shoots back
 	var bdu := radius * radius
-	for o: Unit in units:
-		if o.team == u.team or not o.alive():
+	# perf: enemy movers from the coarse grid. The grid holds step-start cells; the +4 margin
+	# covers a step of motion, the exact distance test below decides (ties may break differently).
+	var g: Dictionary = _emov[et]
+	var reach := radius + 4.0
+	var x1 := int(floorf((u.pos.x + reach) / EGRID))
+	var y0 := int(floorf((u.pos.y - reach) / EGRID))
+	var y1 := int(floorf((u.pos.y + reach) / EGRID))
+	for cx in range(int(floorf((u.pos.x - reach) / EGRID)), x1 + 1):
+		for cy in range(y0, y1 + 1):
+			var cell: Variant = g.get(Vector2i(cx, cy))
+			if cell == null:
+				continue
+			for o: Unit in cell:
+				if o.hp <= 0.0:
+					continue
+				var d := u.pos.distance_squared_to(o.pos)
+				if d < bdu:
+					bdu = d
+					best_unit = o
+	if best_unit != null:
+		return best_unit
+	var best: Unit = null
+	var bd := radius * radius
+	for b: Unit in _ebld[et]:
+		if b.hp <= 0.0:
 			continue
-		var d := u.pos.distance_squared_to(o.pos)
-		if o.is_building():
-			if d < bd:
-				bd = d
-				best = o
-		elif d < bdu:
-			bdu = d
-			best_unit = o
-	return best_unit if best_unit != null else best
+		var d2 := u.pos.distance_squared_to(b.pos)
+		if d2 < bd:
+			bd = d2
+			best = b
+	return best
 
 # ---------------------------------------------------------------- economy
 func _harvest(u: Unit, dt: float) -> Vector2:
@@ -596,14 +630,14 @@ func _ai(dt: float) -> void:
 		_ai_spawn("guard", CORE_POS + Vector2(-26 + rng.randf_range(-6, 6), rng.randf_range(-22, 22)))
 	var threat := false                 # a biter near the core: pull the workers
 	for u: Unit in units:
-		if u.team == 0 and not u.is_building() and u.pos.distance_to(core.pos) < AI_PULL_R:
+		if u.team == 0 and u.pos.distance_to(core.pos) < AI_PULL_R and not u.is_building():
 			threat = true
 			break
 	for u: Unit in units:
 		if u.team != 1:
 			continue
 		if u.kind == "worker":
-			if threat and u.order == "harvest":
+			if threat and (u.order == "harvest" or u.order == "idle"):
 				var t := _nearest_enemy(u, AI_PULL_R + 20.0)
 				if t != null:
 					_free_patch(u)
@@ -651,7 +685,21 @@ func spawn(kind: String, team: int, p: Vector2) -> Unit:
 	u.face = Vector2.RIGHT if team == 0 else Vector2.LEFT
 	u.cool = rng.randf_range(0.0, u.period)   # desync first swings
 	units.append(u)
+	_by_id[u.id] = u
+	_index_enemy(u)                     # visible to enemy searches at once (a mid-step hatch too)
 	return u
+
+func _index_enemy(u: Unit) -> void:
+	if u.is_building():
+		(_ebld[u.team] as Array).append(u)
+		return
+	var g: Dictionary = _emov[u.team]
+	var k := Vector2i(int(floorf(u.pos.x / EGRID)), int(floorf(u.pos.y / EGRID)))
+	var cell: Variant = g.get(k)
+	if cell == null:
+		g[k] = [u]
+	else:
+		(cell as Array).append(u)
 
 func _kill(u: Unit, effect: bool) -> void:
 	u.hp = 0.0
@@ -664,6 +712,8 @@ func _cull() -> void:
 	for u: Unit in units:
 		if u.alive():
 			keep.append(u)
+		else:
+			_by_id.erase(u.id)
 	units = keep
 
 func _event(type: String, p: Vector2, extra: Dictionary) -> void:
@@ -673,24 +723,41 @@ func _event(type: String, p: Vector2, extra: Dictionary) -> void:
 	if _events.size() > 600:
 		_events = _events.slice(_events.size() - 300)
 
+## Per step: the buildings that push movers, and one spatial hash per team of the living MOVERS
+## (not buildings). Separation and _crowd only ever look at same-team movers, so they read one grid.
 func _build_grid() -> void:
-	_grid.clear()
+	_blocks.clear()
+	_emov = [{}, {}]
+	_ebld = [[], []]
+	var g0 := {}
+	var g1 := {}
 	for u: Unit in units:
+		if u.alive():
+			_index_enemy(u)
+		if u.is_building():
+			if u.kind != "cocoon":
+				_blocks.append(u)   # the old push loop did not skip dead buildings either
+			continue
 		if not u.alive():
 			continue
+		var g: Dictionary = g0 if u.team == 0 else g1
 		var k := Vector2i(int(u.pos.x / GRID), int(u.pos.y / GRID))
-		if _grid.has(k):
-			(_grid[k] as Array).append(u)
+		var cell: Variant = g.get(k)
+		if cell == null:
+			g[k] = [u]
 		else:
-			_grid[k] = [u]
+			(cell as Array).append(u)
+	_mgrid = [g0, g1]
 
+## Movers of both teams in the 3x3 cells round p (debug / tools; the step reads _mgrid directly).
 func _near(p: Vector2) -> Array:
 	var out: Array = []
 	var cx := int(p.x / GRID)
 	var cy := int(p.y / GRID)
-	for dx in range(-1, 2):
-		for dy in range(-1, 2):
-			var a: Variant = _grid.get(Vector2i(cx + dx, cy + dy))
-			if a != null:
-				out.append_array(a)
+	for g: Dictionary in _mgrid:
+		for dx in range(-1, 2):
+			for dy in range(-1, 2):
+				var a: Variant = g.get(Vector2i(cx + dx, cy + dy))
+				if a != null:
+					out.append_array(a)
 	return out
