@@ -2293,8 +2293,9 @@ func _checks_rig() -> void:
 				lay_kinds[k] = true
 	check(lay_kinds.has("lay") and lay_kinds.has("backlay"), "RIG: grinds take turns: belly LAY and BACK LAY both show (%s)" % str(lay_kinds.keys()))
 	var fr_l := rg.pose_point("front", "foot_l", "foot_l")
+	var fr_r := rg.pose_point("front", "foot_r", "foot_r")
 	var fr_h := rg.pose_point("front", "head", "head")
-	check(fr_l.x < 0.0 and absf(fr_l.y - 0.10) < 0.02 and absf(fr_h.x) < 0.1, "RIG: FRONT faces the tail (her left foot to -X), soles on the deck (%s)" % str(fr_l.snapped(Vector3.ONE * 0.01)))
+	check(fr_l.x < fr_r.x and absf(fr_l.y - 0.10) < 0.02 and absf(fr_r.y - 0.10) < 0.02 and absf(fr_h.x) < 0.1 and absf(fr_l.x) < SkateRig.DECK_HALF.x and absf(fr_r.x) < SkateRig.DECK_HALF.x, "RIG: FRONT faces the tail (her left foot on the -X side), both soles on the deck (%s %s)" % [str(fr_l.snapped(Vector3.ONE * 0.01)), str(fr_r.snapped(Vector3.ONE * 0.01))])
 	var fr_seen := false
 	for c in cases:
 		fr_seen = fr_seen or c.get("rig_poses", {}).has("front")

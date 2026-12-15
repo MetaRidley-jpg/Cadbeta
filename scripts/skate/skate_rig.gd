@@ -60,6 +60,7 @@ const POSES := {               # the NOSE = regular, and 10 deg open to the chas
 			"thigh_l": Vector3(-26, 0, -4), "shin_l": Vector3(44, 0, 0), "thigh_r": Vector3(-20, 0, 4), "shin_r": Vector3(38, 0, 0),   # head tilted
 			"upper_arm_l": Vector3(-14, 0, 22), "forearm_l": Vector3(-70, 0, -30), "upper_arm_r": Vector3(-14, 0, -22), "forearm_r": Vector3(-70, 0, 30)},   # fists on her hips
 		"flat": ["foot_l", "foot_r"],
+		"root": Vector3(-0.085, 0, 0),           # turned round, her stance sits off centre: back over the deck
 		"pin": [["foot_l", "foot_l", Vector3(0, 0.10, 0), Vector3(0, 1, 0)], ["foot_r", "foot_r", Vector3(0, 0.10, 0), Vector3(0, 1, 0)]]},
 	"pop": {                    # CROUCH / POP: the sideways stance, sunk low to load the ollie, arms out
 		"rot": {"hips": Vector3(22, STANCE_YAW, 0), "spine": Vector3(8, 0, 0), "chest": Vector3(4, 18, 0), "neck": Vector3(0, 20, 0), "head": Vector3(-18, 46, 0),
