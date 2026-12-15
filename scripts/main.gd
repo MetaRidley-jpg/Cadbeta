@@ -43,6 +43,11 @@ func _ready() -> void:
 		set_physics_process(false)
 		get_tree().change_scene_to_file.call_deferred("res://scenes/skate_test.tscn")
 		return
+	if _start_flag("--swarm", "swarm"):         # BROODRUSH, the swarm-rush game (docs/broodrush.md)
+		set_process(false)
+		set_physics_process(false)
+		get_tree().change_scene_to_file.call_deferred("res://scenes/swarm.tscn")
+		return
 	theme = ui.build()
 	%Bg.color = ui.pal.bg
 	manager_box = ManagerBoxScene.instantiate()
@@ -126,6 +131,18 @@ func _skate_wanted() -> bool:
 	if OS.has_feature("web"):
 		var q: Variant = JavaScriptBridge.eval("window.location.search", true)
 		return q is String and String(q).contains("skate")
+	return false
+
+## A side scene picked at boot: `flag` on the command line, or `word` in the web address
+## (`?swarm`). Only as the real start scene (never inside a test that builds main).
+func _start_flag(flag: String, word: String) -> bool:
+	if get_tree().current_scene != self and get_tree().current_scene != null:
+		return false
+	if OS.get_cmdline_user_args().has(flag):
+		return true
+	if OS.has_feature("web"):
+		var q: Variant = JavaScriptBridge.eval("window.location.search", true)
+		return q is String and String(q).contains(word)
 	return false
 
 func _boot_shell() -> void:
