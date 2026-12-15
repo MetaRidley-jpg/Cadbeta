@@ -180,10 +180,32 @@ const PLAIN_MAX := 125.0
 const PAD_ADD := 6.9                    # R5 SPEED PADS on the floor: each ADDS this (m/s, = 4 x sqrt K) once per entry
 const PAD_W := 9.0
 const PADS := [["THE RISE", 120.0, 24.0, 0.0], ["THE TRENCH", 8.0, 24.0, 0.0], ["THE CLIMB", 30.0, 24.0, -2.5],  # RISE pads sit AFTER the crest: before it they fed a 50 / 50 crest air at cruise
-		["THE CLIMB", 110.0, 24.0, -2.5], ["THE ROOF", 40.0, 24.0, 0.0]]   # mark, from (m), length, side
+		["THE CLIMB", 110.0, 24.0, -2.5], ["THE ROOF", 40.0, 24.0, 0.0],   # mark, from (m), length, side
+		["START", 40.0, 24.0, 0.0]]   # SWARM 2026-12-15: the dome run-down (START > THE LEDGE) was a 53 m plain stretch (R1 #2)
 const TUBE := ["THE ROOF", 10.0, 120.0]  # R4 THE TUBE: mark, from, to (m): a roofed stretch on the cube's top
 const TUBE_H := 9.0                     # inside height (an ollie at K 3 peaks ~5 m)
-const HOOPS := [[["THE SADDLE", 22.0, 3.0], ["THE SADDLE", 45.0, -3.0], ["THE SADDLE", 68.0, 3.0]]]   # chains: [mark, m, side]
+const HOOPS := [[["THE SADDLE", 22.0, 3.0], ["THE SADDLE", 45.0, -3.0], ["THE SADDLE", 68.0, 3.0]],   # chains: [mark, m, side]
+		[["THE TRENCH", 193.0, 3.0], ["THE TRENCH", 215.0, -3.0], ["THE TRENCH", 237.0, 3.0]]]   # CHAIN 2 (2026-12-15): the trench
+## way out WIGGLES (+180 .. +250 m, R 50): a ring 3 m to the inside of each bend, as THE SADDLE's. The demo lap had no thing
+## to do from THE RISE (19 s) to THE PLAZA (40 s); the LINK burst feeds the BASE drift turns.
+## THE GAP (T 2026-12-15: "swarm the stage with improvements and additions"): THE RISE's run-out was the longest plain stretch
+## (89 m, R1) and the lap had no air from THE KICK's landing to THE PLAZA. The road BREAKS over a pit: GAP_FLOOR is deeper than
+## SkateRun.OOB_DROP, so a fall in = out (a respawn behind the lip). A SPLIT at the lip (P3):
+##   THE JUMP (the left 11 m): a launch zone like THE LEDGE. A pop at the lip = the HIGH line (GAP_LINE pop: time for a trick),
+##   a roll-off = the LOW line. Both are SET lines: they always clear the pit (ramps are scripted, T 2026-12-09).
+##   THE PLANK (the right PLANK_W m): a narrow deck ACROSS the pit, a speed pad on it. No line, no air: ride it, keep on it.
+##   A drift off its inside edge past the lip = the pit. Harder + faster (the pad; a pop line is a SET time, ~1.7 s).
+const GAP := ["THE RISE", 184.0, 18.0]    # mark, the lip (m past it), the gap length (m): ~0.5 s at cruise. The lip sits 24 m past
+										# THE RISE's crest-line landing (+160): at CHAIN_MAX that landing SKIMS ~14 m down the slope
+										# (at +174 a 55 m/s board reached the lip still in the air, set arc on: no line, into the pit)
+const GAP_LINE := [26.0, 5.0, 12.0, 1.5]  # [pop land m past the FAR lip, pop apex m, roll land m, roll apex m]: the pop lands 17 m
+										# before THE BORE's portal
+const GAP_ZONE := 13.0                    # the launch zone starts this far before the lip (THE LEDGE's: 13 m) ...
+const GAP_ZONE_PAST := 4.0                # ... and ends this far past it (a roll-off is seen up to ~1 m past the lip at 45 m/s:
+										# a zone that ended 1 m past it missed a boost-speed roll-off and the board fell in)
+const GAP_FLOOR := -16.0                  # the pit floor (m, under ROAD_Y 0.1): 12 m+ under the road = out
+const PLANK_W := 5.0                      # THE PLANK: a deck this wide on the RIGHT edge (the line into THE BORE's left turn)
+const GAP_SAFE := 8                       # plan points past the far lip with no SAFE point (SkateRun respawns 6 back: never over the pit)
 const HOOP_R := 3.5                     # ring radius (m); its centre sits HOOP_Y over the road
 const HOOP_Y := 3.3
 const ARROW_R := 60.0                   # R6: chevron boards on every bend this tight or tighter (THE HAIRPIN has its own)
@@ -212,7 +234,7 @@ const PROP_CLEAR := 24.0                # ... at least this far (m) from any roa
 const C_SPOTS := [["START", 0.0, 0.0], ["THE PLAZA", -20.0, 22.0], ["THE BLOCKS", -10.0, 22.0], ["THE HAIRPIN", -30.0, 22.0],
 		["THE CLIMB", 0.0, 24.0], ["THE TRENCH", 20.0, 26.0], ["THE SADDLE", 0.0, 26.0], ["THE RISE", 0.0, 24.0]]
 ## Bit arcs (SkateCourse): [mark, metres past it, side].
-const C_ARCS := [["THE ROOF", 60.0, 1.0], ["THE RISE", 200.0, -1.0], ["THE TRENCH", 240.0, 1.0], ["THE DOME", 50.0, -1.0], ["THE DROP", 110.0, 1.0]]
+const C_ARCS := [["THE ROOF", 60.0, 1.0], ["THE RISE", 220.0, -1.0], ["THE TRENCH", 240.0, 1.0], ["THE DOME", 50.0, -1.0], ["THE DROP", 110.0, 1.0]]
 const C_SECTIONS := ["THE BLOCKS", "THE RISE", "THE BORE", "THE TRENCH", "THE CLIMB", "THE PLAZA", "THE HAIRPIN", "THE DOME"]
 
 static var _plan_cache := {}
@@ -275,6 +297,8 @@ static func plan() -> Dictionary:
 				p.y = lerpf(y0, y1, smoothstep(0.0, 1.0, float(i + 1) / n))
 				pts.append(p)
 	marks["START"] = marks["THE DOME"] + int(START_PAST / PLAN_STEP)
+	marks["THE GAP"] = marks[GAP[0]] + int(GAP[1] / PLAN_STEP)       # THE GAP: the near lip ...
+	marks["THE GAP END"] = marks["THE GAP"] + int(GAP[2] / PLAN_STEP) # ... and the far lip
 	marks["THE BORE"] = marks[BORE[0]] + int(BORE[1] / PLAN_STEP)   # R3: the gate just over the dome top (on the flat top a
 	_plan_cache = {"pts": pts, "marks": marks, "turns": turns}                         # board at rest drifted back and turned round)
 	return _plan_cache
@@ -287,6 +311,8 @@ static func at(mark: String, m := 0.0) -> int:
 
 ## The road's half width at plan index i (THE PLAZA is wider). SkateRun's out-of-bounds test.
 static func half_w(i: int) -> float:
+	if i >= at("THE GAP", -2.0) and i <= at("THE GAP END", GAP_SAFE):
+		return 0.0                                  # THE GAP: never a SAFE point over the pit (OOB still at 10 m out)
 	return PLAZA_W * 0.5 if (i >= at("THE PLAZA", -4.0) and i <= at("THE PLAZA", PLAZA_L + 4.0)) else ROAD_W * 0.5
 
 ## A box round the road from plan index i0 to i1: its edge points (half width hw) + 0.5 m under, 5 m over.
@@ -459,6 +485,20 @@ static func land() -> Dictionary:
 	h.resize(n)
 	for c in n:
 		h[c] = minf(maxf(nat[c], fill[c]), cut[c])
+	# THE GAP: the pit under the break (the road's width + its 1 m apron; the cut banks are its side walls)
+	var ga := pts[at("THE GAP")]
+	var gb := pts[at("THE GAP END")]
+	var gu := Vector2(gb.x - ga.x, gb.z - ga.z)
+	var gl := gu.length()
+	gu /= gl
+	for j in LAND_NZ:
+		var gz := LAND_Z0 + j * LAND_CELL
+		for i in LAND_NX:
+			var gx := LAND_X0 + i * LAND_CELL
+			var gr := Vector2(gx - ga.x, gz - ga.z)
+			var g_al := gr.dot(gu)
+			if g_al > 0.5 and g_al < gl - 0.5 and absf(gr.cross(gu)) < ROAD_W * 0.5 + 1.0:
+				h[j * LAND_NX + i] = minf(h[j * LAND_NX + i], ROAD_Y + GAP_FLOOR)
 	_land_cache = {"h": h, "nat": nat}
 	return _land_cache
 
@@ -487,7 +527,9 @@ func _build_circuit(with_bg: bool) -> Dictionary:
 	var layout := {"rails": [], "pads": [], "launchers": [], "crests": [], "spots": [], "paths": {"main": pts}, "doors": [], "kickers": []}
 	_land_body(with_bg)
 	var kerb := _stripes(Color(0.95, 0.95, 0.92), Color(0.9, 0.2, 0.25), 0.25)
-	_road(pts, false, 0.0, SkatePark._checker(Color(0.86, 0.86, 0.9), Color(0.62, 0.64, 0.74), 0.125), kerb)
+	var road_mat := SkatePark._checker(Color(0.86, 0.86, 0.9), Color(0.62, 0.64, 0.74), 0.125)
+	_road(pts.slice(0, at("THE GAP") + 1), false, 0.0, road_mat, kerb)   # THE GAP breaks the slab: 2 slabs, the pit between
+	_road(pts.slice(at("THE GAP END")), false, 0.0, road_mat, kerb)
 	_section_bands(pts)
 	# P2 THE PLAZA: a wide slab, coplanar with the road (drawn 1 cm under it)
 	var plaza := pts.slice(at("THE PLAZA", -4.0), at("THE PLAZA", PLAZA_L + 4.0) + 1)
@@ -539,6 +581,7 @@ func _build_circuit(with_bg: bool) -> Dictionary:
 			"line": {"pop": [pos(at("THE DROP", DROP_LINE[0])), DROP_LINE[1]], "roll": [pos(at("THE DROP", DROP_LINE[2])), DROP_LINE[3]],
 					"dir": dir(at("THE DROP", DROP_LINE[0])), "centre": pos(li), "side_max": ROAD_W * 0.5 - 2.0}})
 	_ledge_lip(pos(li), ld)
+	_gap(layout, kerb, with_bg)
 	# THE TRENCH: a quarter-pipe on each edge of its flat floor: ride up = a wall air, it comes back in
 	var w0 := at(TRENCH_WALL[0], TRENCH_WALL[1])
 	var w1 := at(TRENCH_WALL[0], TRENCH_WALL[2])
@@ -611,6 +654,8 @@ func _build_circuit(with_bg: bool) -> Dictionary:
 	# pillars under a BRIDGE (the road high over the carved land), never on a lower road
 	var pillar := _stripes(Color(0.98, 0.8, 0.2), Color(0.15, 0.15, 0.2), 0.5)
 	for i in range(0, pts.size(), 6):
+		if i >= at("THE GAP", -3.0) and i <= at("THE GAP END", 3.0):
+			continue                                 # THE GAP: the pit (THE PLANK spans it)
 		var bot := pts[i].y - ROAD_T
 		var gnd := land_at(pts[i].x, pts[i].z)
 		if bot - gnd < 1.2:
@@ -786,7 +831,16 @@ func _section_bands(pts: PackedVector3Array) -> void:
 	var hw := ROAD_W * 0.5
 	var a := hw - BAND_IN
 	var b := a - BAND_W
-	for sp in section_spans():
+	var g0 := at("THE GAP")
+	var g1 := at("THE GAP END")
+	var spans := []
+	for sp in section_spans():                     # THE GAP: a band stops at the lip, starts again at the far lip
+		if int(sp[1]) < g0 and int(sp[2]) > g1:
+			spans.append([sp[0], sp[1], g0])
+			spans.append([sp[0], g1, sp[2]])
+		else:
+			spans.append(sp)
+	for sp in spans:
 		var seg := pts.slice(int(sp[1]), int(sp[2]) + 1)
 		if seg.size() < 2:
 			continue
@@ -882,6 +936,8 @@ static func barricades() -> Array:
 		grid[key].append(k)
 	var plaza0 := at("THE PLAZA", -4.0)
 	var plaza1 := at("THE PLAZA", PLAZA_L + 4.0)
+	var gap0 := at("THE GAP")
+	var gap1 := at("THE GAP END")
 	var out := []
 	var i := 0
 	while i + BAR_STEP < pts.size():
@@ -894,9 +950,12 @@ static func barricades() -> Array:
 		var fwd := (b - a).normalized()
 		var right := Vector3(fwd.x, 0, fwd.z).normalized().cross(Vector3.UP).normalized()
 		var hw := PLAZA_W * 0.5 if (i >= plaza0 and j <= plaza1) else ROAD_W * 0.5
+		var over_gap := j > gap0 and i < gap1               # THE GAP: the right wall runs on (THE PLANK's rail), none over the pit
 		var ra := _edge_right(pts, i)                 # each block spans its two EDGE points: a centre-line chord left
 		var rb := _edge_right(pts, j)                 # 0.9 m gaps on the outside of a drift turn (a board went through)
 		for sd in [-1.0, 1.0]:
+			if over_gap and sd < 0.0:
+				continue
 			var ea: Vector3 = a + ra * sd * (hw + BAR_T * 0.5)
 			var eb: Vector3 = b + rb * sd * (hw + BAR_T * 0.5)
 			var e: Vector3 = (ea + eb) * 0.5
@@ -1506,6 +1565,7 @@ static func things() -> Array:
 		out.append([at(chain[0][0], chain[0][1] - 15.0), at(chain[-1][0], chain[-1][1] + 5.0), "hoops"])
 	for bd in bends():
 		out.append([bd[0] - 10, bd[1], "bend"])
+	out.append([at("THE GAP", -GAP_ZONE - 10.0), at("THE GAP END", GAP_LINE[0]), "gap"])
 	out.append([at("THE HAIRPIN", -30.0), at("THE ROOF"), "hairpin"])
 	out.append([at("THE PLAZA", -10.0), at("THE PLAZA", PLAZA_L), "plaza"])
 	return out
@@ -1530,6 +1590,80 @@ static func plain_gaps() -> Array:
 		gaps.append([(n - g0) * PLAN_STEP, g0])
 	gaps.sort_custom(func(x, y): return x[0] > y[0])
 	return gaps
+
+## THE GAP's launch zone (static: tests read it): THE LEDGE's shape, only over the PIT part of the road (a
+## "lane": a pop on THE PLANK's lane is a free ollie). Pop = the high line, roll-off = the low line.
+static func gap_zone() -> Dictionary:
+	var g0 := at("THE GAP")
+	var gd := dir(g0)
+	var grt := gd.cross(Vector3.UP)
+	var hole_c := -PLANK_W * 0.5                     # the pit part's centre line (m right of the road centre)
+	var za := pos(at("THE GAP", -GAP_ZONE)) + grt * hole_c
+	var zb := pos(at("THE GAP", GAP_ZONE_PAST)) + grt * hole_c
+	var lp := at("THE GAP END", GAP_LINE[0])
+	return {"aabb": road_box(at("THE GAP", -GAP_ZONE), at("THE GAP", GAP_ZONE_PAST), ROAD_W * 0.5 + 1.0), "dir": gd, "vy": 0.0, "h_min": 0.0, "h_max": 0.0,
+			"lane": [za, zb, ROAD_W * 0.5 - PLANK_W * 0.5 + 0.2], "gap": true,
+			"line": {"pop": [pos(lp), GAP_LINE[1]], "roll": [pos(at("THE GAP END", GAP_LINE[2])), GAP_LINE[3]], "dir": dir(lp),
+					"centre": pos(g0), "side_max": ROAD_W * 0.5 - 2.0}}
+
+## THE PLANK's centre line (plan points + the side offset), 1 m into the road at each end (no crack at a lip).
+static func plank_pts() -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for i in range(at("THE GAP", -1.0), at("THE GAP END", 1.0) + 1):
+		out.append(pos(i) + dir(i).cross(Vector3.UP) * (ROAD_W * 0.5 - PLANK_W * 0.5))
+	return out
+
+## THE GAP in the scene: THE PLANK (a deck, collision), its pad, the launch zone; drawn: lip boards over the
+## pit part, chevrons in the jump lane, a hazard floor in the pit.
+func _gap(layout: Dictionary, kerb: Material, draw: bool) -> void:
+	var g0 := at("THE GAP")
+	var g1 := at("THE GAP END")
+	var side := ROAD_W * 0.5 - PLANK_W * 0.5
+	_road(plank_pts(), false, -0.01, _stripes(Color(0.98, 0.82, 0.22), Color(0.14, 0.14, 0.2), 0.5), kerb, PLANK_W)
+	layout.launchers.append(gap_zone())
+	var pa := at("THE GAP", -6.0)                    # the PAD: starts in the plank's lane on the road (you see the lane)
+	var pb := at("THE GAP END", -2.0)
+	var lo := Vector3.INF
+	var hi := -Vector3.INF
+	for i in range(pa, pb + 1):
+		var rt := dir(i).cross(Vector3.UP)
+		for e in [-1.0, 1.0]:
+			var q: Vector3 = pos(i) + rt * (side + e * (PLANK_W - 1.0) * 0.5)
+			lo = lo.min(q)
+			hi = hi.max(q)
+	layout.pads.append({"aabb": AABB(lo - Vector3(0, 0.5, 0), hi - lo + Vector3(0, 2.0, 0)), "dir": dir(pa), "speed": 0.0, "add": PAD_ADD})
+	if not draw:
+		return
+	_pad_strip(pa, pb, side, PLANK_W - 1.0)
+	var lip_mat := _stripes(Color(0.98, 0.8, 0.2), Color(0.15, 0.15, 0.2), 0.25)
+	var pit_w := ROAD_W - PLANK_W                    # the pit part of the road
+	for e in [[g0, 1.0], [g1, -1.0]]:
+		var lp := pos(e[0])
+		var d := dir(e[0])
+		var rt := d.cross(Vector3.UP)
+		var lip := CSGBox3D.new()
+		lip.size = Vector3(pit_w, 0.8, 1.2)
+		lip.rotation = Vector3(0, atan2(d.x, d.z), 0)
+		lip.position = lp + rt * (-PLANK_W * 0.5) - d * float(e[1]) * 0.6 + Vector3.DOWN * (ROAD_T + 0.4)
+		lip.material = lip_mat
+		add_child(lip)
+	var chev: Array[Transform3D] = []
+	for m in [11.0, 7.0, 3.0]:                       # chevrons in the jump lane, pointing at the lip
+		var i := at("THE GAP", -m)
+		var f := dir(i)
+		var rt := f.cross(Vector3.UP).normalized()
+		chev.append(Transform3D(Basis(rt * CUE_CHEV_SIZE.x * 1.6, f * CUE_CHEV_SIZE.y * 1.6, Vector3.UP), pos(i) + rt * (-PLANK_W * 0.5) + Vector3.UP * 0.05))
+	_multi(chev, QuadMesh.new(), _cue_mat(cue_chevron_img()))
+	var mid := (pos(g0) + pos(g1)) * 0.5             # the pit floor: a hazard plate (look only)
+	var d0 := dir(g0)
+	var floor_box := MeshInstance3D.new()
+	var fm := BoxMesh.new()
+	fm.size = Vector3(ROAD_W + 2.0, 0.2, pos(g0).distance_to(pos(g1)) - 1.0)
+	floor_box.mesh = fm
+	floor_box.material_override = _stripes(Color(0.95, 0.25, 0.3), Color(0.12, 0.08, 0.14), 1.0)
+	add_child(floor_box)
+	floor_box.global_position = Vector3(mid.x, ROAD_Y + GAP_FLOOR + 0.15, mid.z)
+	floor_box.look_at(floor_box.global_position + d0, Vector3.UP)
 
 ## A striped lip board across the ledge end (look only: you see where the road stops).
 func _ledge_lip(p: Vector3, d: Vector3) -> void:
