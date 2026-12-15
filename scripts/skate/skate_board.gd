@@ -179,6 +179,8 @@ const POSE_LAND := 0.2           # RIG: back to RIDE this long (s) before a land
 const POSE_HAND_T := 0.25        # RIG: HANDSTAND after this long in a LAUNCH / set-line air with no input
 const POSE_LAY_T := 1.0          # RIG: LAY after this long on a grind (grinds take turns: belly LAY, BACK LAY)
 const POSE_LOOK := PI * 0.5      # RIG: LOOK SPIN past this much spin
+const POSE_FRONT_T := 1.5        # RIG: FRONT after this long (s) on a calm straight (no turn, no drift, no ollie)
+const POSE_FRONT_TURN := 0.15     # RIG: ... "no turn" = the stick under this (any more = back to the sideways RIDE)
 const POSE_LAND_T := 0.3         # RIG: the LAND absorb lasts this long (s) after a touchdown (T 2026-12-14)
 const POSE_LAND_MIN := 0.25      # RIG: ... after an air of at least this long (s): a crest skim does not dip
 var rig: SkateRig                # THE RIG (null = the static mesh / cut-out)
@@ -2162,7 +2164,8 @@ func _tick_pose(dt: float) -> void:
 
 var _pose_air := false           # RIG: in the air last tick (finds the touchdown)
 var _pose_air_t := 0.0           # RIG: how long that air lasted
-var _land_pose_t := 0.0          # RIG: the LAND absorb time left
+var _land_pose_t := 0.0
+var _calm_t := 0.0                # RIG: time on a calm straight (FRONT)          # RIG: the LAND absorb time left
 var _pose_grind := false         # RIG: on a grind last tick (counts grinds for the lay choice)
 var _lay_n := 0                   # RIG: grinds so far: odd = belly LAY, even = BACK LAY
 
@@ -2195,7 +2198,12 @@ func pose_for_state(dt := 1.0 / 60.0) -> String:
 	if grounded:
 		if in_jump and charge > 0.05:
 			return "pop"
-		return "land" if _land_pose_t > 0.0 else "ride"
+		if _land_pose_t > 0.0:
+			_calm_t = 0.0
+			return "land"
+		var calm := absf(in_turn) < POSE_FRONT_TURN and not drifting and not in_drift and boost_t <= 0.0
+		_calm_t = _calm_t + dt if calm else 0.0
+		return "front" if _calm_t > POSE_FRONT_T else "ride"
 	_eta_n -= 1                                   # the landing estimate: a ray + a sim, every 4th tick
 	if _eta_n <= 0:
 		_eta_n = 4

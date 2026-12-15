@@ -2229,7 +2229,7 @@ func _checks_rig() -> void:
 		pose_ok = pose_ok and SkateRig.POSES.has(pn)
 		for pv in rg.pose_verts(pn):
 			pose_ok = pose_ok and pv.is_finite()
-	check(pose_ok and SkateRig.ORDER.size() == 9 and ["ride", "pop", "jump", "land", "hug", "look", "handstand", "lay", "backlay"].all(func(x): return SkateRig.ORDER.has(x)), "RIG: the 9 poses exist (ride pop jump land hug look handstand lay backlay) and solve finite")
+	check(pose_ok and SkateRig.ORDER.size() == 10 and ["ride", "front", "pop", "jump", "land", "hug", "look", "handstand", "lay", "backlay"].all(func(x): return SkateRig.ORDER.has(x)), "RIG: the 10 poses exist (ride front pop jump land hug look handstand lay backlay) and solve finite")
 	var ride := rg.pose_verts("rest")
 	var ride_d := 0.0
 	for vi in ride.size():
@@ -2292,6 +2292,13 @@ func _checks_rig() -> void:
 			if c.get("rig_poses", {}).has(k):
 				lay_kinds[k] = true
 	check(lay_kinds.has("lay") and lay_kinds.has("backlay"), "RIG: grinds take turns: belly LAY and BACK LAY both show (%s)" % str(lay_kinds.keys()))
+	var fr_l := rg.pose_point("front", "foot_l", "foot_l")
+	var fr_h := rg.pose_point("front", "head", "head")
+	check(fr_l.x < 0.0 and absf(fr_l.y - 0.10) < 0.02 and absf(fr_h.x) < 0.1, "RIG: FRONT faces the tail (her left foot to -X), soles on the deck (%s)" % str(fr_l.snapped(Vector3.ONE * 0.01)))
+	var fr_seen := false
+	for c in cases:
+		fr_seen = fr_seen or c.get("rig_poses", {}).has("front")
+	check(fr_seen, "RIG: a calm straight shows the FRONT pose in some lane")
 	check(_case("flat_ollie").rig_poses.has("jump") and _case("flat_ollie").rig_poses.has("land"), "RIG: a plain ollie shows the JUMP pose, then the LAND absorb (%s)" % str(_case("flat_ollie").rig_poses.keys()))
 	check(_case("grind_flat").rig_poses.has("handstand"), "RIG: the FLAT RAIL entry line, hands off, shows the HANDSTAND")
 	var lands_n := 0

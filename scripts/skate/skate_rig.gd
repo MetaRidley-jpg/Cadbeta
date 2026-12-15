@@ -55,6 +55,12 @@ const POSES := {               # the NOSE = regular, and 10 deg open to the chas
 			"upper_arm_l": Vector3(-10, 0, 26), "forearm_l": Vector3(-24, 0, 0), "upper_arm_r": Vector3(-6, 0, -24), "forearm_r": Vector3(-20, 0, 0)},
 		"flat": ["foot_l", "foot_r"],
 		"pin": [["foot_l", "foot_l", Vector3(0, 0.10, 0), Vector3(0, 1, 0)], ["foot_r", "foot_r", Vector3(0, 0.10, 0), Vector3(0, 1, 0)]]},
+	"front": {                  # FRONT (T 2026-12-15): she turns to face the chase camera (the TAIL) on a calm straight:
+		"rot": {"hips": Vector3(-6, 180, 0), "spine": Vector3(4, 0, 0), "chest": Vector3(2, 0, 0), "head": Vector3(8, 0, 12),   # a soft crouch,
+			"thigh_l": Vector3(-26, 0, -4), "shin_l": Vector3(44, 0, 0), "thigh_r": Vector3(-20, 0, 4), "shin_r": Vector3(38, 0, 0),   # head tilted
+			"upper_arm_l": Vector3(-14, 0, 22), "forearm_l": Vector3(-70, 0, -30), "upper_arm_r": Vector3(-14, 0, -22), "forearm_r": Vector3(-70, 0, 30)},   # fists on her hips
+		"flat": ["foot_l", "foot_r"],
+		"pin": [["foot_l", "foot_l", Vector3(0, 0.10, 0), Vector3(0, 1, 0)], ["foot_r", "foot_r", Vector3(0, 0.10, 0), Vector3(0, 1, 0)]]},
 	"pop": {                    # CROUCH / POP: the sideways stance, sunk low to load the ollie, arms out
 		"rot": {"hips": Vector3(22, STANCE_YAW, 0), "spine": Vector3(8, 0, 0), "chest": Vector3(4, 18, 0), "neck": Vector3(0, 20, 0), "head": Vector3(-18, 46, 0),
 			"thigh_l": Vector3(-70, 0, 16), "shin_l": Vector3(112, 0, 0), "thigh_r": Vector3(-66, 0, -16), "shin_r": Vector3(108, 0, 0),
@@ -110,7 +116,7 @@ const POSES := {               # the NOSE = regular, and 10 deg open to the chas
 		"flat": ["foot_l"],
 		"pin": [["chest", "chest", Vector3(0, DECK_Y + 0.16, 0), Vector3(0, 1, 0)], ["hips", "hips", Vector3(0, DECK_Y + 0.16, 0.26), Vector3(0, 1, 1)]]},
 }
-const ORDER := ["ride", "pop", "jump", "land", "hug", "look", "handstand", "lay", "backlay"]   # the --skdemo=poses / contact-sheet order
+const ORDER := ["ride", "front", "pop", "jump", "land", "hug", "look", "handstand", "lay", "backlay"]   # the --skdemo=poses / contact-sheet order
 
 static var _cache := {}         # mesh path -> {"mesh": skinned ArrayMesh, "bone_of": PackedInt32Array}
 static var debug_colors := false   # --skrigdbg: paint each vertex by its bone (check the auto-skin)
