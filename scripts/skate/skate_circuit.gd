@@ -1005,12 +1005,13 @@ func _bore(draw: bool) -> void:
 		_multi(portal, BoxMesh.new(), _stripes(Color(0.98, 0.82, 0.22), Color(0.14, 0.14, 0.2), 0.25))
 		_lid_mesh(lid)
 		_interior(b.x, b.y, BORE_H)
-		var lbl := _label("THE BORE", 36)
-		var pp0 := pos(b.x)
-		var d0 := dir(b.x)
-		add_child(lbl)
-		lbl.global_position = pp0 + Vector3.UP * (BORE_H + 3.0) - d0 * 3.2
-		lbl.look_at(lbl.global_position + d0, Vector3.UP)
+		if SkateTestScene.SECTION_NAMES:          # T 2026-12-15: no section names
+			var lbl := _label("THE BORE", 36)
+			var pp0 := pos(b.x)
+			var d0 := dir(b.x)
+			add_child(lbl)
+			lbl.global_position = pp0 + Vector3.UP * (BORE_H + 3.0) - d0 * 3.2
+			lbl.look_at(lbl.global_position + d0, Vector3.UP)
 
 ## THE BORE's lid: the natural land over the bore's cut (triangles, world): every 2 m cell whose
 ## carved height is under the natural one and whose nearest road point is INSIDE the bore.
@@ -1153,10 +1154,11 @@ func _signs() -> void:
 		for sd in [-1.0, 1.0]:
 			posts.append(Transform3D(Basis.IDENTITY.scaled(Vector3(0.8, 12.0, 0.8)), p + rt * sd * hw + Vector3.UP * 6.0))
 		posts.append(Transform3D(Basis(rt * (hw * 2.0 + 1.0), Vector3.UP * 3.2, rt.cross(Vector3.UP) * 0.6), p + Vector3.UP * 11.0))
-		var lbl := _label(nm, 27)
-		add_child(lbl)
-		lbl.global_position = p + Vector3.UP * 11.0 - d * 0.4
-		lbl.look_at(lbl.global_position + d, Vector3.UP)
+		if SkateTestScene.SECTION_NAMES:          # T 2026-12-15: the gantries stay, the names go
+			var lbl := _label(nm, 27)
+			add_child(lbl)
+			lbl.global_position = p + Vector3.UP * 11.0 - d * 0.4
+			lbl.look_at(lbl.global_position + d, Vector3.UP)
 	_multi(posts, BoxMesh.new(), SkatePark._checker(Color(0.16, 0.16, 0.24), Color(0.98, 0.82, 0.22), 0.5))
 
 ## Monoliths on the land (look only): tall slabs on the ground, low vents on the cube, short stacks on the

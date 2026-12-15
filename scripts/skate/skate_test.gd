@@ -100,6 +100,8 @@ var score := SkateScore.new()
 var _spot := 0
 var _spot_custom := false
 var _combo_lbl: Label
+const SECTION_NAMES := false                     # T 2026-12-15: "the names on each section should go away entirely
+                                                 # externally": no section / spot banners (code names stay)
 var feed := SkateFeed.new()                     # THE FEED: words, axes, rank, banner, sign (docs/riders-gameplay-notes.md)
 var _feed_view: FeedView
 var course: SkateCourse                         # THE BEAN only: hard turns, sections, BIT arcs
@@ -439,7 +441,8 @@ func _physics_process(dt: float) -> void:
 		var cgain := course.tick(dt, board.global_position, board.velocity)   # BITs fill BOOST only: FLOW = tricks
 		board.boost_gauge = minf(SkateBoard.FLOW_MAX, board.boost_gauge + cgain)
 		for nm in course.sections_hit(board.global_position, board.velocity):
-			feed.show_banner(nm)
+			if SECTION_NAMES:                    # T 2026-12-15: no section names on screen
+				feed.show_banner(nm)
 		var td := course.turn_ahead(board.global_position, board.velocity) if board.grounded or board.grinding else 0
 		if td != 0:
 			feed.warn_turn(td)
@@ -607,7 +610,8 @@ func _go_spot(i: int) -> void:
 	_spot = i
 	_spot_custom = false
 	_reset()
-	feed.show_banner(layout.spots[i].name)
+	if SECTION_NAMES:
+		feed.show_banner(layout.spots[i].name)
 
 ## Grind balance autopilot (demos + tests): lean against the balance.
 static func balance_input(b: SkateBoard) -> float:
