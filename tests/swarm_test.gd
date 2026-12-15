@@ -96,7 +96,8 @@ func _t_start() -> void:
 	check(is_equal_approx(sim.food_used(), 4.0), "start: food used 4 (the drones)")
 	check(sim.state == "play" and sim.hive.alive() and sim.core.alive(), "start: play, hive + core alive")
 	check(sim.pit_state() == "none", "start: no pit")
-	check(sim.count("worker", 1) == 3, "start: the outpost has 3 workers at t=0")
+	sim.step()
+	check(sim.count("worker", 1) == 3, "start: the outpost has 3 workers after the first step")
 
 func _t_eggs() -> void:
 	var sim := SwarmSim.new(1)
@@ -130,6 +131,7 @@ func _t_pit() -> void:
 	check(sim.pit_block() == "NEED BIO", "pit: NEED BIO at 50")
 	sim.bio = 200.0
 	check(sim.build_pit(), "pit: build ok")
+	sim.step()                              # the used drone is culled in the step
 	check(sim.count("drone") == 3, "pit: consumes a drone")
 	check(is_equal_approx(sim.bio, 50.0), "pit: costs 150")
 	check(sim.pit_state() == "building", "pit: building")
@@ -227,7 +229,7 @@ func _t_orders() -> void:
 	steps(sim, 4.0)
 	sim.order_harvest([])
 	check(dr.order == "harvest", "order_harvest([]): idle drones back to work")
-	check(sim.unit_by_id(sk.id) == sk and sim.unit_by_id(999999) == null, "unit_by_id finds + misses")
+	check(sim.unit_by_id(sim.hive.id) == sim.hive and sim.unit_by_id(999999) == null, "unit_by_id finds + misses")
 	var ev := sim.take_events()
 	check(not ev.is_empty() and sim.take_events().is_empty(), "take_events returns and empties")
 

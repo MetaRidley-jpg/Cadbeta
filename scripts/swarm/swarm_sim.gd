@@ -4,7 +4,7 @@ extends RefCounted
 ## reads this state and calls the order functions. Fixed step (`TICK`), seeded: the same orders
 ## give the same game, so tests can run it headless and fast.
 ##
-## Shape: your HIVE grows EGGS (max 3). Spend BIO on an egg: a DRONE (works the BIO patches),
+## Shape: your HIVE grows EGGS (max EGG_MAX). Spend BIO on an egg: a DRONE (works the BIO patches),
 ## a pair of SKITTERS (cheap fast biters, needs the SPAWN PIT), or a NEST (+food cap).
 ## The PIT costs a drone. The OUTPOST (AI) on the right grows guards and turrets on a clock:
 ## hit it early with a flood, or later with a bigger flood. Kill its CORE = win.
@@ -63,6 +63,7 @@ const AI_PULL_R := 60.0                 # workers fight back when a biter is thi
 
 const SEP_R := 4.5                      # boids: separation radius
 const SEP_K := 60.0
+const SEP_MAX := 10                     # perf: a unit is pushed by at most N neighbours a step (dense piles)
 const GRID := 8.0                       # spatial hash cell
 
 # ---------------------------------------------------------------- state
@@ -396,6 +397,7 @@ func _unit(u: Unit, dt: float) -> void:
 		var hr := SEP_R + u.r * 0.5
 		var gx := int(up.x / GRID)
 		var gy := int(up.y / GRID)
+		var contacts := 0
 		for dx in range(-1, 2):
 			for dy in range(-1, 2):
 				var cell: Variant = mg.get(Vector2i(gx + dx, gy + dy))
@@ -411,6 +413,13 @@ func _unit(u: Unit, dt: float) -> void:
 						d = Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1))
 						l = d.length() + 0.01
 					sep += d / l * (rr - l) / rr
+					contacts += 1
+					if contacts >= SEP_MAX:
+						break
+				if contacts >= SEP_MAX:
+					break
+			if contacts >= SEP_MAX:
+				break
 	var v := want + sep * SEP_K
 	if v.length() > u.speed * 1.3:
 		v = v.normalized() * u.speed * 1.3
@@ -459,8 +468,9 @@ func _engage(u: Unit, t: Unit) -> Vector2:
 			return Vector2.ZERO          # ranged: stand and shoot
 		return d.normalized() * 4.0 if l > reach * 0.7 else Vector2.ZERO
 	if u.range <= 6.0 and l < reach + 18.0:
-		# surround: aim at a spot on the ring, offset by the unit's id (stable, spreads them)
-		var a := d.angle() + PI + (float(u.id % 13) - 6.0) * 0.32
+		# surround: aim at a spot on the ring, offset by the unit's id (stable, spreads them).
+		# Golden-ratio steps: every id gets its own angle (a fixed set of spots piled the swarm up)
+		var a := d.angle() + PI + (fposmod(float(u.id) * 0.618034, 1.0) - 0.5) * 3.8
 		var spot := t.pos + Vector2(cos(a), sin(a)) * reach * 0.9
 		return _seek(u, spot, 1.0)
 	return d / l * u.speed

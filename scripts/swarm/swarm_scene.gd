@@ -12,6 +12,7 @@ const BOT_PATH := "res://scripts/swarm/swarm_bot.gd"
 const DRAG_PX := 4.0                    # low-res px before a press becomes a box
 const SIDE_MIN := 56                    # side margin (px) that holds the button columns
 const SOUND_BUDGET := 4                 # sounds per frame
+const MAX_STEPS := 3                    # catch-up sim steps per frame (real time)
 
 var sim: SwarmSim
 var bot: RefCounted = null
@@ -51,6 +52,7 @@ var _touch_id := -1
 var _btn_flash := {}                    # button id -> time left
 var _snd_last := {}
 var _snd_n := 0
+var prof_us := Vector3i.ZERO               # profiling: sim+events us, view.advance us, steps (last frame)
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -259,10 +261,13 @@ func _process(delta: float) -> void:
 		steps = fast
 	else:
 		_acc = minf(_acc + delta, 0.25)
-		while _acc >= SwarmSim.TICK:
+		while _acc >= SwarmSim.TICK and steps < MAX_STEPS:
 			_acc -= SwarmSim.TICK
 			steps += 1
+		if steps >= MAX_STEPS:
+			_acc = 0.0                  # a slow device: the game runs slow, it never spirals
 	var hatches := 0
+	var t_a := Time.get_ticks_usec()
 	for i in steps:
 		if bot != null and sim.state == "play":
 			bot.call("tick")
@@ -277,7 +282,9 @@ func _process(delta: float) -> void:
 		_sound("crunch", -6.0 + minf(6.0, float(hatches)), 0.0, 0.25)
 		_sound("tap", -2.0, 0.0, 0.1)
 	var dt := float(steps) * SwarmSim.TICK
+	var t_b := Time.get_ticks_usec()
 	view.advance(dt)
+	prof_us = Vector3i(t_b - t_a, Time.get_ticks_usec() - t_b, 0)
 	msg_t = maxf(0.0, msg_t - delta)
 	for id in _btn_flash.keys():
 		_btn_flash[id] -= delta
@@ -308,6 +315,7 @@ func _process(delta: float) -> void:
 	view.position = wo + sh
 	view.queue_redraw()
 	hud.queue_redraw()
+	prof_us.z = Time.get_ticks_usec() - t_a
 
 # ---------------------------------------------------------------- sound
 func _sound(name: String, db: float, pv := 0.06, cool := 0.06) -> void:

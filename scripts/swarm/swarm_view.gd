@@ -54,7 +54,10 @@ var _rng := RandomNumberGenerator.new()
 var _buckets_y: Array = []
 var _font: Font
 var _cols := {}
-var _bflash := false                    # the building being drawn flickers a half-white tint
+var _bflash := false
+var hud_us := 0
+var _ring_col := Color.GREEN
+var draw_us := 0                        # profiling: the last world _draw cost (us)                    # the building being drawn flickers a half-white tint
 
 func setup(sc: Node, a: SwarmArt) -> void:
 	scene = sc
@@ -415,6 +418,11 @@ static func dir8(v: Vector2) -> int:
 func _draw() -> void:
 	if sim == null:
 		return
+	var t0 := Time.get_ticks_usec()
+	_draw_world()
+	draw_us = Time.get_ticks_usec() - t0
+
+func _draw_world() -> void:
 	var t := sim.time
 	# bio patches
 	for pa: Dictionary in sim.patches:
@@ -435,6 +443,7 @@ func _draw() -> void:
 		var fy := clampi(int(u.pos.y + u.r), 0, _buckets_y.size() - 1)
 		(_buckets_y[fy] as Array).append(u)
 	var sel: Dictionary = scene.sel
+	_ring_col = c("v3") if sel.size() <= 24 else c("v1")
 	for bk in _buckets_y:
 		for u: SwarmSim.Unit in bk:
 			_unit(u, t, sel.has(u.id))
@@ -469,8 +478,8 @@ func _unit(u: SwarmSim.Unit, t: float, selected: bool) -> void:
 		_bflash = int(t * 15.0) % 2 == 0
 	match u.kind:
 		"skitter", "drone", "worker", "guard":
-			if selected:
-				spr(self, "ring_3" if u.kind == "skitter" else "ring_4", p - Vector2(3 if u.kind == "skitter" else 4, 1), false, c("v3"))
+			if selected:                # a big pack gets a dim ring (a wall of bright rings hides the swarm)
+				spr(self, "ring_3" if u.kind == "skitter" else "ring_4", p - Vector2(3 if u.kind == "skitter" else 4, 1), false, _ring_col)
 			var moving := u.vel.length_squared() > 9.0
 			var fr := (int(t * (10.0 if u.kind == "skitter" else 6.0) + float(u.id)) % 2) if moving else 0
 			if u.kind == "drone" and not moving:
@@ -550,7 +559,9 @@ func _bar(at: Vector2, w: int, f: float, col: Color) -> void:
 class HudLayer extends Node2D:
 	var view: SwarmView
 	func _draw() -> void:
+		var t0 := Time.get_ticks_usec()
 		view.draw_hud(self)
+		view.hud_us = Time.get_ticks_usec() - t0
 
 func text(ci: CanvasItem, at: Vector2, s: String, col: Color, shadow := true) -> void:
 	var asc := _font.get_ascent(DfPix.FONT_PX)
