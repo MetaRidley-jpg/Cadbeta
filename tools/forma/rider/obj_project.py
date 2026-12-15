@@ -192,6 +192,35 @@ for fi, (nm, idx) in enumerate(faces):
         else:
             _edge[e] = fi
 FACET = [_find(i) for i in range(len(faces))]
+# QUAD PAIRS (fix 2026-12-14): a loft quad of the body is 2 triangles that do not lie flat together.
+# When its normal sits near FRONT_MIN, one triangle took T's picture and the other a flat colour: a long
+# SPIKE down the torso's side (T's circled hip had one). Body triangles that share an edge, lie within
+# ~25 deg and both sit near FRONT_MIN decide TOGETHER, by their mean front score.
+PAIR_BAND, PAIR_DOT = 0.2, 0.9
+_FRONT_N = np.array([0.0, -1.0, 0.0])
+_pp = list(range(len(faces)))
+def _pfind(a):
+    while _pp[a] != a:
+        _pp[a] = _pp[_pp[a]]; a = _pp[a]
+    return a
+_near = [nm == "body" and abs(float(NRM[i] @ _FRONT_N) - 0.5) < PAIR_BAND for i, (nm, _) in enumerate(faces)]
+_pedge = {}
+for fi, (nm, idx) in enumerate(faces):
+    if not _near[fi]: continue
+    for i in range(len(idx)):
+        e = tuple(sorted((idx[i], idx[(i + 1) % len(idx)])))
+        fj = _pedge.get(e)
+        if fj is None: _pedge[e] = fi
+        elif float(NRM[fi] @ NRM[fj]) > PAIR_DOT: _pp[_pfind(fi)] = _pfind(fj)
+_psum = {}
+for fi in range(len(faces)):
+    if _near[fi]:
+        r = _pfind(fi); a = _psum.get(r, [0.0, 0]); a[0] += float(NRM[fi] @ _FRONT_N); a[1] += 1; _psum[r] = a
+def front_score(fi, sc):
+    """the front score that decides picture vs flat: a near-threshold body triangle uses its pair's mean"""
+    if not _near[fi]: return sc
+    a = _psum[_pfind(fi)]
+    return a[0] / a[1]
 # LIMB BANDS: an arm / a leg gets one colour per 40 px height band all round, front included
 # (the sheet's patches wrap the limb; projected limb fronts smeared at the edges: T "Fix textures").
 for fi, (nm, idx) in enumerate(faces):
@@ -299,6 +328,20 @@ def curl_band(c, n):
     if ln < 0.5: return CURL_K[1]                    # the roll's end cap
     up = float(npp[2]) / ln
     return CURL_K[0] if up > CURL_UP[0] else (CURL_K[2] if up < CURL_UP[1] else CURL_K[1])
+# SHORTS (fix 2026-12-14, T circled a "purple skirt flap" on her right hip): the purple patch on her
+# right thigh (T's picture + sheet) is now painted on the THIGH, not on a torso skirt. Its front faces
+# show T's picture; every other face of the bands above the hem (py) is purple all round (a leg band
+# snapped to skin cut the patch off at the thigh's sides). The generator's "leg_l" = image left = HER right.
+SHORTS = ("leg_l", 662.0)
+# SLEEVE (fix 2026-12-14, T circled "a flat purple block over the shoulder"): the torso top is now as
+# narrow as T's picture between the arms, so her right shoulder ball + upper arm carry the sleeve: every
+# FRONT-half arm face above the cuff (py) is the sleeve purple, lit by its facet like the rest of the arm
+# (flat steps); the back half keeps its band from T's Meshy back view (purple sleeves there too). Its colour and the shorts' come from T's picture (the PURP_C swatch is the darker sock).
+SLEEVE = ("arm_l", 466.0)
+SLEEVE_C = _sample(_front, (214, 412, 262, 452), lambda a: (a[:, :, 2] > a[:, :, 1] + 60))
+SHORTS_C = _sample(_front, (226, 596, 300, 650), lambda a: (a[:, :, 2] > a[:, :, 1] + 60))
+NECK = (309.0, 44.0)              # the neck tube's x centre + reach, px (make_rider_forma.py "neck" + its fit)
+NAPE_Z = (H - 345.0) / U          # head-group faces under this (the neck) are never painted as hair
 BRIDGE_MIN = 0.17                # a flat face within ~80 deg of a picture's camera bridges to that picture
 _vcol = {}
 def facet_view_colour(fi, vi):
@@ -387,6 +430,10 @@ for _fi, (nm, idx) in enumerate(faces):
         # LIMBS: one flat colour per height band all round, from T's render + Meshy views, snapped
         col = facet_colour(_fi)
         pt = ("flat", snap(col, nm) if col is not None else SKIN_C, None)
+        if nm == SHORTS[0] and int(V[idx][:, 2].mean() * U // 40) * 40 >= H - SHORTS[1] - 1:
+            pt = ("flat", SHORTS_C, None)       # her right thigh's purple patch, all round
+        if nm == SLEEVE[0] and V[idx][:, 2].mean() > (H - SLEEVE[1]) / U and not FACET[_fi][3]:
+            pt = ("flat", SLEEVE_C, None)       # her right sleeve (the back half keeps the Meshy back's purple)
     if pt is not None:
         vns.append(n); corner = []
         key = pt[2]
@@ -423,7 +470,7 @@ for _fi, (nm, idx) in enumerate(faces):
             corner.append("%d/%d/%d" % (i + 1, len(vts), len(vns)))
         fl.append("f " + " ".join(corner))
         continue
-    if scores[0] < FRONT_MIN:
+    if front_score(_fi, scores[0]) < FRONT_MIN:
         # flat palette colour from the best view (the 2nd best if the face falls outside it)
         col = facet_colour(_fi)
         # SEAM BRIDGE (polish 2026-12-14: hard seams at 45 / 135 / 225 / 315 deg where a picture face
@@ -438,7 +485,11 @@ for _fi, (nm, idx) in enumerate(faces):
             if bc is not None: col = bc
         part_def = {"head": SKIN_C, "arm": SKIN_C, "leg": SKIN_C, "body": PURP_C}
         base = snap(col, nm) if col is not None else next((v for k, v in part_def.items() if nm.startswith(k)), SKIN_C)
-        if nm.startswith("head") and scores[2] > 0.2: base = HAIR_C     # the back of the head is hair
+        # the back of the head is hair, but not the NECK under it (fix 2026-12-14: the neck's back
+        # side read as a pink strip beside the neck once the torso top was narrowed)
+        if nm.startswith("head") and scores[2] > 0.2 and V[idx][:, 2].min() > NAPE_Z: base = HAIR_C
+        if nm.startswith("head") and V[idx][:, 2].max() < NAPE_Z and np.abs(V[idx][:, 0] * U + CX - NECK[0]).max() <= NECK[1]:
+            base = SKIN_C                    # the neck tube (the side views have hair over it)
         vns.append(n); corner = []
         if bridge is not None and col is not None and base is not HAIR_C:
             sx, sy = swatch(match_light(base, col))
