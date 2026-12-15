@@ -143,3 +143,4 @@ Order = what I do next, top first. **P0** blocks shipping or is T's direct ask. 
 
 - [ ] T phone-tests THE RIG poses (sideways RIDE, JUMP, LAND, HUG, LOOK, HANDSTAND, LAY / BACK LAY) and the FORWARD LOCK. Profile the skeleton cost with `?prof`.
 - [ ] Rig: soft weights at elbows / knees (rigid skin creases), a beam flash at the port on a turn-round.
+- [ ] T phone-tests the TRICK CAP (1 trick, 2 at full charge) and the RAMP CRASH; FRONT pose timing.

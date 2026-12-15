@@ -286,6 +286,20 @@ var air_carve := false          # false (DEFAULT since T 2026-12-14) = the line 
                                 # never bends the line, so a pop lined up with a rail lands on it without a strong magnet. T's phone (2026-12-10):
                                 # "the tricks always shoots me to left into the wall there": a held spin bent the line
 const PERFECT_DEG := 12.0       # landing error under this = PERFECT
+## TRICK CAP (T 2026-12-15: "make normal jumps limited to 1 trick 2 if fully charged, ramps stay as is"):
+## a FREE air (an ollie off the road, a roll-off) allows TRICKS_NORMAL tricks, TRICKS_FULL after a full-
+## charge pop; one trick = TRICK_UNIT of spin + flip together. Ramps (a lip pop, a launch / set line, a
+## vert air) have no cap. The cap stops the INPUT only: the autocorrect can still turn the board to land.
+const TRICKS_NORMAL := 1
+const TRICKS_FULL := 2
+const TRICK_UNIT := TAU          # one trick = one full turn (a 360 spin or one flip)
+const CHARGE_FULL_AT := 0.95     # a pop at this charge or more = fully charged
+## RAMP CRASH (T 2026-12-15: "If you jump into a ramp you should not bounce up again, you should crash"):
+## a free air that comes down on a face that rises AHEAD (steeper than RAMP_CRASH_DEG, the motion into
+## it) bails. Set lines, launches and vert airs never do (ramps stay as is).
+const RAMP_CRASH_DEG := 15.0     # the park kicker face = 18.4 deg; the steepest circuit road = 11.6 deg
+const RAMP_AIR_DEG := 14.0       # TRICK CAP: a take-off from a face steeper than this = a ramp air (no cap)
+const RAMP_CRASH_INTO := 0.5     # the motion must point into the face this much (cos)
 const LIP_EARLY := 0.15         # pass 4: a release on the way up a ramp waits this long for the lip (s)
 const LIP_BASE := 0.7           # arc pass: a lip pop = pop x (LIP_BASE + LIP_POP_K x q); late / early pops are smaller
 const LIP_POP_K := 0.3          # ... so a dead-on lip pop = x1.0, a sloppy one x0.7
@@ -367,6 +381,8 @@ var sk := 1.0                   # sqrt(wk). Set both with set_world_scale().
 var in_drift := false           # DRIFT BUTTON held (T 2026-12-14): + a turn at speed = drift; let go = DRIFT BOOST
 var in_boost := false           # press = spend FLOW on a dash (pass 4)
 var flow := 0.0                 # 0 .. FLOW_MAX: tricks fill it, it raises the cruise (speed_k) for good; a bail halves it; never spent
+var trick_cap := TRICKS_NORMAL  # TRICK CAP: tricks this air allows (a full-charge pop = TRICKS_FULL)
+var _ramp_air := false           # TRICK CAP: this air left a ramp lip (a lip pop): no cap
 var air_popped := false         # this air came from a pop (an ollie / lip pop): only then do rails pull (T 2026-12-14)
 var boost_gauge := 0.0          # 0 .. FLOW_MAX: the BOOST gauge. It fills like FLOW; a boost spends only this
                                 # (T 2026-12-10: "make it so boosting doesn't drain flow only boost gauge")
@@ -886,12 +902,14 @@ func _ollie(late := false) -> void:
 	if late:
 		velocity.y = maxf(velocity.y, 0.0)        # a late pop starts from level, not from the drop
 	velocity += (n + Vector3.UP).normalized() * pop   # pop off the deck, a little toward the sky
+	var full := charge >= CHARGE_FULL_AT
 	charge = 0.0
 	squash = 1.35
 	_coyote = 0.0
 	_buffer = 0.0
 	_lip_wait = 0.0
 	_take_off()
+	trick_cap = TRICKS_FULL if full else TRICKS_NORMAL
 	_launch()
 	air_popped = true
 	popped.emit(late)
@@ -916,6 +934,7 @@ func _lip_pop(err: float, window: float, late: bool) -> void:
 	_lip_wait = 0.0
 	_no_snap = POP_NO_SNAP
 	air_popped = true
+	_ramp_air = true                              # a ramp air: no trick cap
 	popped.emit(late)
 	lip_popped.emit(lip_grade, q)
 	_launch()                                     # after the grade popup: LAUNCH! shows over it
@@ -1067,6 +1086,8 @@ func _take_off() -> void:
 	air_time = 0.0
 	air_spin = 0.0
 	air_flip = 0.0
+	trick_cap = TRICKS_NORMAL
+	_ramp_air = grounded_n_y() < cos(deg_to_rad(RAMP_AIR_DEG))   # left a ramp face: no cap
 	spin_wind = 0.0
 	flip_wind = 0.0
 	_spin_sgn = 0.0
@@ -1219,6 +1240,9 @@ func _air(dt: float) -> void:
 		var lvh := Vector3(velocity.x, 0.0, velocity.z)
 		if lvh.length() > 1.5 and absf(ac_spin_err(lnose, lvh)) < AC_SPIN_RANGE:
 			st = 0.0                              # a held spin that can land: stop it, the pull lands it
+	if capped():
+		flip_in = 0.0                             # TRICK CAP: no new flip / spin input past the cap
+		st = 0.0
 	flip_wind = wind_step(flip_wind, flip_in != 0.0, dt)
 	if flip_in != 0.0:
 		flipping = true
@@ -1823,7 +1847,30 @@ func _turn_round(axis: Vector3) -> void:
 	_vis_prev_basis = (r * _vis_prev_basis).orthonormalized()
 	turned_round += 1
 
+## The ground normal's y at take-off (the last ground the board stood on).
+func grounded_n_y() -> float:
+	return n.y
+
+## TRICK CAP: true when this free air has used its tricks (ramps, lines, vert airs: never).
+func capped() -> bool:
+	if _ramp_air or set_arc or on_line or vert_air or rail_hop:
+		return false
+	return absf(air_spin) + absf(air_flip) >= float(trick_cap) * TRICK_UNIT - 0.05
+
+## RAMP CRASH: does a free air that lands on face fn, moving pre_v, hit a ramp head on?
+func into_ramp(pre_v: Vector3, fn: Vector3) -> bool:
+	if _ramp_air or set_arc or on_line or vert_air or rail_hop or grinding:
+		return false
+	if fn.y > cos(deg_to_rad(RAMP_CRASH_DEG)):
+		return false
+	var nh := Vector3(fn.x, 0.0, fn.z)
+	var vh := Vector3(pre_v.x, 0.0, pre_v.z)
+	if nh.length() < 0.01 or vh.length() < 1.0:
+		return false
+	return nh.normalized().dot(vh.normalized()) < -RAMP_CRASH_INTO
+
 func _land(pre_v: Vector3, fn: Vector3) -> void:
+	var crash := into_ramp(pre_v, fn)             # RAMP CRASH (before the line state clears)
 	_side_left = 0.0
 	on_line = false
 	rail_hop = false
@@ -1835,9 +1882,9 @@ func _land(pre_v: Vector3, fn: Vector3) -> void:
 	var yaw_cos := 1.0
 	if vt.length() > 1.5 and nose.length() > 0.01:
 		yaw_cos = absf(nose.normalized().dot(vt.normalized()))
-	var clean := up_ok and yaw_cos > LAND_YAW_COS
+	var clean := up_ok and yaw_cos > LAND_YAW_COS and not crash
 	var saved := false
-	if not clean and _catch_t > 0.0 and board.y.dot(fn) > 0.0:   # CATCH: a bad landing becomes SKETCHY
+	if not clean and not crash and _catch_t > 0.0 and board.y.dot(fn) > 0.0:   # CATCH: a bad landing becomes SKETCHY
 		clean = true
 		saved = true
 		_catch_t = 0.0
@@ -1863,6 +1910,7 @@ func _land(pre_v: Vector3, fn: Vector3) -> void:
 		"grind": _grind_rp,
 		"caught": saved,
 		"assist": rad_to_deg(assist),
+		"ramp_crash": crash,
 	}
 	_grind_rp = 0.0
 	var rk := rank_of(info, wk) if clean else 0

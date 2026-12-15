@@ -1263,3 +1263,10 @@ T (2026-12-14): "What about the black oval on her butt that spawned in".
 - **9 POSES** (visual only, 0.12 s blend): REST (the model), RIDE (SIDEWAYS stance, `STANCE_YAW` -100, soft crouch), POP (deep crouch), JUMP (a plain air), LAND (a 0.3 s absorb after a 0.25 s+ air), BOARD HUG (flip), LOOK SPIN (spin > 90 deg, head to the camera), ONE-HAND HANDSTAND (a line air, hands off), LAY / BACK LAY (a grind > 1 s; grinds take turns). Debug: `--skpose=NAME`, `--skposecam=YAW[,PITCH,DIST]`, `--skrigdbg`, `--skdemo=poses`.
 - **Model polish + front fix** (2 workers): fists + thumbs, bare feet, tapered socks; the shoulder box, hip flap and briefs wedge T circled are gone (the torso loft rings now have left / right half-widths and end at the crotch). 2,476 tris.
 - Tests: skate 340 (9 poses, sideways feet, crouch order, both lays, jump + land). All 10 suites pass; 8 jitter seeds pass.
+
+## Skate: FRONT pose, no section names, trick cap, ramp crash (2026-12-15)
+> T: "I want a front pose" / "the names on each section should go away entirely externally" / "If you jump into a ramp you should not bounce up again, you should crash, make normal jumps limited to 1 trick 2 if fully charged, ramps stay as is"
+
+- FRONT pose: she faces the chase camera after 1.5 s on a calm straight (`POSE_FRONT_T`).
+- `SkateTestScene.SECTION_NAMES` false: no section / spot banners, no gantry or BORE names.
+- TRICK CAP + RAMP CRASH: `docs/skate-test.md`. Skate 348 checks; 8 jitter seeds pass.

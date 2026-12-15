@@ -549,3 +549,10 @@ T (2026-12-14): "Swarm it" (continue improvements).
 - **9 POSES** (visual only, 0.12 s blend): REST (the model), RIDE (SIDEWAYS stance, `STANCE_YAW` -100, soft crouch), POP (deep crouch), JUMP (a plain air), LAND (a 0.3 s absorb after a 0.25 s+ air), BOARD HUG (flip), LOOK SPIN (spin > 90 deg, head to the camera), ONE-HAND HANDSTAND (a line air, hands off), LAY / BACK LAY (a grind > 1 s; grinds take turns). Debug: `--skpose=NAME`, `--skposecam=YAW[,PITCH,DIST]`, `--skrigdbg`, `--skdemo=poses`.
 - **Model polish + front fix** (2 workers): fists + thumbs, bare feet, tapered socks; the shoulder box, hip flap and briefs wedge T circled are gone (the torso loft rings now have left / right half-widths and end at the crotch). 2,476 tris.
 - Tests: skate 340 (9 poses, sideways feet, crouch order, both lays, jump + land). All 10 suites pass; 8 jitter seeds pass.
+
+## Trick cap + ramp crash (T 2026-12-15)
+> T: "If you jump into a ramp you should not bounce up again, you should crash, make normal jumps limited to 1 trick 2 if fully charged, ramps stay as is"
+
+- **TRICK CAP** (`SkateBoard.TRICKS_NORMAL` 1, `TRICKS_FULL` 2, `TRICK_UNIT` = one full turn of spin + flip together, `CHARGE_FULL_AT` 0.95): a FREE air (a road ollie, a drop, a roll-off) stops new spin / flip input at the cap (`capped()`); the autocorrect can still land it. RAMP airs have no cap: a lip pop, a launch / set line, a vert air, a rail hop, or a take-off from a face steeper than `RAMP_AIR_DEG` 14.
+- **RAMP CRASH** (`into_ramp()`, `RAMP_CRASH_DEG` 15, `RAMP_CRASH_INTO` 0.5): a free air that comes down head on into a face that rises ahead BAILS (`info.ramp_crash`); no bounce back up. Down-slopes, roads (max 11.6 deg on THE CIRCUIT), set lines and vert airs never crash.
+- Tests: `cap_drop` (1 trick = 360), `cap_drop2` (2 tricks), the kicker roll-off is a ramp air, `ramp_crash` (bails), unit checks on `capped()` / `into_ramp()`.

@@ -347,6 +347,15 @@ func _ready() -> void:
 			"input": func(t, b): return _saddle_in(t, b, -3.0, 0.0)},
 		{"name": "circ_saddle_early", "share": "circ_start", "circuit": ["THE SADDLE", -50.0, "THE DOME", 0.0], "speed": SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K), "auto": true, "late_row": true,
 			"input": func(t, b): return _saddle_in(t, b, -13.0, -9.0)},
+		# --- TRICK CAP + RAMP CRASH (T 2026-12-15): a free air = 1 trick (2 after a full-charge pop); ramps no cap ---
+		{"name": "cap_drop", "at": Vector3(-60, 26.0, -40), "dir": Vector3.FORWARD, "speed": 5.0, "late_row": true,
+			"input": func(t, _b): return Vector3(0, 1.0 if t > 0.1 else 0.0, 0)},
+		{"name": "cap_drop2", "at": Vector3(-60, 26.0, -40), "dir": Vector3.FORWARD, "speed": 5.0, "late_row": true,
+			"input": func(t, b):
+				b.trick_cap = SkateBoard.TRICKS_FULL      # what a full-charge pop sets (a drop has no pop)
+				return Vector3(0, 1.0 if t > 0.1 else 0.0, 0)},
+		{"name": "ramp_crash", "at": Vector3(0, 3.0, SkatePark.KICKER.z + 3.0), "dir": Vector3.FORWARD, "speed": 7.0, "late_row": true,
+			"input": func(_t, _b): return Vector3.ZERO},
 	]
 	var park_n := specs.filter(func(x): return not x.get("origin", false) and not x.get("late_row", false)).size()   # a "late_row" lane sits past the grid: it never moves the others (a new row moved every lane and broke the big pipe)
 	var gi := 0
@@ -447,10 +456,13 @@ func _ready() -> void:
 		if sp.has("vel"):
 			b.velocity = sp.vel
 		b.flow = sp.get("flow", 0.0)
+		if sp.has("trick_cap"):
+			b.trick_cap = sp.trick_cap                # TRICK CAP lanes: the cap a full-charge pop would set
 		b.boost_gauge = sp.get("flow", 0.0)
 		var c := {"name": sp.name, "b": b, "input": sp.input, "t": 0.0, "lands": [], "takeoffs": [],
 			"bails": 0, "peak": -INF, "min_y": INF, "max_speed": 0.0, "xs": [], "zs": [], "start": b.global_position,
 			"lane": lane.position, "grounded_at_end": false, "door_hits": 0, "ys": [], "nose0": -b.board.z, "pops": [], "vel_05": Vector3.ZERO, "tbands": {}}
+		b.landed.connect(func(_cl, _inf): c["ramp_air"] = c.get("ramp_air", false) or b._ramp_air)
 		b.landed.connect(func(clean, info): c.lands.append({"clean": clean, "info": info, "t": c.t, "pos": b.global_position - lane.position}))
 		b.took_off.connect(func(vert): c.takeoffs.append({"vert": vert, "t": c.t, "pos": b.global_position - lane.position, "v": b.velocity, "hang": b.hang_k}))
 		c.bail_ts = []
@@ -965,6 +977,7 @@ func _checks() -> void:
 
 	_checks_entry()
 	_checks_rig()
+	_checks_trick_cap()
 
 	c = _case("carve")
 	var nose: Vector3 = -(c.b as SkateBoard).board.z
@@ -2314,3 +2327,41 @@ func _checks_rig() -> void:
 				not_ride.append("%s:%s" % [c.name, lp])
 	print("RIG landings in RIDE: %d / %d %s" % [lands_ride, lands_n, str(not_ride)])
 	check(lands_n > 20 and lands_ride >= lands_n * 0.9, "RIG: 90 %%+ of airs are back in RIDE before the landing (%d / %d)" % [lands_ride, lands_n])
+
+
+## TRICK CAP + RAMP CRASH (T 2026-12-15): "If you jump into a ramp you should not bounce up again, you
+## should crash, make normal jumps limited to 1 trick 2 if fully charged, ramps stay as is".
+func _checks_trick_cap() -> void:
+	var tc1 := _case("cap_drop")
+	var tc2 := _case("cap_drop2")
+	var tc1_spin: float = absf(tc1.lands[0].info.spin) if tc1.lands.size() > 0 else -1.0
+	var tc2_spin: float = absf(tc2.lands[0].info.spin) if tc2.lands.size() > 0 else -1.0
+	print("trick cap: free drop spin %s (cap 1) | %s (cap 2) | kicker ramp air %s" % [tc1_spin, tc2_spin, _case("kicker").get("ramp_air", false)])
+	check(tc1_spin >= 300.0 and tc1_spin <= 360.0 + 70.0, "TRICK CAP: a free air with the spin held allows ONE trick (%d deg)" % tc1_spin)
+	check(tc2_spin > 360.0 + 70.0 and tc2_spin <= 720.0 + 70.0, "TRICK CAP: a fully charged pop allows TWO (%d deg)" % tc2_spin)
+	check(_case("kicker").get("ramp_air", false), "TRICK CAP: a kicker roll-off is a RAMP air (no cap: ramps stay as is)")
+	var tcb := SkateBoard.new()
+	tcb.n = Vector3.UP
+	tcb.trick_cap = 1
+	tcb.air_spin = TAU * 0.6
+	tcb.air_flip = TAU * 0.45
+	var tc_a := tcb.capped()
+	tcb.trick_cap = 2
+	var tc_b := tcb.capped()
+	tcb._ramp_air = true
+	tcb.trick_cap = 1
+	var tc_c := tcb.capped()
+	tcb.free()
+	check(tc_a and not tc_b and not tc_c, "TRICK CAP: spin + flip count together (1.05 turns: capped at 1, free at 2, free on a ramp)")
+	var rc := _case("ramp_crash")
+	var rc_hit: bool = rc.lands.size() > 0 and rc.lands[0].info.get("ramp_crash", false)
+	print("ramp crash: lands %s bails %d" % [str(rc.lands.map(func(l): return [l.clean, l.info.get("ramp_crash"), l.pos.snapped(Vector3.ONE * 0.1), l.t])), rc.bails])
+	check(rc_hit and not rc.lands[0].clean and rc.bails >= 1, "RAMP CRASH: a free air into a kicker face BAILS (no bounce back up)")
+	var rcb := SkateBoard.new()
+	var rc_up := rcb.into_ramp(Vector3(0, -3, -9), Vector3(0, 0.95, -0.31).normalized())   # landing on a down-slope: fine
+	var rc_road := rcb.into_ramp(Vector3(0, -3, -9), Vector3(0, 0.98, 0.2).normalized())  # an 11.5 deg climb: fine
+	var rc_face := rcb.into_ramp(Vector3(0, -3, -9), Vector3(0, 0.95, 0.31).normalized())  # an 18 deg face ahead: crash
+	rcb.set_arc = true
+	var rc_line := rcb.into_ramp(Vector3(0, -3, -9), Vector3(0, 0.95, 0.31).normalized())  # a set line: never
+	rcb.free()
+	check(not rc_up and not rc_road and rc_face and not rc_line, "RAMP CRASH: only a face steeper than 15 deg, met head on, on a free air (down-slopes, roads and set lines never)")

@@ -577,3 +577,4 @@ T (2026-12-05): "Build a skate game physic test with a capsule character for now
 
 
 - **THE RIG (skate, 2026-12-14):** T's rider has a temporary 19-bone skeleton and 9 poses: a sideways ride, crouch, jump, landing absorb, board hug, look spin, one-hand handstand, belly lay and back lay. A tail-first landing turns the board round at once (beam stream ports at both ends).
+- **TRICK CAP + RAMP CRASH (skate, 2026-12-15):** a normal jump allows 1 trick, 2 after a full-charge pop; ramps have no cap. A free jump into a ramp face crashes. No section names on screen. A FRONT pose faces the camera on calm straights.
