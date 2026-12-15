@@ -992,6 +992,7 @@ func _checks() -> void:
 	_checks_rig()
 	_checks_trick_cap()
 	_checks_swarm()
+	_checks_dress()
 
 	c = _case("carve")
 	var nose: Vector3 = -(c.b as SkateBoard).board.z
@@ -2528,3 +2529,50 @@ func _checks_swarm() -> void:
 	check(cgo2.pad_hits.size() >= 1, "START PADS: from a standstill at START the pad on the run-down fires (%d)" % cgo2.pad_hits.size())
 	var g_gaps := SkateCircuit.plain_gaps()
 	check(not g_gaps.is_empty() and g_gaps[0][0] <= 60.0, "R1 SWARM: the longest plain stretch is 60 m or less now (%.0f m; was 89)" % (g_gaps[0][0] if not g_gaps.is_empty() else -1.0))
+
+## THE CIRCUIT's SET DRESSING (SkateDress, T 2026-12-15): look only, off the road, inside the phone budget.
+func _checks_dress() -> void:
+	var dr_items := SkateDress.items()
+	var dr_tris := 0
+	var dr_kinds := {}
+	for it in dr_items:
+		dr_tris += {"box": 12, "hex": 24, "prism": 8}[it.m]
+		dr_kinds[it.k] = dr_kinds.get(it.k, 0) + 1
+	print("DRESS: %d pieces, %d triangles, %d MultiMeshes %s" % [dr_items.size(), dr_tris, SkateDress.buckets().size(), str(dr_kinds)])
+	check(dr_items.size() > 1000 and dr_tris <= 40000, "DRESS: the set dressing is built and stays in the triangle budget (%d <= 40000)" % dr_tris)
+	check(int(dr_kinds.get("cap", 0)) == SkateCircuit.barricades().size(), "DRESS: every barricade block has its section-colour cap")
+	var dr_kits := ["crate", "fin", "chase", "portal", "signal", "pylon", "arch", "planter", "ledge", "landmark", "panel", "terrace", "plate", "sky"]
+	var dr_missing := []
+	for kd in dr_kits:
+		if not dr_kinds.has(kd):
+			dr_missing.append(kd)
+	check(dr_missing.is_empty(), "DRESS: every section kit is placed (missing: %s)" % str(dr_missing))
+	var dr_hits := []
+	for it in dr_items:
+		if it.k in ["cap", "stud", "post"]:
+			continue                                  # these ride the barricade blocks themselves
+		if SkateDress.road_hit(it.xf):
+			dr_hits.append("%s %s" % [it.k, str(it.xf.origin.snapped(Vector3.ONE * 0.1))])
+	check(dr_hits.is_empty(), "DRESS: nothing stands on a road (deck - 0.6 .. + 7 m, inside half width - 0.3): %s" % str(dr_hits.slice(0, 6)))
+	var dr_root := Node3D.new()
+	add_child(dr_root)
+	SkateDress.dress(dr_root, true)
+	var dr_bad := []
+	var dr_mmi := 0
+	var dr_stack: Array[Node] = [dr_root]
+	while not dr_stack.is_empty():
+		var nd: Node = dr_stack.pop_back()
+		if nd is CollisionObject3D or nd is CollisionShape3D or nd is CSGShape3D or nd is Label3D:
+			dr_bad.append(nd.get_class())
+		if nd is MultiMeshInstance3D:
+			dr_mmi += 1
+			if (nd as MultiMeshInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+				dr_bad.append("shadow " + nd.name)
+		dr_stack.append_array(nd.get_children())
+	check(dr_bad.is_empty() and dr_mmi > 0 and dr_mmi <= 30, "DRESS: no collision, no text, no shadows; %d MultiMeshes (<= 30 draw calls) %s" % [dr_mmi, str(dr_bad)])
+	var dr_none := Node3D.new()
+	add_child(dr_none)
+	SkateDress.dress(dr_none, false)
+	check(dr_none.get_child_count() == 0, "DRESS: a map built without visuals (tests) gets no dressing")
+	dr_root.queue_free()
+	dr_none.queue_free()

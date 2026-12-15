@@ -685,6 +685,7 @@ func _build_circuit(with_bg: bool) -> Dictionary:
 		var i := at(sp[0], sp[1])
 		layout.spots.append({"name": sp[0], "pos": pos(i) + Vector3.UP * 0.35, "dir": dir(i), "speed": sp[2]})
 	layout.course = course_spec()
+	SkateDress.dress(self, with_bg)                 # T 2026-12-15 set dressing (look only): scripts/skate/skate_dress.gd
 	return layout
 
 ## THE LANDFORM in the scene: one heightmap collider (2 m cells) + the drawn land (with_bg) + a floor
