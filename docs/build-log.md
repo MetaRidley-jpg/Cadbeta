@@ -1248,3 +1248,13 @@ T (2026-12-14): "I want a drift button and continue improvements", then "Swarm i
 - BOARD FIX (found by the circuit worker): the pop's no-land window `_no_snap` ticked only in `_move()`, so it outlived every pop LINE and a downslope landing skimmed. The line end now clears it.
 - NOT DONE: a set line for the DOME RAIL exit (task 3: wait for a phone test after the fix).
 - Tests: skate 321 / 321 (+8 lanes); 8 jitter seeds pass; all 10 suites pass. Frames checked: the rider from behind (separate rolls), a park lane LAUNCH, the circuit lane chevrons at 187 km/h.
+
+## BROODRUSH: a swarm-rush game, built by a swarm (2026-12-15)
+T (2026-12-15): "I want to create a small game to replicate the feeling of getting a Zerg rush going in StarCraft. Alien game same top down managing and making a lot of aliens. Download xqcswarms skills and swarm the game"
+- NEW SIDE SCENE `scenes/swarm.tscn` (`--swarm` / `?swarm`), outside the dogfight 1.0 list (T asked directly). Original names: HIVE, GRUB, SKITTERS, NEST, THE MAW, THE MAT, THE OUTPOST. Detail: `docs/broodrush.md`.
+- SKILL: no "xqcswarms" exists. The closest = `malonehedges/XQC-SWARM` (66 stars, 2 text files, read before use: "swarm" = split the work across parallel sub-agents). Installed for this session only (`~/.claude/skills/xqc-swarm`), not in the repo.
+- THE SWARM: the lead wrote the sim core (`SwarmSim`) first; 2 sub-agents in parallel: VIEW (render, art atlas, HUD, input, sound) and BOT + TESTS + BALANCE. Both hit the 5-hour usage limit once and were resumed.
+- BALANCE (bot agent): core 1400 -> 1000, workers 40/5 -> 50/6 hp/dps, +2 outpost workers, EGG_MAX 3 -> 4, EGG_TIME 9 -> 8. SIM FIX: a pulled outpost worker went idle after its first kill.
+- PERF: spatial grids per team, id lookup, building list (86 -> 7 ms / step at 350 piled units); lead: separation cap `SEP_MAX` 10 + golden-ratio surround spots (-> 6.2 ms). A real game 0.14 ms / step.
+- RENAME (lead): drone / pit / creep -> GRUB / MAW / MAT everywhere (code + HUD), so it is not a reskin.
+- Tests: swarm 108 / 108 (new suite, in the CI gate); all 11 suites pass. Frames checked: first pack, the flood (287), the end screen, the phone side-column layout. GIF: `tools/demos/broodrush_rush.gif`.

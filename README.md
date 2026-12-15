@@ -575,3 +575,10 @@ T (2026-12-05): "Build a skate game physic test with a capsule character for now
 - Tricks (T: "Tricks need to start slower and get faster again look at riders were studying the system as a whole not bits"): the Riders trick system read as one loop; a spin / flip now WINDS UP (slow start, faster each turn); a LAUNCH line is set. THE CANNON (a 29 m launch into THE PIPE), crest airs at boost speed, cruise 94 km/h (T: "Make it better and faster and demo more extreme things test make it fun").
 - Flips (T: "i cant front or back flip"): in the air, push = FRONTFLIP, brake while rising = BACKFLIP (`--skdemo=flip`).
 
+
+## BROODRUSH swarm-rush game (2026-12-15)
+T (2026-12-15): "I want to create a small game to replicate the feeling of getting a Zerg rush going in StarCraft. Alien game same top down managing and making a lot of aliens. Download xqcswarms skills and swarm the game"
+- A small ORIGINAL top-down swarm RTS: grow eggs, make GRUBS (workers) and SKITTERS (2 per egg), open THE MAW, then flood THE OUTPOST's core before its turrets and the 4:00 push.
+- Open: `godot --path . -- --swarm`, or on the web: https://metaridley-jpg.github.io/Cadbeta/?swarm. Demo: `--swarm --swdemo` (web `?swarm&swdemo`).
+- Keys: drag = select, right click = move / attack, A = attack-move, 1-4 = grub / skitters / nest / maw, Q all army, R rally, W work, SPACE = GO!. Phone: drag = select, tap = attack-move, side buttons.
+- Knobs: the `# BALANCE` block in `scripts/swarm/swarm_sim.gd`. Detail: `docs/broodrush.md`. Tests: `bash tools/run_tests.sh swarm`.

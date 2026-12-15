@@ -4,9 +4,9 @@ extends RefCounted
 ## reads this state and calls the order functions. Fixed step (`TICK`), seeded: the same orders
 ## give the same game, so tests can run it headless and fast.
 ##
-## Shape: your HIVE grows EGGS (max EGG_MAX). Spend BIO on an egg: a DRONE (works the BIO patches),
-## a pair of SKITTERS (cheap fast biters, needs the SPAWN PIT), or a NEST (+food cap).
-## The PIT costs a drone. The OUTPOST (AI) on the right grows guards and turrets on a clock:
+## Shape: your HIVE grows EGGS (max EGG_MAX). Spend BIO on an egg: a GRUB (works the BIO patches),
+## a pair of SKITTERS (cheap fast biters, needs the MAW), or a NEST (+food cap).
+## The MAW costs a grub. The OUTPOST (AI) on the right grows guards and turrets on a clock:
 ## hit it early with a flood, or later with a bigger flood. Kill its CORE = win.
 
 # ---------------------------------------------------------------- BALANCE (tuning knobs)
@@ -16,7 +16,7 @@ const H := 234.0
 const HIVE_POS := Vector2(56, 117)
 const CORE_POS := Vector2(360, 117)
 const START_BIO := 50.0
-const START_DRONES := 4
+const START_GRUBS := 4
 const EGG_MAX := 4
 const EGG_TIME := 8.0                   # one new egg every N s while under EGG_MAX
 const HIVE_FOOD := 10.0
@@ -26,19 +26,19 @@ const PATCH_BIO := 1500.0
 const PATCH_R := 30.0                   # patch ring radius from the hive
 const MINE_TIME := 2.0
 const CARRY := 5.0
-const PIT_COST := 150.0
-const PIT_TIME := 30.0
+const MAW_COST := 150.0
+const MAW_TIME := 30.0
 const MAX_UNITS := 400                  # hard cap (perf); food cap bites far before this
 
 # kind -> stats. cost = bio, food = food used, time = morph / build seconds,
 # n = units out of one egg, aggro = range at which an attack-move or idle unit picks a fight.
 const KINDS := {
-	"drone":   {"hp": 30.0,  "r": 2.0, "speed": 34.0, "dps": 4.0,  "range": 3.0,  "period": 0.8, "cost": 50.0,  "food": 1.0, "time": 8.0,  "n": 1, "aggro": 20.0},
+	"grub":   {"hp": 30.0,  "r": 2.0, "speed": 34.0, "dps": 4.0,  "range": 3.0,  "period": 0.8, "cost": 50.0,  "food": 1.0, "time": 8.0,  "n": 1, "aggro": 20.0},
 	"skitter": {"hp": 32.0,  "r": 1.6, "speed": 48.0, "dps": 10.0, "range": 3.0,  "period": 0.5, "cost": 50.0,  "food": 0.5, "time": 11.0, "n": 2, "aggro": 46.0},
 	"nest":    {"hp": 120.0, "r": 4.0, "speed": 10.0, "dps": 0.0,  "range": 0.0,  "period": 1.0, "cost": 100.0, "food": 0.0, "time": 14.0, "n": 1, "aggro": 0.0},
 	"cocoon":  {"hp": 60.0,  "r": 2.5, "speed": 0.0,  "dps": 0.0,  "range": 0.0,  "period": 1.0, "cost": 0.0,   "food": 0.0, "time": 0.0,  "n": 1, "aggro": 0.0},
 	"hive":    {"hp": 1500.0,"r": 12.0,"speed": 0.0,  "dps": 0.0,  "range": 0.0,  "period": 1.0, "cost": 0.0,   "food": 0.0, "time": 0.0,  "n": 1, "aggro": 0.0},
-	"pit":     {"hp": 500.0, "r": 7.0, "speed": 0.0,  "dps": 0.0,  "range": 0.0,  "period": 1.0, "cost": 150.0, "food": 0.0, "time": 30.0, "n": 1, "aggro": 0.0},
+	"maw":     {"hp": 500.0, "r": 7.0, "speed": 0.0,  "dps": 0.0,  "range": 0.0,  "period": 1.0, "cost": 150.0, "food": 0.0, "time": 30.0, "n": 1, "aggro": 0.0},
 	# the OUTPOST (team 1)
 	"core":    {"hp": 1000.0,"r": 12.0,"speed": 0.0,  "dps": 0.0,  "range": 0.0,  "period": 1.0, "cost": 0.0,   "food": 0.0, "time": 0.0,  "n": 1, "aggro": 0.0},
 	"worker":  {"hp": 50.0,  "r": 2.0, "speed": 30.0, "dps": 6.0,  "range": 3.0,  "period": 0.8, "cost": 0.0,   "food": 0.0, "time": 0.0,  "n": 1, "aggro": 0.0},
@@ -86,17 +86,17 @@ class Unit extends RefCounted:
 	var order := "idle"                 # idle move amove attack harvest
 	var goal := Vector2.ZERO
 	var target: Unit = null
-	var carry := 0.0                    # drones / workers: bio in hand
+	var carry := 0.0                    # grubs / workers: bio in hand
 	var patch := -1
 	var timer := 0.0                    # mining / morph / build progress (s)
-	var build_time := 0.0               # cocoon + pit: total time (progress = timer / build_time)
+	var build_time := 0.0               # cocoon + maw: total time (progress = timer / build_time)
 	var into := ""                      # cocoon: what it hatches into
 	var done := true                    # buildings: false while being built
 	var hit_flash := 0.0                # view: seconds of white flash left
 	var age := 0.0
 	var anchor := Vector2.ZERO          # outpost units: home spot
 	func alive() -> bool: return hp > 0.0
-	func is_building() -> bool: return kind == "hive" or kind == "pit" or kind == "core" or kind == "turret" or kind == "cocoon"
+	func is_building() -> bool: return kind == "hive" or kind == "maw" or kind == "core" or kind == "turret" or kind == "cocoon"
 	func is_army() -> bool: return kind == "skitter"
 	func progress() -> float: return clampf(timer / build_time, 0.0, 1.0) if build_time > 0.0 else 1.0
 
@@ -138,8 +138,8 @@ func _init(seed_value := 1) -> void:
 	for i in 5:
 		var a2 := -PI * 0.5 + PI * (float(i) + 0.5) / 5.0
 		patches.append({"pos": CORE_POS + Vector2(cos(a2), sin(a2)) * PATCH_R, "bio": PATCH_BIO, "team": 1, "busy": null})
-	for i in START_DRONES:
-		var d := spawn("drone", 0, HIVE_POS + Vector2(14, -6 + i * 4))
+	for i in START_GRUBS:
+		var d := spawn("grub", 0, HIVE_POS + Vector2(14, -6 + i * 4))
 		d.order = "harvest"
 
 # ---------------------------------------------------------------- queries (the view uses these)
@@ -157,15 +157,15 @@ func food_cap() -> float:
 			c += NEST_FOOD
 	return c
 
-func pit_state() -> String:             # none | building | done
+func maw_state() -> String:             # none | building | done
 	for u: Unit in units:
-		if u.team == 0 and u.kind == "pit":
+		if u.team == 0 and u.kind == "maw":
 			return "done" if u.done else "building"
 	return "none"
 
-func pit() -> Unit:
+func maw() -> Unit:
 	for u: Unit in units:
-		if u.team == 0 and u.kind == "pit":
+		if u.team == 0 and u.kind == "maw":
 			return u
 	return null
 
@@ -181,36 +181,36 @@ func morph_block(kind: String) -> String:
 	if state != "play": return "OVER"
 	if eggs <= 0: return "NO EGG"
 	if bio < float(KINDS[kind]["cost"]): return "NEED BIO"
-	if kind == "skitter" and pit_state() != "done": return "NEED PIT"
+	if kind == "skitter" and maw_state() != "done": return "NEED MAW"
 	var add := float(KINDS[kind]["food"]) * float(KINDS[kind]["n"])
 	if add > 0.0 and food_used() + add > food_cap() + 0.001: return "NEED NEST"
 	if units.size() >= MAX_UNITS: return "MAX"
 	return ""
 
-func pit_block() -> String:
+func maw_block() -> String:
 	if state != "play": return "OVER"
-	if pit_state() != "none": return "HAVE PIT"
-	if bio < PIT_COST: return "NEED BIO"
-	if _pick_drone() == null: return "NO DRONE"
+	if maw_state() != "none": return "HAVE MAW"
+	if bio < MAW_COST: return "NEED BIO"
+	if _pick_grub() == null: return "NO GRUB"
 	return ""
 
 func unit_by_id(id: int) -> Unit:
 	return _by_id.get(id) as Unit
 
-## Team-0 movable units inside a rect. army_only skips drones (a box over the mineral line
-## picks the army, like a real player wants; with no army in it, drones count).
+## Team-0 movable units inside a rect. army_only skips grubs (a box over the mineral line
+## picks the army, like a real player wants; with no army in it, grubs count).
 func select_rect(rect: Rect2, army_first := true) -> Array:
 	var ids: Array = []
-	var drones: Array = []
+	var grubs: Array = []
 	var rr := rect.abs()
 	for u: Unit in units:
 		if u.team != 0 or u.is_building() or u.kind == "nest":
 			continue
 		if rr.grow(u.r).has_point(u.pos):
-			if u.kind == "drone": drones.append(u.id)
+			if u.kind == "grub": grubs.append(u.id)
 			else: ids.append(u.id)
 	if ids.is_empty() or not army_first:
-		ids.append_array(drones)
+		ids.append_array(grubs)
 	return ids
 
 ## The unit nearest to p within radius (any team), or null. For click-select and right-click targets.
@@ -250,17 +250,17 @@ func morph(kind: String) -> bool:
 	_event("morph", c.pos, {"kind": kind})
 	return true
 
-func build_pit() -> bool:
-	if pit_block() != "":
+func build_maw() -> bool:
+	if maw_block() != "":
 		return false
-	var d := _pick_drone()
-	bio -= PIT_COST
-	var p := spawn("pit", 0, HIVE_POS + Vector2(22, 26))
+	var d := _pick_grub()
+	bio -= MAW_COST
+	var p := spawn("maw", 0, HIVE_POS + Vector2(22, 26))
 	p.done = false
-	p.build_time = PIT_TIME
+	p.build_time = MAW_TIME
 	p.hp = p.max_hp * 0.2
 	_free_patch(d)
-	_kill(d, false)                     # the drone BECOMES the pit
+	_kill(d, false)                     # the grub BECOMES the maw
 	_event("build", p.pos, {})
 	return true
 
@@ -282,18 +282,18 @@ func order_target(ids: Array, t: Unit) -> void:
 		if u == null or u.team != 0 or u.speed <= 0.0:
 			continue
 		_free_patch(u)
-		if t.team == 0 and u.kind == "drone":
-			u.order = "harvest"         # right-click own stuff with drones = back to work
+		if t.team == 0 and u.kind == "grub":
+			u.order = "harvest"         # right-click own stuff with grubs = back to work
 			continue
 		u.order = "attack"
 		u.target = t
 		u.goal = t.pos
 	_event("order", t.pos, {"attack": true})
 
-## Drones back to work (any selected drones, or all idle ones if ids is empty).
+## Grubs back to work (any selected grubs, or all idle ones if ids is empty).
 func order_harvest(ids: Array) -> void:
 	for u: Unit in units:
-		if u.team == 0 and u.kind == "drone" and (ids.has(u.id) or (ids.is_empty() and u.order == "idle")):
+		if u.team == 0 and u.kind == "grub" and (ids.has(u.id) or (ids.is_empty() and u.order == "idle")):
 			u.order = "harvest"
 			u.target = null
 
@@ -341,13 +341,13 @@ func _unit(u: Unit, dt: float) -> void:
 			if u.timer >= u.build_time:
 				_hatch(u)
 			return
-		"pit":
+		"maw":
 			if not u.done:
 				u.timer += dt
-				u.hp = minf(u.max_hp, u.hp + u.max_hp * 0.8 / PIT_TIME * dt)
+				u.hp = minf(u.max_hp, u.hp + u.max_hp * 0.8 / MAW_TIME * dt)
 				if u.timer >= u.build_time:
 					u.done = true
-					_event("pit_done", u.pos, {})
+					_event("maw_done", u.pos, {})
 			return
 		"hive", "core":
 			return
@@ -386,8 +386,8 @@ func _unit(u: Unit, dt: float) -> void:
 				want = _seek(u, u.anchor, 2.0)
 		"idle":
 			if u.aggro > 0.0 and (u.team == 0 or u.kind != "worker"):
-				var t2 := _nearest_enemy(u, u.aggro * (0.6 if u.kind == "drone" else 1.0))
-				if t2 != null and (u.kind != "drone" or t2.pos.distance_to(u.pos) < 12.0):
+				var t2 := _nearest_enemy(u, u.aggro * (0.6 if u.kind == "grub" else 1.0))
+				if t2 != null and (u.kind != "grub" or t2.pos.distance_to(u.pos) < 12.0):
 					want = _engage(u, t2)
 	# boids separation (same team, not buildings)
 	var sep := Vector2.ZERO
@@ -595,12 +595,12 @@ func _free_patch(u: Unit) -> void:
 	u.patch = -1
 	u.timer = 0.0
 
-func _pick_drone() -> Unit:
+func _pick_grub() -> Unit:
 	var best: Unit = null
 	var bd := INF
 	var spot := HIVE_POS + Vector2(22, 26)
 	for u: Unit in units:
-		if u.team == 0 and u.kind == "drone":
+		if u.team == 0 and u.kind == "grub":
 			var d := u.pos.distance_to(spot)
 			if d < bd:
 				bd = d
@@ -617,7 +617,7 @@ func _hatch(c: Unit) -> void:
 	var n := int(KINDS[kind]["n"])
 	for i in n:
 		var u := spawn(kind, 0, c.pos + Vector2(i * 2.5 - (n - 1) * 1.25, 0))
-		if kind == "drone":
+		if kind == "grub":
 			u.order = "harvest"
 		elif kind == "skitter":
 			hatched += 1

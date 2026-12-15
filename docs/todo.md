@@ -11,6 +11,7 @@ Order = what I do next, top first. **P0** blocks shipping or is T's direct ask. 
 - Save has a version field (`SAVE_VERSION = 1`), but no migration code yet.
 
 ## P0: now
+0v. 🐛 **BROODRUSH swarm-rush game** (2026-12-15, `docs/broodrush.md`, `?swarm` on the phone). Built OUTSIDE the dogfight 1.0 list (T asked directly). T: phone-test the feel (is the first hatch at ~1:02 too slow? is a 12-pack clear at ~1:50 too easy?), tap size of 4 px skitters, the side-column buttons. Open: grubs past ~5 are worthless (eggs cap production), no outpost counter-attack before 4:00, sim cost at 300+ units on a phone, no real-iPhone test yet.
 0u. 🛹 **Skate physics test** (2026-12-05, `docs/skate-test.md`, `?skate` on the phone). Built OUTSIDE the dogfight 1.0 list (T asked directly). T: phone-test the feel (ollie height, hang, spin rate, grip); say if it stays a test or becomes a minigame (then it goes to the parking lot until 1.0).
     - 2026-12-05, T: "Improve". Pass 2 built (smooth render, timed pump, fling, coyote / buffer, landing grades, dust). Next candidates (T picks): rails + grinds, manuals, a trick score + combo chain, a real character in place of the capsule.
     - 2026-12-06, T: "Next pass more items grind rails interesting things. Jumps and halfpipes more exaggerated". Pass 3 built (grinds + balance, 9 new items, score + combo, bigger air, spots). T: phone-test grinds (is the magnet too strong? balance too hard?), the mega ramp, the big pipe. Next candidates: manuals (keep a combo across the ground), grab tricks, wallrides, a real character.

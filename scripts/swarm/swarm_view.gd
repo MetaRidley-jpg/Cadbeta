@@ -4,17 +4,17 @@ extends Node2D
 ## positioned at the world's offset. Draws ALL units / buildings / effects in ONE _draw from ONE
 ## atlas (SwarmArt), so the batcher keeps draw calls low. Behind it (show_behind_parent):
 ##   ground  baked once
-##   creep   2x2 px cells, grows with time + brood count, recoloured a few times a second
+##   mat   2x2 px cells, grows with time + brood count, recoloured a few times a second
 ##   decals  gib splats + husks that stay and fade in STEPS; the last step bakes in for good
 ## The HUD draws on a second node (HudLayer) over the whole viewport.
 
 const W := 416
 const H := 234
-const CREEP_DT := 0.25                  # creep update period (sim s)
-const CREEP_BASE := 22.0                # creep radius at start (px)
-const CREEP_PER_S := 0.16               # + px per sim second
-const CREEP_PER_UNIT := 0.35            # + px per brood mover
-const CREEP_MAX := 138.0
+const MAT_DT := 0.25                  # mat update period (sim s)
+const MAT_BASE := 22.0                # mat radius at start (px)
+const MAT_PER_S := 0.16               # + px per sim second
+const MAT_PER_UNIT := 0.35            # + px per brood mover
+const MAT_MAX := 138.0
 const DECAL_STEPS := [10.0, 26.0, 48.0] # age (s) where a splat drops a step
 const DECAL_ALPHA := [1.0, 0.72, 0.5]
 const DECAL_KEEP := 0.32                # the stain that stays for good
@@ -29,14 +29,14 @@ var tex: ImageTexture
 var hud: Node2D
 
 var _ground: Sprite2D
-var _creep_spr: Sprite2D
+var _mat_spr: Sprite2D
 var _decal_spr: Sprite2D
-var _creep_img: Image
-var _creep_tex: ImageTexture
+var _mat_img: Image
+var _mat_tex: ImageTexture
 var _buckets: Array = []
-var _creep_r := 0.0
-var _creep_done := -1                   # highest bucket already coloured
-var _creep_clock := 0.0
+var _mat_r := 0.0
+var _mat_done := -1                   # highest bucket already coloured
+var _mat_clock := 0.0
 var _decal_img: Image
 var _perm_img: Image
 var _decal_tex: ImageTexture
@@ -68,11 +68,11 @@ func setup(sc: Node, a: SwarmArt) -> void:
 	_ground.centered = false
 	_ground.show_behind_parent = true
 	add_child(_ground)
-	_creep_spr = Sprite2D.new()
-	_creep_spr.centered = false
-	_creep_spr.scale = Vector2(2, 2)
-	_creep_spr.show_behind_parent = true
-	add_child(_creep_spr)
+	_mat_spr = Sprite2D.new()
+	_mat_spr.centered = false
+	_mat_spr.scale = Vector2(2, 2)
+	_mat_spr.show_behind_parent = true
+	add_child(_mat_spr)
 	_decal_spr = Sprite2D.new()
 	_decal_spr.centered = false
 	_decal_spr.show_behind_parent = true
@@ -85,14 +85,14 @@ func reset(s: SwarmSim, seed_v: int) -> void:
 	sim = s
 	_rng.seed = seed_v * 31 + 5
 	_ground.texture = ImageTexture.create_from_image(SwarmArt.ground(W, H, seed_v, SwarmSim.CORE_POS))
-	_creep_img = Image.create(W / 2, H / 2 + 1, false, Image.FORMAT_RGBA8)
-	_creep_img.fill(Color(0, 0, 0, 0))
-	_creep_tex = ImageTexture.create_from_image(_creep_img)
-	_creep_spr.texture = _creep_tex
-	_buckets = SwarmArt.creep_buckets(W / 2, H / 2 + 1, SwarmSim.HIVE_POS / 2.0, seed_v)
-	_creep_r = 0.0
-	_creep_done = -1
-	_creep_clock = 0.0
+	_mat_img = Image.create(W / 2, H / 2 + 1, false, Image.FORMAT_RGBA8)
+	_mat_img.fill(Color(0, 0, 0, 0))
+	_mat_tex = ImageTexture.create_from_image(_mat_img)
+	_mat_spr.texture = _mat_tex
+	_buckets = SwarmArt.mat_buckets(W / 2, H / 2 + 1, SwarmSim.HIVE_POS / 2.0, seed_v)
+	_mat_r = 0.0
+	_mat_done = -1
+	_mat_clock = 0.0
 	_perm_img = Image.create(W, H, false, Image.FORMAT_RGBA8)
 	_perm_img.fill(Color(0, 0, 0, 0))
 	_decal_img = Image.create(W, H, false, Image.FORMAT_RGBA8)
@@ -106,7 +106,7 @@ func reset(s: SwarmSim, seed_v: int) -> void:
 	flashes.clear()
 	aim.clear()
 	shake = 0.0
-	_grow_creep(true)
+	_grow_mat(true)
 
 func c(k: String) -> Color:
 	if not _cols.has(k):
@@ -149,9 +149,9 @@ func on_event(e: Dictionary) -> void:
 			_part(to, Vector2(_rng.randf_range(-20, 20), _rng.randf_range(-20, 20)), 0.12, "r4" if kind == "guard" else "cy")
 		"bite":
 			if _rng.randf() < 0.45:
-				var mine := String(e.get("kind", "")) in ["skitter", "drone"]
+				var mine := String(e.get("kind", "")) in ["skitter", "grub"]
 				_part(p + Vector2(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1)), Vector2(_rng.randf_range(-16, 16), _rng.randf_range(-16, 16)), 0.12, "bb" if mine else "r3")
-		"pit_done":
+		"maw_done":
 			for i in 18:
 				var a2 := _rng.randf_range(0, TAU)
 				_part(p, Vector2(cos(a2), sin(a2)) * _rng.randf_range(10, 30), 0.4, ["bk", "bh", "bb"][i % 3])
@@ -176,7 +176,7 @@ func _death(p: Vector2, kind: String, team: int, big: bool) -> void:
 			rad = 16
 			cnt = 170
 			shake = maxf(shake, 4.0)
-		"turret", "pit":
+		"turret", "maw":
 			n = 34
 			rad = 8
 			cnt = 60
@@ -298,10 +298,10 @@ func advance(dt: float) -> void:
 			kf.append(f)
 	flashes = kf
 	shake = maxf(0.0, shake - dt * 8.0)
-	_creep_clock += dt
-	if _creep_clock >= CREEP_DT:
-		_creep_clock = 0.0
-		_grow_creep(false)
+	_mat_clock += dt
+	if _mat_clock >= MAT_DT:
+		_mat_clock = 0.0
+		_grow_mat(false)
 	_decal_clock += dt
 	for dc in _decals:
 		dc["age"] += dt
@@ -333,18 +333,18 @@ func _fade_decals() -> void:
 			_stamp(_decal_img, dc, DECAL_ALPHA[dc["step"]])
 		_decal_dirty = true
 
-func _grow_creep(force: bool) -> void:
+func _grow_mat(force: bool) -> void:
 	var movers := 0
 	for u: SwarmSim.Unit in sim.units:
 		if u.team == 0 and not u.is_building():
 			movers += 1
-	var want := CREEP_BASE + sim.time * CREEP_PER_S + float(movers) * CREEP_PER_UNIT
+	var want := MAT_BASE + sim.time * MAT_PER_S + float(movers) * MAT_PER_UNIT
 	if not sim.hive.alive():
-		want = _creep_r
-	want = minf(want, CREEP_MAX)
-	var r := maxf(_creep_r, minf(want, _creep_r + 1.5)) if not force else want
+		want = _mat_r
+	want = minf(want, MAT_MAX)
+	var r := maxf(_mat_r, minf(want, _mat_r + 1.5)) if not force else want
 	var top := int(r)
-	if top == _creep_done and not force:
+	if top == _mat_done and not force:
 		return
 	var cw := W / 2
 	for b in range(0 if force else maxi(0, top - 9), mini(top + 1, _buckets.size())):
@@ -359,10 +359,10 @@ func _grow_creep(force: bool) -> void:
 			else:
 				var hsh := (x * 7 + y * 13 + (x * y) % 5) % 9
 				k = "c2" if hsh == 0 else ("c0" if hsh < 3 else "c1")
-			_creep_img.set_pixel(x, y, c(k))
-	_creep_r = r
-	_creep_done = top
-	_creep_tex.update(_creep_img)
+			_mat_img.set_pixel(x, y, c(k))
+	_mat_r = r
+	_mat_done = top
+	_mat_tex.update(_mat_img)
 
 # ---------------------------------------------------------------- draw helpers
 func spr(ci: CanvasItem, name: String, at: Vector2, white := false, mod := Color.WHITE) -> void:
@@ -431,7 +431,7 @@ func _draw_world() -> void:
 		var pp: Vector2 = pa["pos"]
 		spr(self, "patch_%d" % st, (pp - Vector2(6, 5)).floor())
 	# the rally flag (only once skitters can exist)
-	if sim.pit_state() != "none" or scene.rally_armed:
+	if sim.maw_state() != "none" or scene.rally_armed:
 		var rp := sim.rally.floor()
 		if int(t * 3.0) % 2 == 0:
 			spr(self, "ring_4", rp - Vector2(4, 1), false, c("bm"))
@@ -477,12 +477,12 @@ func _unit(u: SwarmSim.Unit, t: float, selected: bool) -> void:
 		fl = false                      # big things: no solid white block (they are hit all the time)
 		_bflash = int(t * 15.0) % 2 == 0
 	match u.kind:
-		"skitter", "drone", "worker", "guard":
+		"skitter", "grub", "worker", "guard":
 			if selected:                # a big pack gets a dim ring (a wall of bright rings hides the swarm)
 				spr(self, "ring_3" if u.kind == "skitter" else "ring_4", p - Vector2(3 if u.kind == "skitter" else 4, 1), false, _ring_col)
 			var moving := u.vel.length_squared() > 9.0
 			var fr := (int(t * (10.0 if u.kind == "skitter" else 6.0) + float(u.id)) % 2) if moving else 0
-			if u.kind == "drone" and not moving:
+			if u.kind == "grub" and not moving:
 				fr = int(t * 2.0 + float(u.id)) % 2 if u.order == "harvest" and u.timer > 0.0 else 0
 			spr(self, "%s_%d_%d" % [u.kind, fr, dir8(u.face)], p - Vector2(5, 5), fl)
 			if u.carry > 0.0 and not fl:
@@ -508,11 +508,11 @@ func _unit(u: SwarmSim.Unit, t: float, selected: bool) -> void:
 			bspr("hive_%d" % (int(t * 1.2) % 2), p - Vector2(14, 12))
 			if u.hp < u.max_hp:
 				_hp(u, p + Vector2(0, -15), 22)
-		"pit":
+		"maw":
 			if u.done:
-				bspr("pit", p - Vector2(9, 6))
+				bspr("maw", p - Vector2(9, 6))
 			else:
-				bspr("pit", p - Vector2(9, 6), Color(0.5, 0.45, 0.55))
+				bspr("maw", p - Vector2(9, 6), Color(0.5, 0.45, 0.55))
 				_bar(p + Vector2(0, 8), 16, u.progress(), c("bk"))
 			if u.hp < u.max_hp and u.done:
 				_hp(u, p + Vector2(0, -8), 14)
@@ -605,13 +605,13 @@ func draw_hud(ci: CanvasItem) -> void:
 		rect(ci, Rect2(x, y + 7, ew, 1), c("bd"))
 		rect(ci, Rect2(x, y + 7, int(float(ew) * float(seg) / 8.0), 1), c("bh"))
 	x += ew + 8
-	text(ci, Vector2(x, y), "PIT", c("bs"))
-	x += tw("PIT") + 3
-	var ps := sim.pit_state()
+	text(ci, Vector2(x, y), "MAW", c("bs"))
+	x += tw("MAW") + 3
+	var ps := sim.maw_state()
 	var pv := "--"
 	var pc := c("s2")
 	if ps == "building":
-		pv = "%d%%" % int(sim.pit().progress() * 100.0)
+		pv = "%d%%" % int(sim.maw().progress() * 100.0)
 		pc = c("bh")
 	elif ps == "done":
 		pv = "OK"

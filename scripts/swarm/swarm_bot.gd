@@ -1,14 +1,14 @@
 class_name SwarmBot
 extends RefCounted
-## BROODRUSH bot: plays team 0 through the PUBLIC order API only (morph, build_pit, order,
+## BROODRUSH bot: plays team 0 through the PUBLIC order API only (morph, build_maw, order,
 ## set_rally, order_harvest ...), like a player at the screen. Call tick() once per sim step,
 ## BEFORE sim.step(). It thinks at THINK_HZ (a human-ish rate), not every step.
 ##
 ## Plans:
-##   rush    : 1 extra drone -> pit at 150 bio -> every egg to skitters, a nest when food blocks.
+##   rush    : 1 extra grub -> maw at 150 bio -> every egg to skitters, a nest when food blocks.
 ##             Hold the pack at the STAGE point until PACK skitters, then GO: attack-move the core,
 ##             rally = attack-move to the core (the stream). A wiped wave regroups and goes again.
-##   greedy  : drones to GREEDY_DRONES (nests for food) -> late pit -> mass to GREEDY_PACK -> GO.
+##   greedy  : grubs to GREEDY_GRUBS (nests for food) -> late maw -> mass to GREEDY_PACK -> GO.
 ##   trickle : a sloppy rush: one egg of skitters at a time, the rally is the core, so each pair
 ##             runs in alone (2 at a time). It must LOSE units and not kill the core.
 ##   stream  : full rush production, but no pack: the rally is the core from the first hatch.
@@ -16,10 +16,10 @@ extends RefCounted
 
 const THINK_HZ := 10.0
 const STAGE := Vector2(196, 117)        # out of guard + turret reach; the pack waits here
-const RUSH_DRONES := 5                  # drones before the pit (the pit eats one)
+const RUSH_GRUBS := 5                  # grubs before the maw (the maw eats one)
 const PACK := 12                        # skitters at the stage before the first GO
 const REGROUP := 6                      # a later wave goes again at this many
-const GREEDY_DRONES := 10
+const GREEDY_GRUBS := 10
 const GREEDY_PACK := 30
 const DEFEND_R := 90.0                  # outpost units this close to the hive: the army comes home
 
@@ -27,7 +27,7 @@ var sim: SwarmSim
 var plan := "rush"
 # knobs (start from the consts; a test may change them after new())
 var pack := PACK
-var drones_before_pit := RUSH_DRONES
+var grubs_before_maw := RUSH_GRUBS
 var stage := STAGE
 var rng := RandomNumberGenerator.new()  # human slop: seeded from the sim seed, so still deterministic
 var phase := "eco"                      # eco | gather | go | defend (look only: tests + view)
@@ -42,7 +42,7 @@ func _init(s: SwarmSim, plan_name := "rush") -> void:
 	rng.seed = s.rng.seed + 7919
 	if plan == "greedy":
 		pack = GREEDY_PACK
-		drones_before_pit = GREEDY_DRONES
+		grubs_before_maw = GREEDY_GRUBS
 	pack += rng.randi_range(-1, 1)      # a human never counts exactly
 	stage += Vector2(rng.randf_range(-12.0, 12.0), rng.randf_range(-30.0, 30.0))
 	_acc = rng.randf_range(0.0, 1.0 / THINK_HZ)
@@ -61,25 +61,25 @@ func tick() -> void:
 
 # ---------------------------------------------------------------- economy
 func _economy() -> void:
-	var drones := sim.count("drone") + _cocoons("drone")
-	var pit_s := sim.pit_state()
-	if pit_s == "none":
-		if drones < drones_before_pit:
-			if not _morph_or_nest("drone"):
+	var grubs := sim.count("grub") + _cocoons("grub")
+	var maw_s := sim.maw_state()
+	if maw_s == "none":
+		if grubs < grubs_before_maw:
+			if not _morph_or_nest("grub"):
 				return
 			return
-		if sim.pit_block() == "":
-			sim.build_pit()
+		if sim.maw_block() == "":
+			sim.build_maw()
 		return
-	# pit building or done: every egg to skitters; a nest when food blocks
-	if pit_s == "done":
+	# maw building or done: every egg to skitters; a nest when food blocks
+	if maw_s == "done":
 		if plan == "trickle" and _cocoons("skitter") > 0:
 			sim.order_harvest([])
 			return                      # sloppy: one pair at a time, each runs in alone
 		while sim.eggs > 0:
 			if not _morph_or_nest("skitter"):
 				break
-	sim.order_harvest([])               # idle drones back to work
+	sim.order_harvest([])               # idle grubs back to work
 
 ## Morph `kind`; on NEED NEST start a nest instead (one at a time). True if an egg was used.
 func _morph_or_nest(kind: String) -> bool:
@@ -110,7 +110,7 @@ func _army() -> void:
 			_resend_idle(ids, SwarmSim.HIVE_POS)
 		return
 	if plan == "trickle" or plan == "stream":
-		if phase != "go" and sim.pit_state() == "done":
+		if phase != "go" and sim.maw_state() == "done":
 			phase = "go"
 			waves += 1
 			go_time = sim.time

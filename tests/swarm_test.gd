@@ -31,9 +31,9 @@ func _ready() -> void:
 	print("SWARM TESTS")
 	_t_start()
 	_t_eggs()
-	_t_morph_drone()
-	_t_need_pit()
-	_t_pit()
+	_t_morph_grub()
+	_t_need_maw()
+	_t_maw()
 	_t_food()
 	_t_mining()
 	_t_select()
@@ -89,13 +89,13 @@ func fmt(r: Dictionary) -> String:
 # ---------------------------------------------------------------- rules
 func _t_start() -> void:
 	var sim := SwarmSim.new(1)
-	check(sim.count("drone") == 4, "start: 4 drones")
+	check(sim.count("grub") == 4, "start: 4 grubs")
 	check(sim.eggs == 1, "start: 1 egg")
 	check(is_equal_approx(sim.bio, 50.0), "start: bio 50")
 	check(is_equal_approx(sim.food_cap(), 10.0), "start: food cap 10")
-	check(is_equal_approx(sim.food_used(), 4.0), "start: food used 4 (the drones)")
+	check(is_equal_approx(sim.food_used(), 4.0), "start: food used 4 (the grubs)")
 	check(sim.state == "play" and sim.hive.alive() and sim.core.alive(), "start: play, hive + core alive")
-	check(sim.pit_state() == "none", "start: no pit")
+	check(sim.maw_state() == "none", "start: no maw")
 	sim.step()
 	check(sim.count("worker", 1) == 3, "start: the outpost has 3 workers after the first step")
 
@@ -106,59 +106,59 @@ func _t_eggs() -> void:
 	steps(sim, SwarmSim.EGG_TIME * (SwarmSim.EGG_MAX + 2))
 	check(sim.eggs == SwarmSim.EGG_MAX, "eggs: grow to EGG_MAX %d and stop (%d)" % [SwarmSim.EGG_MAX, sim.eggs])
 
-func _t_morph_drone() -> void:
+func _t_morph_grub() -> void:
 	var sim := SwarmSim.new(1)
-	check(sim.morph_block("drone") == "", "morph: a drone can morph at start")
-	check(sim.morph("drone"), "morph: drone ok")
+	check(sim.morph_block("grub") == "", "morph: a grub can morph at start")
+	check(sim.morph("grub"), "morph: grub ok")
 	check(is_equal_approx(sim.bio, 0.0) and sim.eggs == 0, "morph: costs 50 bio + an egg")
 	check(sim.count("cocoon") == 1, "morph: a cocoon is there")
 	check(is_equal_approx(sim.food_used(), 5.0), "morph: the cocoon holds its food")
-	check(sim.morph_block("drone") == "NO EGG", "morph: no egg -> NO EGG")
-	check(not sim.morph("drone"), "morph: refused when blocked")
-	steps(sim, float(SwarmSim.KINDS["drone"]["time"]) - 0.5)
-	check(sim.count("drone") == 4, "morph: not hatched before its time")
+	check(sim.morph_block("grub") == "NO EGG", "morph: no egg -> NO EGG")
+	check(not sim.morph("grub"), "morph: refused when blocked")
+	steps(sim, float(SwarmSim.KINDS["grub"]["time"]) - 0.5)
+	check(sim.count("grub") == 4, "morph: not hatched before its time")
 	steps(sim, 0.6)
-	check(sim.count("drone") == 5 and sim.count("cocoon") == 0, "morph: hatched after its time (8 s)")
+	check(sim.count("grub") == 5 and sim.count("cocoon") == 0, "morph: hatched after its time (8 s)")
 
-func _t_need_pit() -> void:
+func _t_need_maw() -> void:
 	var sim := SwarmSim.new(1)
 	sim.bio = 500.0
-	check(sim.morph_block("skitter") == "NEED PIT", "skitter: NEED PIT before the pit")
+	check(sim.morph_block("skitter") == "NEED MAW", "skitter: NEED MAW before the maw")
 	check(not sim.morph("skitter") and is_equal_approx(sim.bio, 500.0), "skitter: refused, no bio spent")
 
-func _t_pit() -> void:
+func _t_maw() -> void:
 	var sim := SwarmSim.new(1)
-	check(sim.pit_block() == "NEED BIO", "pit: NEED BIO at 50")
+	check(sim.maw_block() == "NEED BIO", "maw: NEED BIO at 50")
 	sim.bio = 200.0
-	check(sim.build_pit(), "pit: build ok")
-	sim.step()                              # the used drone is culled in the step
-	check(sim.count("drone") == 3, "pit: consumes a drone")
-	check(is_equal_approx(sim.bio, 50.0), "pit: costs 150")
-	check(sim.pit_state() == "building", "pit: building")
-	check(sim.pit_block() == "HAVE PIT", "pit: a second pit is blocked")
+	check(sim.build_maw(), "maw: build ok")
+	sim.step()                              # the used grub is culled in the step
+	check(sim.count("grub") == 3, "maw: consumes a grub")
+	check(is_equal_approx(sim.bio, 50.0), "maw: costs 150")
+	check(sim.maw_state() == "building", "maw: building")
+	check(sim.maw_block() == "HAVE MAW", "maw: a second maw is blocked")
 	sim.bio = 500.0
-	check(sim.morph_block("skitter") == "NEED PIT", "pit: skitters wait for the pit to finish")
-	var hp0 := sim.pit().hp
-	steps(sim, SwarmSim.PIT_TIME + 0.2)
-	check(sim.pit_state() == "done", "pit: done after PIT_TIME")
-	check(sim.pit().hp > hp0, "pit: hp grows while it builds")
-	check(sim.morph_block("skitter") == "", "pit: skitters unlocked")
-	check(sim.morph("skitter"), "pit: skitter morph ok")
+	check(sim.morph_block("skitter") == "NEED MAW", "maw: skitters wait for the maw to finish")
+	var hp0 := sim.maw().hp
+	steps(sim, SwarmSim.MAW_TIME + 0.2)
+	check(sim.maw_state() == "done", "maw: done after MAW_TIME")
+	check(sim.maw().hp > hp0, "maw: hp grows while it builds")
+	check(sim.morph_block("skitter") == "", "maw: skitters unlocked")
+	check(sim.morph("skitter"), "maw: skitter morph ok")
 	steps(sim, float(SwarmSim.KINDS["skitter"]["time"]) + 0.1)
-	check(sim.count("skitter") == 2 and sim.hatched == 2, "pit: one egg = 2 skitters")
+	check(sim.count("skitter") == 2 and sim.hatched == 2, "maw: one egg = 2 skitters")
 
 func _t_food() -> void:
 	var sim := SwarmSim.new(1)
 	sim.bio = 5000.0
-	sim.build_pit()
-	steps(sim, SwarmSim.PIT_TIME + 0.2)
+	sim.build_maw()
+	steps(sim, SwarmSim.MAW_TIME + 0.2)
 	var made := 0
 	for i in 20:
 		sim.eggs = 1
 		if not sim.morph("skitter"):
 			break
 		made += 1
-	# 3 drones (3 food) + 7 eggs x 2 x 0.5 = 10
+	# 3 grubs (3 food) + 7 eggs x 2 x 0.5 = 10
 	check(made == 7, "food: 7 skitter eggs fill the cap of 10 (%d)" % made)
 	sim.eggs = 1
 	check(sim.morph_block("skitter") == "NEED NEST", "food: NEED NEST at the cap")
@@ -174,27 +174,27 @@ func _t_mining() -> void:
 	var b0 := sim.bio
 	steps(sim, 60.0)
 	var rate := (sim.bio - b0) / 60.0
-	print("  .... 4 drones mine %.2f bio/s" % rate)
-	check(rate > 3.0 and rate < 9.0, "mining: 4 drones give a sane rate 3..9 bio/s (%.2f)" % rate)
+	print("  .... 4 grubs mine %.2f bio/s" % rate)
+	check(rate > 3.0 and rate < 9.0, "mining: 4 grubs give a sane rate 3..9 bio/s (%.2f)" % rate)
 	check(is_equal_approx(sim.bio_mined, sim.bio - 50.0), "mining: bio_mined counts deposits")
 
 func _t_select() -> void:
 	var sim := SwarmSim.new(1)
 	var d: SwarmSim.Unit = null
 	for u: SwarmSim.Unit in sim.units:
-		if u.kind == "drone":
+		if u.kind == "grub":
 			d = u
 			break
 	var sk := sim.spawn("skitter", 0, d.pos + Vector2(3, 0))
 	var box := Rect2(d.pos - Vector2(10, 10), Vector2(20, 20))
 	var sel := sim.select_rect(box)
-	check(sel.has(sk.id) and not sel.has(d.id), "select: a box prefers the army over drones")
+	check(sel.has(sk.id) and not sel.has(d.id), "select: a box prefers the army over grubs")
 	var sel_all := sim.select_rect(box, false)
 	check(sel_all.has(sk.id) and sel_all.has(d.id), "select: army_first false takes both")
 	sk.hp = 0.0
 	sim.step()
 	var sel_dr := sim.select_rect(box)
-	check(sel_dr.has(d.id), "select: with no army in the box, drones count")
+	check(sel_dr.has(d.id), "select: with no army in the box, grubs count")
 	var sel_hive := sim.select_rect(Rect2(SwarmSim.HIVE_POS - Vector2(3, 3), Vector2(6, 6)))
 	check(not sel_hive.has(sim.hive.id), "select: buildings are never selected")
 	check(sim.army_ids().is_empty(), "select: army_ids empty after the skitter died")
@@ -215,20 +215,20 @@ func _t_orders() -> void:
 	check(sk.order == "attack" and sk.target == en, "order_target: attack that unit")
 	sim.order([en.id], Vector2(10, 10), false)
 	check(en.order == "idle" and en.goal != Vector2(10, 10), "order: enemy ids are ignored")
-	# drones: harvest order back to work
+	# grubs: harvest order back to work
 	var dr: SwarmSim.Unit = null
 	for u: SwarmSim.Unit in sim.units:
-		if u.kind == "drone":
+		if u.kind == "grub":
 			dr = u
 			break
 	sim.order([dr.id], Vector2(120, 200), false)
-	check(dr.order == "move", "order: a drone can be moved")
+	check(dr.order == "move", "order: a grub can be moved")
 	sim.order_target([dr.id], sim.hive)
-	check(dr.order == "harvest", "order_target: a drone on own stuff goes back to work")
+	check(dr.order == "harvest", "order_target: a grub on own stuff goes back to work")
 	sim.order([dr.id], Vector2(120, 200), false)
 	steps(sim, 4.0)
 	sim.order_harvest([])
-	check(dr.order == "harvest", "order_harvest([]): idle drones back to work")
+	check(dr.order == "harvest", "order_harvest([]): idle grubs back to work")
 	check(sim.unit_by_id(sim.hive.id) == sim.hive and sim.unit_by_id(999999) == null, "unit_by_id finds + misses")
 	var ev := sim.take_events()
 	check(not ev.is_empty() and sim.take_events().is_empty(), "take_events returns and empties")
@@ -239,8 +239,8 @@ func _t_rally() -> void:
 	check(sim.rally.x <= SwarmSim.W - 4.0 and sim.rally.y >= 4.0 and sim.rally_attack, "rally: clamped, attack on")
 	sim.set_rally(Vector2(160, 150), true)
 	sim.bio = 1000.0
-	sim.build_pit()
-	steps(sim, SwarmSim.PIT_TIME + 0.2)
+	sim.build_maw()
+	steps(sim, SwarmSim.MAW_TIME + 0.2)
 	sim.morph("skitter")
 	steps(sim, float(SwarmSim.KINDS["skitter"]["time"]) + 0.2)
 	var ids := sim.army_ids()

@@ -13,7 +13,7 @@ const C := {
 	# the brood
 	"bo": "1a0c22", "bd": "34163f", "bp": "5a2470", "bm": "8e3290", "bh": "c650b4", "bk": "f08ade",
 	"bb": "e6dac4", "bs": "aa9a86",
-	# creep
+	# mat
 	"c0": "26132f", "c1": "2c1636", "c2": "381c45", "c3": "4f245e", "c4": "6e2e7e",
 	# bio
 	"v0": "16301a", "v1": "2c6a2a", "v2": "4eae3a", "v3": "9cf05a", "v4": "e2ffaa",
@@ -140,12 +140,12 @@ func _build_movers() -> void:
 	var sk_se_b := ["...........", "...........", "...........", "......l....", "....pm.....", "..ldpmm....", "....mhmb...", ".....mbbb..", "......b.l..", "...........", "..........."]
 	put_dirs("skitter_0", from_rows(sk_a, sk), from_rows(sk_se_a, sk))
 	put_dirs("skitter_1", from_rows(sk_b, sk), from_rows(sk_se_b, sk))
-	# DRONE: a bone grub-beetle with a purple back stripe, pink eyes, 2 leg frames.
+	# GRUB: a bone grub-beetle with a purple back stripe, pink eyes, 2 leg frames.
 	var dr := {"s": "bs", "b": "bb", "p": "bp", "m": "bm", "h": "bh", "e": "bk", "l": "bs"}
 	var dr_a := ["...........", "...........", "....l..l...", "...sbbbb...", "..sbpppbb..", "..sbmmmbhe.", "..sbpppbb..", "...sbbbb...", "...l..l....", "...........", "..........."]
 	var dr_b := ["...........", "...........", "...l..l....", "...sbbbb...", "..sbpppbb..", "..sbmmmbhe.", "..sbpppbb..", "...sbbbb...", "....l..l...", "...........", "..........."]
-	put_dirs("drone_0", from_rows(dr_a, dr))
-	put_dirs("drone_1", from_rows(dr_b, dr))
+	put_dirs("grub_0", from_rows(dr_a, dr))
+	put_dirs("grub_1", from_rows(dr_b, dr))
 	# WORKER (outpost): a little rust crawler on treads, cyan nose light.
 	var wk := {"k": "s0", "t": "s2", "r": "r2", "o": "r3", "l": "r4", "c": "cy"}
 	var wk_a := ["...........", "...........", "...ktktk...", "...rooor...", "...rolooc..", "...rooor...", "...ktktk...", "...........", "...........", "...........", "..........."]
@@ -173,7 +173,7 @@ func _build_buildings() -> void:
 	put("hive_1", _blob(28, 22, 11.0, 13.0, 9.0, ["bo", "bd", "bp", "bm", "bh"], 1.7, true))
 	put("nest_0", _blob(13, 12, 4.0, 5.5, 4.5, ["bo", "bp", "bm", "bh", "bk"], 2.3, false))
 	put("nest_1", _blob(13, 12, 4.0, 5.5, 4.5, ["bo", "bp", "bm", "bh", "bk"], 2.3, true))
-	put("pit", _pit())
+	put("maw", _maw())
 	put("core_0", _core(false))
 	put("core_1", _core(true))
 	put("turret", _turret())
@@ -260,7 +260,7 @@ static func _blob(w: int, h: int, seed_v: float, rx: float, ry: float, bands: Ar
 					break
 	return s
 
-static func _pit() -> Image:
+static func _maw() -> Image:
 	var w := 19
 	var h := 13
 	var s := Image.create(w, h, false, Image.FORMAT_RGBA8)
@@ -433,7 +433,7 @@ static func _ellipse(w: int, h: int) -> Image:
 				s.set_pixel(x, y, Color.WHITE)
 	return s
 
-# ---------------------------------------------------------------- ground + creep bakes
+# ---------------------------------------------------------------- ground + mat bakes
 ## The ground: deep teal-grey, value noise cut into 3 bands with an ordered dither at each band
 ## edge, pebbles, cracks, and the outpost's steel plating round the core. Baked once.
 static func ground(w: int, h: int, seed_v: int, core_pos: Vector2) -> Image:
@@ -494,10 +494,10 @@ static func ground(w: int, h: int, seed_v: int, core_pos: Vector2) -> Image:
 			s.set_pixel(x, y, col(k))
 	return s
 
-## Creep cells (2x2 px blocks): each cell gets a threshold radius (distance from the hive,
-## bent by noise). The creep at radius R = every cell with threshold < R. Bucketed by whole
-## threshold so growing the creep never needs a sort.
-static func creep_buckets(cw: int, ch: int, hive_cell: Vector2, seed_v: int) -> Array:
+## Mat cells (2x2 px blocks): each cell gets a threshold radius (distance from the hive,
+## bent by noise). The mat at radius R = every cell with threshold < R. Bucketed by whole
+## threshold so growing the mat never needs a sort.
+static func mat_buckets(cw: int, ch: int, hive_cell: Vector2, seed_v: int) -> Array:
 	var n := FastNoiseLite.new()
 	n.seed = seed_v + 3
 	n.frequency = 0.06

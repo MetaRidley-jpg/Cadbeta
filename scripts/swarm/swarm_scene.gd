@@ -196,14 +196,14 @@ func _build_buttons() -> void:
 		return
 	var rs := _button_rects()
 	var defs := [
-		["drone", "DRONE", "1"], ["skitter", "SKITTERS", "2"], ["nest", "NEST", "3"], ["pit", "PIT", "4"],
+		["grub", "GRUB", "1"], ["skitter", "SKITTERS", "2"], ["nest", "NEST", "3"], ["maw", "MAW", "4"],
 		["army", "ARMY", "Q"], ["rally", "RALLY", "R"], ["work", "WORK", "W"], ["go", "GO!", ""],
 	]
 	for i in defs.size():
 		var id: String = defs[i][0]
 		var b := {"id": id, "rect": rs[i], "label": defs[i][1], "key": defs[i][2], "enabled": true, "hot": _btn_flash.has(id), "sub": "", "sub_col": view.c("v3"), "go": false, "reason": false}
 		match id:
-			"drone", "skitter", "nest":
+			"grub", "skitter", "nest":
 				var why := sim.morph_block(id)
 				b["enabled"] = why == ""
 				var cost := int(SwarmSim.KINDS[id]["cost"])
@@ -211,11 +211,11 @@ func _build_buttons() -> void:
 				if why != "":
 					b["sub_col"] = view.c("r4")
 					b["reason"] = true
-			"pit":
-				var ps := sim.pit_state()
+			"maw":
+				var ps := sim.maw_state()
 				if ps == "building":
 					b["enabled"] = false
-					b["sub"] = "%d%%" % int(sim.pit().progress() * 100.0)
+					b["sub"] = "%d%%" % int(sim.maw().progress() * 100.0)
 					b["sub_col"] = view.c("bh")
 					b["reason"] = true
 				elif ps == "done":
@@ -223,9 +223,9 @@ func _build_buttons() -> void:
 					b["sub"] = "READY"
 					b["reason"] = true
 				else:
-					var why2 := sim.pit_block()
+					var why2 := sim.maw_block()
 					b["enabled"] = why2 == ""
-					b["sub"] = str(int(SwarmSim.PIT_COST)) if why2 == "" else why2
+					b["sub"] = str(int(SwarmSim.MAW_COST)) if why2 == "" else why2
 					if why2 != "":
 						b["sub_col"] = view.c("r4")
 						b["reason"] = true
@@ -240,7 +240,7 @@ func _build_buttons() -> void:
 			"work":
 				var idle := 0
 				for u: SwarmSim.Unit in sim.units:
-					if u.team == 0 and u.kind == "drone" and u.order != "harvest":
+					if u.team == 0 and u.kind == "grub" and u.order != "harvest":
 						idle += 1
 				b["sub"] = "%d IDLE" % idle if idle > 0 else "ALL BUSY"
 				b["enabled"] = idle > 0
@@ -336,15 +336,15 @@ func _event_sound(e: Dictionary) -> void:
 			_sound("ui_move", -6.0)
 		"egg":
 			_sound("ui_move", -16.0, 0.02, 0.5)
-		"pit_done":
+		"maw_done":
 			_sound("power_up", -2.0)
-			_say("SPAWN PIT READY: SKITTERS!", view.c("bk"), 2.5)
+			_say("THE MAW IS OPEN: SKITTERS!", view.c("bk"), 2.5)
 		"death":
 			var k := String(e.get("kind", ""))
 			match k:
 				"hive", "core":
 					_sound("explosion_big", 0.0, 0.0, 0.0)
-				"turret", "pit":
+				"turret", "maw":
 					_sound("explosion", -2.0, 0.08, 0.1)
 				"guard", "worker", "nest":
 					_sound("explosion", -10.0, 0.15, 0.12)
@@ -501,7 +501,7 @@ func _right(p: Vector2) -> void:
 	_command(w, amove_armed or Input.is_key_pressed(KEY_A))
 	amove_armed = false
 
-## Order the selection at a world point: an enemy there = attack it, a bio patch with drones =
+## Order the selection at a world point: an enemy there = attack it, a bio patch with grubs =
 ## work it, else move / attack-move.
 func _command(w: Vector2, attack: bool) -> void:
 	if sel.is_empty():
@@ -517,7 +517,7 @@ func _command(w: Vector2, attack: bool) -> void:
 			var dr: Array = []
 			for id in ids:
 				var u := sim.unit_by_id(id)
-				if u != null and u.kind == "drone":
+				if u != null and u.kind == "grub":
 					dr.append(id)
 			if not dr.is_empty():
 				sim.order_harvest(dr)
@@ -544,10 +544,10 @@ func _key(k: InputEventKey) -> void:
 			_fire("retry")
 		return
 	match k.keycode:
-		KEY_1: _fire("drone")
+		KEY_1: _fire("grub")
 		KEY_2: _fire("skitter")
 		KEY_3: _fire("nest")
-		KEY_4: _fire("pit")
+		KEY_4: _fire("maw")
 		KEY_Q: _fire("army")
 		KEY_R: _fire("rally")
 		KEY_W: _fire("work")
@@ -569,19 +569,19 @@ func _fire(id: String) -> void:
 		"retry":
 			Sfx.play("ui_ok")
 			_new_game(seed_v + 1)
-		"drone", "skitter", "nest":
+		"grub", "skitter", "nest":
 			var why := sim.morph_block(id)
 			if why != "":
 				_blocked(why)
 			else:
 				sim.morph(id)
-		"pit":
-			var why2 := sim.pit_block()
+		"maw":
+			var why2 := sim.maw_block()
 			if why2 != "":
 				_blocked(why2)
 			else:
-				sim.build_pit()
-				_say("A DRONE BECOMES THE SPAWN PIT", view.c("bh"))
+				sim.build_maw()
+				_say("A GRUB BECOMES THE MAW", view.c("bh"))
 		"army":
 			var ids := sim.army_ids()
 			if ids.is_empty():
@@ -601,11 +601,11 @@ func _fire(id: String) -> void:
 			var dr: Array = []
 			for i2 in sel.keys():
 				var u := sim.unit_by_id(i2)
-				if u != null and u.kind == "drone":
+				if u != null and u.kind == "grub":
 					dr.append(i2)
 			sim.order_harvest(dr)
 			Sfx.play("ui_ok", -6.0)
-			_say("DRONES BACK TO WORK", view.c("v3"))
+			_say("GRUBS BACK TO WORK", view.c("v3"))
 		"go":
 			var army := sim.army_ids()
 			if army.is_empty():
