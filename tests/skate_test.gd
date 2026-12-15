@@ -366,6 +366,7 @@ func _ready() -> void:
 		{"name": "circ_gap_plank", "share": "circ_kick_pop", "circuit": ["THE RISE", 146.0, "THE TRENCH", 0.0], "speed": SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K), "auto": true, "late_row": true,
 			"input": func(t, b): return _gap_in(t, b, "plank")},
 		{"name": "circ_gap_fall", "share": "circ_plaza_pop", "circuit": ["THE RISE", 146.0, "THE TRENCH", 0.0], "speed": SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K), "auto": true, "late_row": true,
+			"drift": func(_t, b): return _gap_fall_drift(b),
 			"input": func(t, b): return _gap_in(t, b, "fall")},
 		{"name": "circ_hoops2", "share": "circ_drop", "circuit": ["THE TRENCH", 150.0, "THE CLIMB", 0.0], "speed": SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K), "auto": true, "late_row": true,
 			"input": func(t, b): return _circ_in(t, b, "hoops")},
@@ -2392,14 +2393,22 @@ func _gap_in(_t: float, b: SkateBoard, mode: String) -> Vector3:
 	if mode == "plank":
 		side = SkateTrack.ROAD_W * 0.5 - SkateCircuit.PLANK_W * 0.5
 	if mode == "fall":                             # on THE PLANK, 1 m in from its inside edge
-		side = SkateTrack.ROAD_W * 0.5 - SkateCircuit.PLANK_W + 1.0
+		side = SkateTrack.ROAD_W * 0.5 - SkateCircuit.PLANK_W + 0.6
 	var turn := SkateCircuit.steer_seq(b, b.get_meta("route"), org, b.get_meta("cst"), side, clampi(int(b.speed() * 0.4), 10, 24))
-	if mode == "fall" and al > 2.0 and al < SkateCircuit.GAP[2]:
+	if mode == "fall" and al > 2.0 and al < SkateCircuit.GAP[2]:   # on THE PLANK, past the jump lane (a DRIFT: see _gap_fall_drift)
 		turn = -1.0
 	var jump := 0.0
 	if mode == "pop" and b.grounded and al > -10.0 and al < -b.speed() * 0.03:
 		jump = 1.0                                 # hold on the run-up, let go AT the lip (a lip pop)
 	return Vector3(0, turn, jump)
+
+## THE PLANK fall lane: hold DRIFT on the plank (a tighter turn than a carve: the board clears the plank's
+## inside edge on every jitter seed; a plain carve only reached the edge, and riding it stays up).
+func _gap_fall_drift(b: SkateBoard) -> bool:
+	var lp := b.global_position - (b.get_parent() as Node3D).global_position
+	var gi := SkateCircuit.at("THE GAP")
+	var al := (lp - SkateCircuit.pos(gi)).dot(SkateCircuit.dir(gi))
+	return al > 2.0 and al < SkateCircuit.GAP[2]
 
 ## The lowest point a case reached over THE GAP's pit (its plan span, the road's width), or INF.
 func _gap_min_y(c: Dictionary) -> float:
@@ -2513,7 +2522,8 @@ func _checks_swarm() -> void:
 	check(cgk.takeoffs.filter(func(x): return (x.pos - ga).dot(gd) > -2.0 and (x.pos - ga).dot(gd) < SkateCircuit.GAP[2] + 2.0).is_empty() and cgk.pad_hits.size() >= 1 and cgk.bails == 0 and _gap_min_y(cgk) > road_y - 0.5 and gk_t > 0.0,
 			"THE PLANK: ridden across the pit on the ground (no air), its pad fires, no bail")
 	check(gk_t > 0.0 and gr_t > 0.0 and gp_t > 0.0 and gk_t < gp_t - 0.1 and gk_t < gr_t, "THE PLANK is the FAST line: past the high line's landing first (plank %.2f s, low line %.2f s, high line %.2f s)" % [gk_t, gr_t, gp_t])
-	check(_gap_min_y(cgf) < road_y - SkateRun.OOB_DROP, "THE PLANK: steer off its inside edge mid-gap = down into the pit (out)")
+	var cgf_ok: bool = _gap_min_y(cgf) < road_y - SkateRun.OOB_DROP or (cgf.bails >= 1 and cgf.lands.filter(func(l): return l.clean and l.t < cgf.bail_ts[0] and (l.pos - ga).dot(gd) > SkateCircuit.GAP[2] - 2.0).is_empty())
+	check(cgf_ok, "THE PLANK: steer off its inside edge mid-gap = down into the pit, or a CRASH into the far lip (never a bounce back up onto the road)")
 	for gn in ["circ_crest_boost", "circ_crest_max", "circ_line_fast", "circ_kick_pop", "circ_crest"]:
 		var gcx := _case(gn)
 		var g_lo := _gap_min_y(gcx)

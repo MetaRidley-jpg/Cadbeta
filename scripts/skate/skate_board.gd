@@ -298,6 +298,9 @@ const CHARGE_FULL_AT := 0.95     # a pop at this charge or more = fully charged
 ## a free air that comes down on a face that rises AHEAD (steeper than RAMP_CRASH_DEG, the motion into
 ## it) bails. Set lines, launches and vert airs never do (ramps stay as is).
 const RAMP_CRASH_DEG := 15.0     # the park kicker face = 18.4 deg; the steepest circuit road = 11.6 deg
+const FACE_CRASH_NY := 0.5      # RAMP CRASH: a face this steep (|normal.y| under this) hit in a free air ...
+const FACE_CRASH_V := 4.0        # ... faster than this into it (m/s, x sqrt K) = a crash ...
+const FACE_CRASH_TOP := 0.8      # ... if a flat top lies within this (m) above the hit (a lip: not a pipe wall)
 const RAMP_AIR_DEG := 14.0       # TRICK CAP: a take-off from a face steeper than this = a ramp air (no cap)
 const RAMP_CRASH_INTO := 0.5     # the motion must point into the face this much (cos)
 const LIP_EARLY := 0.15         # pass 4: a release on the way up a ramp waits this long for the lip (s)
@@ -1691,6 +1694,9 @@ func _move(dt: float) -> void:
 		if o is Node and (o as Node).is_in_group("skate_wall") and absf(col.get_normal().y) < 0.5:
 			_wall_glance(pre_v, col.get_normal())
 			break
+		if face_crash(pre_v, col.get_normal(), col.get_position()):    # RAMP CRASH: a free air into a lip / step face = a crash, no bounce
+			_bail(pre_v - col.get_normal() * pre_v.dot(col.get_normal()))
+			return
 	if grounded:
 		if is_on_floor():
 			var fn := _floor_n()
@@ -1856,6 +1862,25 @@ func capped() -> bool:
 	if _ramp_air or set_arc or on_line or vert_air or rail_hop:
 		return false
 	return absf(air_spin) + absf(air_flip) >= float(trick_cap) * TRICK_UNIT - 0.05
+
+## RAMP CRASH on a FACE (T 2026-12-15: "you should not bounce up again"): a free air that hits a steep
+## face head on (a gap's far lip, a step, a ledge side) bails instead of bouncing back up onto the top.
+func face_crash(pre_v: Vector3, cn: Vector3, at := Vector3.INF) -> bool:
+	if grounded or grinding or bail_t > 0.0 or _ramp_air or set_arc or on_line or vert_air or rail_hop:
+		return false
+	if absf(cn.y) > FACE_CRASH_NY or -pre_v.dot(cn) <= FACE_CRASH_V * sk:
+		return false
+	if at == Vector3.INF:
+		return true
+	# only a short face with a TOP just above the hit (a lip, a step, a ledge side): a pipe wall or a
+	# bank goes on up, so the ray (from inside it, back faces off) finds no top: ride it as before
+	var top := at + Vector3.UP * FACE_CRASH_TOP - Vector3(cn.x, 0.0, cn.z).normalized() * 0.4
+	var q := PhysicsRayQueryParameters3D.create(top, top - Vector3.UP * (FACE_CRASH_TOP + 0.05))
+	q.collision_mask = collision_mask
+	q.exclude = [get_rid()]
+	q.hit_back_faces = false
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return not hit.is_empty() and (hit.normal as Vector3).y > 0.8
 
 ## RAMP CRASH: does a free air that lands on face fn, moving pre_v, hit a ramp head on?
 func into_ramp(pre_v: Vector3, fn: Vector3) -> bool:
