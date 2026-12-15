@@ -1254,3 +1254,12 @@ T (2026-12-14): "What about the black oval on her butt that spawned in".
 - CAUSE: the swarm's HIPS seat (a black ellipsoid that hid the left thigh top) sat 20 px behind the torso and read as a black oval.
 - FIX: `leg_l` depth fit -34.8 -> 0 px (`rider_fit.json`), so the thigh top sits inside the torso; the seat is off (`SEAT_ON` false in `make_rider_forma.py`). Her back is now painted from T's Meshy back view (black briefs). 2,108 tris (was 2,200).
 - Checked: 8-angle turnaround on magenta (no holes, no hip slivers), the chase camera in the demo lap. Skate suite passes.
+
+## Skate: THE RIG, 9 poses, forward lock, beam ports, front fix (2026-12-14)
+> T: "Swarm polishing the model, add a basic rig we can use as a temporary universal skeleton, create 4-6 trick poses including hugging the board, jumping and looking at the camera and spinning 360, a one handed hand stand, and laying cutely on the board. Also lock the riders position to forward regardless where the board lands, we can create beam stream holes on the front and back and determine that in game lore dictates the board lands either way and immediately adjusts" / "Gif demo" / "Have an agent fix this" / "I want a back lay with one hand on head too" / "we can have a landing animation and give her a sideways crouch ride and jump pose"
+
+- **FORWARD LOCK** (`SkateBoard.FORWARD_LOCK`, `_turn_round`): a tail-first landing turns the board round at once; no fakie. Lore: BEAM STREAM PORTS (cyan, both deck ends) let the board ride either way.
+- **THE RIG** (`SkateRig`, `scripts/skate/skate_rig.gd`): 19 bones, rigid skin from `art/skate/rider3d/rider_rig.json` (`vertex_joint`), or a region rule (99.8 % match). The web export ships `rider.obj` + the json.
+- **9 POSES** (visual only, 0.12 s blend): REST (the model), RIDE (SIDEWAYS stance, `STANCE_YAW` -100, soft crouch), POP (deep crouch), JUMP (a plain air), LAND (a 0.3 s absorb after a 0.25 s+ air), BOARD HUG (flip), LOOK SPIN (spin > 90 deg, head to the camera), ONE-HAND HANDSTAND (a line air, hands off), LAY / BACK LAY (a grind > 1 s; grinds take turns). Debug: `--skpose=NAME`, `--skposecam=YAW[,PITCH,DIST]`, `--skrigdbg`, `--skdemo=poses`.
+- **Model polish + front fix** (2 workers): fists + thumbs, bare feet, tapered socks; the shoulder box, hip flap and briefs wedge T circled are gone (the torso loft rings now have left / right half-widths and end at the crotch). 2,476 tris.
+- Tests: skate 340 (9 poses, sideways feet, crouch order, both lays, jump + land). All 10 suites pass; 8 jitter seeds pass.

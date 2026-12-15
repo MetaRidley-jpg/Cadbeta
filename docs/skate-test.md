@@ -541,3 +541,11 @@ T (2026-12-14): "Swarm it" (continue improvements).
 - THE SADDLE pop is a set line that lands before hoop 1. Circuit lanes have chevrons + a RAIL board.
 - A pop line's end clears the no-land window (`_no_snap`).
 - The rider is 2,200 tris; the curls read apart from behind.
+
+## The rig and the poses (T 2026-12-14)
+
+- **FORWARD LOCK** (`SkateBoard.FORWARD_LOCK`, `_turn_round`): a tail-first landing turns the board round at once; no fakie. Lore: BEAM STREAM PORTS (cyan, both deck ends) let the board ride either way.
+- **THE RIG** (`SkateRig`, `scripts/skate/skate_rig.gd`): 19 bones, rigid skin from `art/skate/rider3d/rider_rig.json` (`vertex_joint`), or a region rule (99.8 % match). The web export ships `rider.obj` + the json.
+- **9 POSES** (visual only, 0.12 s blend): REST (the model), RIDE (SIDEWAYS stance, `STANCE_YAW` -100, soft crouch), POP (deep crouch), JUMP (a plain air), LAND (a 0.3 s absorb after a 0.25 s+ air), BOARD HUG (flip), LOOK SPIN (spin > 90 deg, head to the camera), ONE-HAND HANDSTAND (a line air, hands off), LAY / BACK LAY (a grind > 1 s; grinds take turns). Debug: `--skpose=NAME`, `--skposecam=YAW[,PITCH,DIST]`, `--skrigdbg`, `--skdemo=poses`.
+- **Model polish + front fix** (2 workers): fists + thumbs, bare feet, tapered socks; the shoulder box, hip flap and briefs wedge T circled are gone (the torso loft rings now have left / right half-widths and end at the crotch). 2,476 tris.
+- Tests: skate 340 (9 poses, sideways feet, crouch order, both lays, jump + land). All 10 suites pass; 8 jitter seeds pass.

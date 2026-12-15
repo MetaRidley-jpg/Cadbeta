@@ -575,3 +575,5 @@ T (2026-12-05): "Build a skate game physic test with a capsule character for now
 - Tricks (T: "Tricks need to start slower and get faster again look at riders were studying the system as a whole not bits"): the Riders trick system read as one loop; a spin / flip now WINDS UP (slow start, faster each turn); a LAUNCH line is set. THE CANNON (a 29 m launch into THE PIPE), crest airs at boost speed, cruise 94 km/h (T: "Make it better and faster and demo more extreme things test make it fun").
 - Flips (T: "i cant front or back flip"): in the air, push = FRONTFLIP, brake while rising = BACKFLIP (`--skdemo=flip`).
 
+
+- **THE RIG (skate, 2026-12-14):** T's rider has a temporary 19-bone skeleton and 9 poses: a sideways ride, crouch, jump, landing absorb, board hug, look spin, one-hand handstand, belly lay and back lay. A tail-first landing turns the board round at once (beam stream ports at both ends).

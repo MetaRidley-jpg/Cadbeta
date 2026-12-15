@@ -2305,4 +2305,4 @@ func _checks_rig() -> void:
 			elif not_ride.size() < 6:
 				not_ride.append("%s:%s" % [c.name, lp])
 	print("RIG landings in RIDE: %d / %d %s" % [lands_ride, lands_n, str(not_ride)])
-	check(lands_n > 20 and lands_ride >= lands_n * 0.9, "RIG: 90 %+ of airs are back in RIDE before the landing (%d / %d)" % [lands_ride, lands_n])
+	check(lands_n > 20 and lands_ride >= lands_n * 0.9, "RIG: 90 %%+ of airs are back in RIDE before the landing (%d / %d)" % [lands_ride, lands_n])

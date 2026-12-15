@@ -140,3 +140,6 @@ Order = what I do next, top first. **P0** blocks shipping or is T's direct ask. 
 - Aim: if targets still feel missed, is it range (650 m) rather than angle?
 - Answers: keep Pinball as a SOON icon or hide it until built? Level/endgame (20); is the 2.39:1 strip too small on the phone; is the boss dodge too strict on the phone; director weights; sky next or more stone on the stacks; music direction.
 - Art: T's real art to replace placeholders (jets, gunship, Cadavire portraits, table characters, Play icons).
+
+- [ ] T phone-tests THE RIG poses (sideways RIDE, JUMP, LAND, HUG, LOOK, HANDSTAND, LAY / BACK LAY) and the FORWARD LOCK. Profile the skeleton cost with `?prof`.
+- [ ] Rig: soft weights at elbows / knees (rigid skin creases), a beam flash at the port on a turn-round.
