@@ -356,6 +356,19 @@ func _ready() -> void:
 				return Vector3(0, 1.0 if t > 0.1 else 0.0, 0)},
 		{"name": "ramp_crash", "at": Vector3(0, 3.0, SkatePark.KICKER.z + 3.0), "dir": Vector3.FORWARD, "speed": 7.0, "late_row": true,
 			"input": func(_t, _b): return Vector3.ZERO},
+		# SWARM (T 2026-12-15: "swarm the stage with improvements and additions"): THE GAP on THE RISE's run-out (roll =
+		# the low line, pop = the high line, THE PLANK = ride across + a pad, off THE PLANK mid-gap = the pit), HOOP CHAIN 2
+		# on THE TRENCH's way out. Shared maps: each lane's map has no other board near it in its 9 s.
+		{"name": "circ_gap_roll", "share": "circ_blocks", "circuit": ["THE RISE", 146.0, "THE TRENCH", 0.0], "speed": SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K), "auto": true, "late_row": true,
+			"input": func(t, b): return _gap_in(t, b, "roll")},
+		{"name": "circ_gap_pop", "share": "circ_drop", "circuit": ["THE RISE", 146.0, "THE TRENCH", 0.0], "speed": SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K), "auto": true, "late_row": true,
+			"input": func(t, b): return _gap_in(t, b, "pop")},
+		{"name": "circ_gap_plank", "share": "circ_kick_pop", "circuit": ["THE RISE", 146.0, "THE TRENCH", 0.0], "speed": SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K), "auto": true, "late_row": true,
+			"input": func(t, b): return _gap_in(t, b, "plank")},
+		{"name": "circ_gap_fall", "share": "circ_plaza_pop", "circuit": ["THE RISE", 146.0, "THE TRENCH", 0.0], "speed": SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K), "auto": true, "late_row": true,
+			"input": func(t, b): return _gap_in(t, b, "fall")},
+		{"name": "circ_hoops2", "share": "circ_drop", "circuit": ["THE TRENCH", 150.0, "THE CLIMB", 0.0], "speed": SkateBoard.AUTO_CRUISE * sqrt(SkateTrack.K), "auto": true, "late_row": true,
+			"input": func(t, b): return _circ_in(t, b, "hoops")},
 	]
 	var park_n := specs.filter(func(x): return not x.get("origin", false) and not x.get("late_row", false)).size()   # a "late_row" lane sits past the grid: it never moves the others (a new row moved every lane and broke the big pipe)
 	var gi := 0
@@ -978,6 +991,7 @@ func _checks() -> void:
 	_checks_entry()
 	_checks_rig()
 	_checks_trick_cap()
+	_checks_swarm()
 
 	c = _case("carve")
 	var nose: Vector3 = -(c.b as SkateBoard).board.z
@@ -2365,3 +2379,152 @@ func _checks_trick_cap() -> void:
 	var rc_line := rcb.into_ramp(Vector3(0, -3, -9), Vector3(0, 0.95, 0.31).normalized())  # a set line: never
 	rcb.free()
 	check(not rc_up and not rc_road and rc_face and not rc_line, "RAMP CRASH: only a face steeper than 15 deg, met head on, on a free air (down-slopes, roads and set lines never)")
+
+## SWARM (2026-12-15) THE GAP lanes: "roll" (the centre, off the lip), "pop" (a lip pop), "plank" (THE PLANK's line),
+## "fall" (THE PLANK, then hard left off its inside edge mid-gap).
+func _gap_in(_t: float, b: SkateBoard, mode: String) -> Vector3:
+	var org := (b.get_parent() as Node3D).global_position
+	var lp := b.global_position - org
+	var gi := SkateCircuit.at("THE GAP")
+	var al := (lp - SkateCircuit.pos(gi)).dot(SkateCircuit.dir(gi))
+	var side := 0.0
+	if mode == "plank":
+		side = SkateTrack.ROAD_W * 0.5 - SkateCircuit.PLANK_W * 0.5
+	if mode == "fall":                             # on THE PLANK, 1 m in from its inside edge
+		side = SkateTrack.ROAD_W * 0.5 - SkateCircuit.PLANK_W + 1.0
+	var turn := SkateCircuit.steer_seq(b, b.get_meta("route"), org, b.get_meta("cst"), side, clampi(int(b.speed() * 0.4), 10, 24))
+	if mode == "fall" and al > 2.0 and al < SkateCircuit.GAP[2]:
+		turn = -1.0
+	var jump := 0.0
+	if mode == "pop" and b.grounded and al > -10.0 and al < -b.speed() * 0.03:
+		jump = 1.0                                 # hold on the run-up, let go AT the lip (a lip pop)
+	return Vector3(0, turn, jump)
+
+## The lowest point a case reached over THE GAP's pit (its plan span, the road's width), or INF.
+func _gap_min_y(c: Dictionary) -> float:
+	var g0 := SkateCircuit.at("THE GAP")
+	var ga := SkateCircuit.pos(g0)
+	var gd := SkateCircuit.dir(g0)
+	var gl := SkateCircuit.GAP[2]
+	var lo := INF
+	for k in c.xs.size():
+		var q := Vector3(c.xs[k], c.ys[k], c.zs[k])
+		var al := (q - ga).dot(gd)
+		if al > 1.0 and al < gl - 1.0 and absf((q - ga).dot(gd.cross(Vector3.UP))) < SkateTrack.ROAD_W * 0.5:
+			lo = minf(lo, q.y)
+	return lo
+
+## The time (s) a case first passed `m` m past `mark` (on that road), or -1.
+func _t_past(c: Dictionary, mark: String, m: float) -> float:
+	var i := SkateCircuit.at(mark, m)
+	var q0 := SkateCircuit.pos(i)
+	var d := SkateCircuit.dir(i)
+	for k in c.xs.size():
+		var q := Vector3(c.xs[k], c.ys[k], c.zs[k])
+		if (q - q0).dot(d) >= 0.0 and absf((q - q0).dot(d.cross(Vector3.UP))) < 12.0 and absf(q.y - q0.y) < 8.0:
+			return float(k) / Engine.physics_ticks_per_second
+	return -1.0
+
+func _checks_swarm() -> void:
+	var g0 := SkateCircuit.at("THE GAP")
+	var g1 := SkateCircuit.at("THE GAP END")
+	var ga := SkateCircuit.pos(g0)
+	var gd := SkateCircuit.dir(g0)
+	var grt := gd.cross(Vector3.UP)
+	var road_y := ga.y
+	# the pit: deeper than SkateRun's OOB_DROP everywhere under the gap (a fall in = out), the road whole up to each lip
+	var pit_hi := -INF
+	for pk in range(1, int(SkateCircuit.GAP[2]) - 1):
+		for px in [-7.0, -3.0, 0.0, 3.0, 7.0]:
+			var pq: Vector3 = ga + gd * pk + grt * px
+			pit_hi = maxf(pit_hi, SkateCircuit.land_at(pq.x, pq.z))
+	print("THE GAP: lip %s .. %s (%d m), pit top %.1f m (road %.1f), plain gaps %s" % [str(ga.snapped(Vector3.ONE)), str(SkateCircuit.pos(g1).snapped(Vector3.ONE)), g1 - g0, pit_hi, road_y, str(SkateCircuit.plain_gaps().slice(0, 3).map(func(x): return x[0]))])
+	check(pit_hi < road_y - SkateRun.OOB_DROP - 1.0, "THE GAP: the pit under the break is deeper than SkateRun.OOB_DROP (a fall in = out)")
+	var g_left := 0
+	var g_right := 0
+	for bb in SkateCircuit.barricades():
+		if int(bb.i) + SkateCircuit.BAR_STEP > g0 and int(bb.i) < g1:
+			if bb.side < 0.0:
+				g_left += 1
+			else:
+				g_right += 1
+	check(g_left == 0 and g_right >= 3, "THE GAP: no barricade over the pit, THE PLANK's outer wall runs on (left %d, right %d)" % [g_left, g_right])
+	var gz := SkateCircuit.gap_zone()
+	var plank_c: Vector3 = ga + gd * 2.0 + grt * (SkateTrack.ROAD_W * 0.5 - SkateCircuit.PLANK_W * 0.5)
+	var hole_c: Vector3 = ga + gd * 2.0 + grt * (-SkateCircuit.PLANK_W * 0.5)
+	check(SkateBoard.in_lane(gz, hole_c) and not SkateBoard.in_lane(gz, plank_c) and (gz.aabb as AABB).has_point(ga + gd * 2.0 + Vector3.UP * 0.4) and (gz.aabb as AABB).has_point(ga - gd * 12.0 + Vector3.UP * 0.4),
+			"THE GAP: its launch zone covers the pit part of the road, 12 m before the lip to 2 m past it, and NOT THE PLANK's lane")
+	var g_pop: Vector3 = gz.line.pop[0]
+	var g_roll: Vector3 = gz.line.roll[0]
+	var g_bore := SkateCircuit.pos(SkateCircuit.bore_span().x)
+	check((g_roll - ga).dot(gd) > SkateCircuit.GAP[2] + 5.0 and (g_pop - g_roll).dot(gd) > 8.0 and (g_bore - g_pop).dot(gd) > 10.0,
+			"THE GAP: the low line lands past the far lip, the high line further on, 10 m+ before THE BORE's portal")
+	check(SkateCircuit.half_w(g0 + 5) == 0.0 and SkateCircuit.half_w(g1 + 3) == 0.0 and SkateCircuit.half_w(g0 - 10) > 0.0, "THE GAP: no SAFE point over the pit (a respawn is never put over it)")
+	# SkateRun: ride THE PLANK, fall into the pit mid-gap = out once, back on the road BEFORE the lip
+	var rpts: PackedVector3Array = SkateCircuit.plan().pts
+	var grun := SkateRun.new()
+	grun.save_ghost = false
+	add_child(grun)
+	var grb := SkateBoard.new()
+	grb.grounded = true
+	grun.attach(grb, SkateScore.new(), "circuit", rpts, SkateCircuit.at("THE RISE", 100.0), SkateCircuit.half_w)
+	var g_oob: Array = []
+	grun.out_of_bounds.connect(func(pos, dir): g_oob.append([pos, dir]))
+	var g_up := Vector3.UP * 0.35
+	var g_ps := SkateTrack.ROAD_W * 0.5 - SkateCircuit.PLANK_W * 0.5
+	for gk in range(SkateCircuit.at("THE RISE", 100.0), g0 + 10):
+		grun.feed(1.0 / 30.0, grb, SkateCircuit.pos(gk) + SkateCircuit.dir(gk).cross(Vector3.UP) * (g_ps if gk > g0 - 40 else 0.0) + g_up)
+	for gk in 30:
+		grun.feed(1.0 / 30.0, grb, SkateCircuit.pos(g0 + 10) + Vector3.DOWN * (1.0 + gk))
+	var g_back := -1
+	if not g_oob.is_empty():
+		var g_bd := INF
+		for gi in rpts.size():
+			var gdd := (g_oob[0][0] as Vector3).distance_squared_to(rpts[gi])
+			if gdd < g_bd:
+				g_bd = gdd
+				g_back = gi
+	print("THE GAP run: oob %d, respawn at plan %d (lip %d)" % [g_oob.size(), g_back, g0])
+	check(g_oob.size() == 1 and g_back >= 0 and g_back < g0, "THE GAP: a fall into the pit = OUT once; the respawn is on the road BEFORE the lip")
+	# the rides
+	var cgr := _case("circ_gap_roll")
+	var cgp := _case("circ_gap_pop")
+	var cgk := _case("circ_gap_plank")
+	var cgf := _case("circ_gap_fall")
+	var near_gap := func(x): return absf((x.pos - ga).dot(gd)) < 6.0
+	var past_gap := func(cx: Dictionary) -> Dictionary:       # the first landing past the far lip (a spawn on the slope hops first)
+		for lx in cx.lands:
+			if (lx.pos - ga).dot(gd) > SkateCircuit.GAP[2] and (lx.pos - ga).dot(gd) < SkateCircuit.GAP[2] + 60.0:
+				return lx
+		return {}
+	var grl: Dictionary = past_gap.call(cgr)
+	var gpl: Dictionary = past_gap.call(cgp)
+	var gr_t := _t_past(cgr, "THE GAP END", SkateCircuit.GAP_LINE[0])
+	var gp_t := _t_past(cgp, "THE GAP END", SkateCircuit.GAP_LINE[0])
+	var gk_t := _t_past(cgk, "THE GAP END", SkateCircuit.GAP_LINE[0])
+	print("circ_gap_roll: airs %d, land %s air %.2f, bails %d, pit low %.1f | pop: launches %d, land %s air %.2f, bails %d | plank: airs %d, pads %d, pit low %.1f, bails %d | fall: low %.1f | at far+%d m: roll %.2f s, pop %.2f s, plank %.2f s"
+			% [cgr.takeoffs.filter(near_gap).size(), str(grl.get("pos", Vector3.ZERO)), grl.get("info", {}).get("air", 0.0), cgr.bails, _gap_min_y(cgr), cgp.launches.size(), str(gpl.get("pos", Vector3.ZERO)), gpl.get("info", {}).get("air", 0.0), cgp.bails,
+			cgk.takeoffs.filter(func(x): return (x.pos - ga).dot(gd) > -2.0 and (x.pos - ga).dot(gd) < SkateCircuit.GAP[2] + 2.0).size(), cgk.pad_hits.size(), _gap_min_y(cgk), cgk.bails, _gap_min_y(cgf), int(SkateCircuit.GAP_LINE[0]), gr_t, gp_t, gk_t])
+	check(cgr.takeoffs.filter(near_gap).size() == 1 and cgr.launches.is_empty() and not grl.is_empty() and grl.clean and cgr.bails == 0 and _gap_min_y(cgr) > road_y - 1.0
+			and absf((grl.pos - g_roll).dot(gd)) < 6.0, "THE GAP: a roll-off at the lip = the LOW line over the pit, a clean landing on its spot")
+	check(cgp.launches.size() == 1 and not gpl.is_empty() and gpl.clean and cgp.bails == 0 and _gap_min_y(cgp) > road_y - 1.0 and absf((gpl.pos - g_pop).dot(gd)) < 6.0
+			and gpl.info.air > grl.get("info", {}).get("air", 9.0) + 0.4, "THE GAP: a pop at the lip = the HIGH line (one set air, longer than the low line), clean on its spot")
+	check(cgk.takeoffs.filter(func(x): return (x.pos - ga).dot(gd) > -2.0 and (x.pos - ga).dot(gd) < SkateCircuit.GAP[2] + 2.0).is_empty() and cgk.pad_hits.size() >= 1 and cgk.bails == 0 and _gap_min_y(cgk) > road_y - 0.5 and gk_t > 0.0,
+			"THE PLANK: ridden across the pit on the ground (no air), its pad fires, no bail")
+	check(gk_t > 0.0 and gr_t > 0.0 and gp_t > 0.0 and gk_t < gp_t - 0.1 and gk_t < gr_t, "THE PLANK is the FAST line: past the high line's landing first (plank %.2f s, low line %.2f s, high line %.2f s)" % [gk_t, gr_t, gp_t])
+	check(_gap_min_y(cgf) < road_y - SkateRun.OOB_DROP, "THE PLANK: steer off its inside edge mid-gap = down into the pit (out)")
+	for gn in ["circ_crest_boost", "circ_crest_max", "circ_line_fast", "circ_kick_pop", "circ_crest"]:
+		var gcx := _case(gn)
+		var g_lo := _gap_min_y(gcx)
+		check(g_lo == INF or g_lo > road_y - 1.0, "THE GAP: %s (an older lane that now runs over it) never drops into the pit (low %.1f)" % [gn, g_lo])
+	# HOOP CHAIN 2 (THE TRENCH's way out)
+	var ch2 := _case("circ_hoops2")
+	var ch2h: Array = ch2.hoops.filter(func(x): return x.chain == 1)
+	print("circ_hoops2: passes %s | bails %d | off road %.1f at %s" % [str(ch2h.map(func(x): return [x.link, x.done, snappedf(x.speed, 0.1)])), ch2.bails, ch2.get("circ_off", 0.0), str(ch2.get("circ_off_at", Vector3.ZERO))])
+	check(ch2h.size() == 3 and ch2h[-1].done and ch2h[-1].link == 3 and ch2h[-1].speed > ch2h[0].speed + 3.0 and ch2.bails == 0 and ch2.get("circ_off", 0.0) < SkateTrack.ROAD_W * 0.5,
+			"HOOP CHAIN 2: thread the 3 rings on THE TRENCH's way out = LINK 1, 2, 3 + the burst, on the road, no bail")
+	# START PADS: the dome run-down to THE LEDGE
+	var cgo2 := _case("circ_go")
+	check(cgo2.pad_hits.size() >= 1, "START PADS: from a standstill at START the pad on the run-down fires (%d)" % cgo2.pad_hits.size())
+	var g_gaps := SkateCircuit.plain_gaps()
+	check(not g_gaps.is_empty() and g_gaps[0][0] <= 60.0, "R1 SWARM: the longest plain stretch is 60 m or less now (%.0f m; was 89)" % (g_gaps[0][0] if not g_gaps.is_empty() else -1.0))
